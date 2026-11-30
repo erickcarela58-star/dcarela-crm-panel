@@ -8006,27 +8006,29 @@ async function enviaAvisoDeReserva(c, texto){
   if (!conversation_id || !texto) return { ok:false, error:'Falta el chat o el mensaje.' };
   if (c.reminders_opt_in === false || c.all_messages_opt_out_at || c.proactive_blocked_at || c.do_not_contact)
     return { ok:false, error:'Esta persona no recibe avisos automáticos.' };
-  if (CRM_WEB_RECUPERADO && canalDe(c) === 'whatsapp_qr') {
-    const endpoint = String(CFG.firebaseFunctionsBase || '').replace(/\/$/, '') + '/crmWebSend';
-    const request_id = crypto.randomUUID();
-    let r = await llama({ action:'send', request_id, conversation_id, text:texto }, { endpoint });
-    if (!r.ok) {
-      if (Number(r.status)>=400 && Number(r.status)<500) return r;
-      const estado = await llama({ action:'status', request_id }, { endpoint });
-      if (!estado.ok) return { ok:true, status:'review' };
-      r = estado;
-    }
-    for (let intento=0; intento<8 && ['queued','sending'].includes(r.status); intento++) {
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      const estado = await llama({ action:'status', request_id }, { endpoint });
-      if (!estado.ok) return { ok:true, status:'review' };
-      r = estado;
-    }
-    return r;
-  }
+  if (CRM_WEB_RECUPERADO && canalDe(c) === 'whatsapp_qr') return enviaTextoWebDurable(conversation_id, texto);
   return llama(canalDe(c) === 'whatsapp_qr'
     ? { action:'bridgeQueue', conversation_id, body:texto }
     : { action:'sendText', conversation_id, body:texto });
+}
+// Texto por WhatsApp Web en recuperación: una sola solicitud con identificador; consultar el estado no la repite.
+async function enviaTextoWebDurable(conversation_id, texto){
+  const endpoint = String(CFG.firebaseFunctionsBase || '').replace(/\/$/, '') + '/crmWebSend';
+  const request_id = crypto.randomUUID();
+  let r = await llama({ action:'send', request_id, conversation_id, text:texto }, { endpoint });
+  if (!r.ok) {
+    if (Number(r.status)>=400 && Number(r.status)<500) return r;
+    const estado = await llama({ action:'status', request_id }, { endpoint });
+    if (!estado.ok) return { ok:true, status:'review' };
+    r = estado;
+  }
+  for (let intento=0; intento<8 && ['queued','sending'].includes(r.status); intento++) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    const estado = await llama({ action:'status', request_id }, { endpoint });
+    if (!estado.ok) return { ok:true, status:'review' };
+    r = estado;
+  }
+  return r;
 }
 function informaAvisoDeReserva(r){
   if (!r?.ok) return avisa('La cita se guardó; el aviso no salió', traduceErrorMeta(r?.error || 'Sin respuesta del servidor', r?.code));
@@ -30629,8 +30631,18 @@ function abreCotizador(c){
     boton.disabled = true;
     const conv = c.id || c._id;
     const porPuente = canalDe(c) === 'whatsapp_qr';
-    const manda = cuerpo => llama(porPuente ? { action:'bridgeQueue', conversation_id: conv, ...cuerpo }
-      : { action: cuerpo.media_b64 ? 'send' : 'sendText', conversation_id: conv, ...cuerpo });
+    const webSoloTexto = porPuente && CRM_WEB_RECUPERADO;
+    if (webSoloTexto && formato !== 'texto') {
+      boton.disabled = false;
+      return avisa('Por WhatsApp Web solo sale texto', 'Elige «Solo texto», o manda la imagen desde el chat oficial. No se envió nada.');
+    }
+    const manda = async cuerpo => {
+      if (!webSoloTexto) return llama(porPuente ? { action:'bridgeQueue', conversation_id: conv, ...cuerpo }
+        : { action: cuerpo.media_b64 ? 'send' : 'sendText', conversation_id: conv, ...cuerpo });
+      const r = await enviaTextoWebDurable(conv, cuerpo.body);
+      if (r.ok && ['submitted','queued','sending'].includes(r.status)) return r;
+      return { ok:false, error: r.error || 'WhatsApp Web no confirmó la salida.', code: r.code };
+    };
     // 0) Los precios pueden haber cambiado en la Caja desde que se calculo: se recalcula con los de AHORA y, si el total elegido ya no es el mismo, no sale nada con el precio viejo.
     const vista = ultimo.opciones[elegida];
     const ahora = await llama({ action:'cotizar', conversation_id: conv, pedido: ultimo.pedido });
@@ -30660,7 +30672,7 @@ function abreCotizador(c){
       if (!env.ok) return avisa('Envío sin confirmar', (formato === 'ambos'
         ? 'La imagen fue aceptada para envío; el texto no quedó confirmado. Revisa el chat antes de preparar otra cotización. '
         : 'Revisa el chat antes de preparar otra cotización. ') + traduceErrorMeta(env.error, env.code));
-      if (porPuente) apuntaEnviando({ conv, tipo:'text', body: texto });
+      if (porPuente && !webSoloTexto) apuntaEnviando({ conv, tipo:'text', body: texto });
     }
     // Registrar despues de enviar: si el registro falla, el cliente ya la recibio y se dice aparte.
     const g = await llama({ action:'cotizacionGuarda', conversation_id: conv, pedido: ultimo.pedido, opcion: elegida, total_visto: ultimo.opciones[elegida]?.total, revision_vista: revisionActual, formato, texto: formato === 'imagen' ? '' : texto });
