@@ -4564,6 +4564,22 @@ function perfilSocialMotivo(c){
 //
 // referrerpolicy no-referrer porque los CDN de Meta rechazan la peticion si ven el
 // origen, y sin eso saldria un hueco roto en vez de las iniciales.
+// La foto la da WhatsApp Web. La misma persona suele tener otra ficha (numero oficial): usa la de su ficha de WhatsApp Web,
+// y si todavia no la tiene se le pide a esa ficha.
+let FOTOS_POR_NUMERO = { base: null, mapa: new Map() };
+function fichaWebDelNumero(c){
+  if (!c?.wa_phone || c.wa_lid_only === true || String(c.source || '') === 'whatsapp_qr') return null;
+  if (FOTOS_POR_NUMERO.base !== CONVS_TODAS) {
+    const mapa = new Map();
+    for (const f of CONVS_TODAS) {
+      if (String(f.source || '') !== 'whatsapp_qr' || !f.wa_phone || f.wa_lid_only === true) continue;
+      if (!mapa.has(f.wa_phone) || (f.profile_pic_media_id && !mapa.get(f.wa_phone).profile_pic_media_id)) mapa.set(f.wa_phone, f);
+    }
+    FOTOS_POR_NUMERO = { base: CONVS_TODAS, mapa };
+  }
+  return FOTOS_POR_NUMERO.mapa.get(c.wa_phone) || null;
+}
+
 function avatarDe(c, n){
   const url = c?.profile_pic_url || c?.avatar_url || c?.metadata?.profile_pic_url || '';
   const ini = esc(iniciales(n));
@@ -4571,7 +4587,8 @@ function avatarDe(c, n){
     + '{className:\'av\',textContent:this.dataset.ini}))" data-ini="' + ini + '"';
   if (url) return '<img class="av" src="' + esc(url) + '" alt="" loading="lazy" '
     + 'referrerpolicy="no-referrer" ' + vuelveAIniciales + '>';
-  const medio = String(c?.profile_pic_media_id || '');
+  const gemela = c?.profile_pic_media_id ? null : fichaWebDelNumero(c);
+  const medio = String(c?.profile_pic_media_id || gemela?.profile_pic_media_id || '');
   if (medio.startsWith('fbs:')) {
     const yaBajada = MEDIOS.get(medio);
     // Ya en cache: se pinta directa, sin parpadeo, en cada snapshot que repinta la lista.
@@ -4580,15 +4597,15 @@ function avatarDe(c, n){
     // red dejaban las iniciales para toda la sesion, y solo recargar la pagina las arreglaba.
     if (yaBajada !== '' || medioReintentable(medio))
       return '<div class="av" data-avatar="' + esc(medio) + '" data-avconv="'
-        + esc(c?._id || c?.id || '') + '" data-ini="' + ini + '">' + ini + '</div>';
+        + esc(gemela?._id || c?._id || c?.id || '') + '" data-ini="' + ini + '">' + ini + '</div>';
   }
   // Ficha de WhatsApp Web que todavia no tiene foto guardada. Se marca para pedirsela al puente
   // cuando de verdad se vea en pantalla: es lo que hace que la bandeja recien vinculada tenga
   // caras en segundos en vez de esperar dias al ritmo de fondo. 'sin_foto' y 'privada' son
   // respuestas definitivas de WhatsApp y no se vuelven a pedir.
-  if (String(c?.source || '') === 'whatsapp_qr' && !medio
-    && !['sin_foto', 'privada'].includes(String(c?.profile_pic_status || ''))) {
-    return '<div class="av" data-avpend="' + esc(c?._id || c?.id || '') + '">' + ini + '</div>';
+  const web = String(c?.source || '') === 'whatsapp_qr' ? c : gemela;
+  if (web && !medio && !['sin_foto', 'privada'].includes(String(web.profile_pic_status || ''))) {
+    return '<div class="av" data-avpend="' + esc(web._id || web.id || '') + '">' + ini + '</div>';
   }
   return '<div class="av">' + ini + '</div>';
 }
@@ -4673,7 +4690,7 @@ function aplicaConversaciones(s, modo = 'en vivo'){
     vigilaAtencion();
     vigilaLlamadas();
 }
-const CAMPOS_CRM_WEB = ['id','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at'];
+const CAMPOS_CRM_WEB = ['id','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad'];
 let rosterCrmWeb = null;
 function consultaConversaciones(recientes = true){
   const ref = collection(db,'crm_conversations'), empresa = where('business_id','==',NEGOCIO);
@@ -5128,7 +5145,7 @@ async function marcaConversacionAtendida(chat, boton){
   if (!id) { avisa('No se pudo marcar', 'Falta el identificador de esta conversación.'); return false; }
   const ahora = new Date().toISOString();
   const campos = { cola_omitida_at: String(chat.last_message_at || ahora), atendido_at: ahora };
-  if (chat.human_handoff_required) campos.human_handoff_required = false;
+  if (chat.human_handoff_required && !CRM_WEB_RECUPERADO) campos.human_handoff_required = false;
   if (boton) boton.disabled = true;
   let r;
   try { r = await llama({ action:'updateLead', conversation_id:id, fields:campos }); }
@@ -7278,7 +7295,8 @@ async function buscaEnLosMensajes(){
     // Se dice CUANTO se miro: "no hay nada" y "no hay nada en los ultimos 6.000" no son lo mismo,
     // y con lo segundo el dueno sabe que el mensaje puede estar mas atras.
     caja.innerHTML = '<div class="resvacio">Sin resultados'
-      + (r.mirados ? ' en los últimos ' + r.mirados.toLocaleString('es-DO') + ' mensajes.' : '.') + '</div>';
+      + (!r.mirados ? '.' : r.todo ? ' en los ' + r.mirados.toLocaleString('es-DO') + ' mensajes guardados en el CRM (con o sin tildes).'
+        : ' en los últimos ' + r.mirados.toLocaleString('es-DO') + ' mensajes.') + '</div>';
     return;
   }
   caja.innerHTML = '<div class="rescab">' + r.resultados.length + ' mensaje(s) en '
@@ -7967,7 +7985,7 @@ function cableaEnvioManualWeb(c){
   }
   $('mas')?.querySelectorAll('[data-mas]')?.forEach(el=>{
     // Silenciar, anclar y «no leído» se guardan en el CRM (no cambian el teléfono).
-    if(['buscar','recordar','abrir-wa','silenciar','anclar','nolei'].includes(el.dataset.mas))return;
+    if(['buscar','recordar','abrir-wa','silenciar','anclar','nolei','contacto'].includes(el.dataset.mas))return;
     el.disabled=true;el.dataset.sinRespaldo='';el.title='Solo disponible en conexión directa';
   });
   const endpoint=String(CFG.firebaseFunctionsBase||'').replace(/\/$/,'')+'/crmWebSend';
@@ -8237,7 +8255,7 @@ function abreSilencio(c){
 function fuenteFotoPerfil(c){
   const url = String(c?.profile_pic_url || c?.avatar_url || c?.metadata?.profile_pic_url || '');
   if (/^https?:\/\//i.test(url)) return { url };
-  const medio = String(c?.profile_pic_media_id || '');
+  const medio = String(c?.profile_pic_media_id || fichaWebDelNumero(c)?.profile_pic_media_id || '');
   if (medio.startsWith('fbs:')) return { medio };
   return {};
 }
@@ -11885,6 +11903,7 @@ async function pintaAvatar(el){
   const id = el.dataset.avatar, conv = el.dataset.avconv, ini = el.dataset.ini || el.textContent;
   el.removeAttribute('data-avatar');
   const url = await urlDeMedio(id, conv);
+  if (!url && conv) pideAvatarVisible(conv);
   // Sin foto, o la fila ya se repinto mientras llegaba: se queda como esta. El siguiente
   // repintado la encuentra en MEDIOS y la pinta directa.
   if (!url || !el.isConnected) return;
@@ -13483,8 +13502,7 @@ function pintaFicha(c){
   // de volver a abrirla sin cambiar de conversacion y regresar.
   cableaEtiquetas(c);
   cableaNotas(c);
-  if(CRM_WEB_RECUPERADO){const historial=$('fichaHistorial');if(historial)historial.textContent='El historial de mensajes está en el chat.';}
-  else cableaHistorial(c);
+  cableaHistorial(c);
   cableaAnalisisFicha(c);
   cableaCajaFicha(c);
   pintaComboCatalogo();
@@ -17798,7 +17816,9 @@ async function pintaConfig(){
         'Desactivar una cuenta o cambiarle el rol se aplica también a envíos, difusiones, '
         + 'automatizaciones y escrituras en la base. No es solo lo que ve en pantalla.',
         '<div id="cfgUsuarios"></div>'
-        + (esAdmin
+        + (CRM_WEB_RECUPERADO
+          ? '<p class="cfgnota">Crear cuentas, cambiar roles y cambiar claves está cerrado mientras termina el traslado.</p>'
+          : esAdmin
           ? '<div class="par" style="margin-top:10px">'
             + '<div class="campo"><label>Correo</label><input id="uEmail" type="email" placeholder="alguien@dcarela.com"></div>'
             + '<div class="campo"><label>Nombre</label><input id="uNombre"></div></div>'
@@ -18448,7 +18468,7 @@ async function pintaConfig(){
   const fototeca = $('cfgFototeca'); if (fototeca) fototeca.onclick = () => { CONT.tab = 'fotos'; ve('contenido'); };
   cableaIgnoradosCfg();
   cableaAnalisisCfg();
-  if (esAdmin) cableaUsuarios();
+  if (esAdmin && !CRM_WEB_RECUPERADO) cableaUsuarios();
   pintaUsuarios(esAdmin);
 }
 
@@ -18711,8 +18731,9 @@ async function pintaUsuarios(esAdmin){
     return;
   }
   const filas = r.users || r.members || r.data || [];
+  if (r.solo_lectura) esAdmin = false;
   if (!filas.length) { cont.innerHTML = '<p class="cfgnota">No hay nadie más.</p>'; return; }
-  cont.innerHTML = '<div class="tabla">'
+  cont.innerHTML = (r.solo_lectura ? '<p class="cfgnota">' + esc(r.aviso || 'Solo lectura.') + '</p>' : '') + '<div class="tabla">'
     + '<div class="fila cabecera" style="grid-template-columns:minmax(0,2fr) 1fr auto">'
     +   '<span>Persona</span><span>Rol</span><span>Estado</span></div>'
     + filas.map((x,i) => '<div class="fila" style="grid-template-columns:minmax(0,2fr) 1fr auto">'
@@ -29318,7 +29339,7 @@ function cableaLote(){
       const ahora = new Date().toISOString();
       return corridaLote(ids, async c => {
         const campos = { cola_omitida_at: String(c.last_message_at || ahora), atendido_at: ahora };
-        if (c.human_handoff_required) campos.human_handoff_required = false;
+        if (c.human_handoff_required && !CRM_WEB_RECUPERADO) campos.human_handoff_required = false;
         const r = await llama({ action:'updateLead', conversation_id: c.id || c._id, fields: campos });
         if (r?.ok) Object.assign(c, campos);
         return r;
@@ -30077,8 +30098,10 @@ function abreGuardarContacto(c){
     +   '<div class="campo"><label>Nombre</label><input id="gcNombre" maxlength="120" value="' + esc(sugerido) + '"></div>'
     +   '<div class="dato"><div class="k">Teléfono</div><div class="v">+' + esc(tel) + '</div></div>'
     +   '<ul class="mlista">'
-    +     '<li>Va a <b>Clientes de caja</b>. Si ese número ya es cliente, se actualiza el suyo.</li>'
-    +     '<li><b>Su saldo y su crédito no se tocan</b>: eso lo lleva la caja.</li>'
+    +     (CRM_WEB_RECUPERADO
+        ? '<li>El nombre queda guardado <b>en el CRM</b>. Por ahora <b>no se crea ni se cambia nada en Clientes de caja</b>.</li>'
+        : '<li>Va a <b>Clientes de caja</b>. Si ese número ya es cliente, se actualiza el suyo.</li>'
+          + '<li><b>Su saldo y su crédito no se tocan</b>: eso lo lleva la caja.</li>')
     +     '<li>Te bajas su tarjeta <b>.vcf</b>. Ábrela en el móvil y WhatsApp le pone el nombre solo: '
     +       'ningún programa puede escribir en la agenda del teléfono.</li>'
     +   '</ul>'
@@ -30096,6 +30119,13 @@ function abreGuardarContacto(c){
     if (!r.ok) return avisa('No se pudo guardar', r.error);
     cierraModal();
     if (r.vcard) bajaVcard(r.vcard, nombre);
+    if (r.solo_crm) {
+      Object.assign(c, { customer_name: r.nombre, display_name: r.nombre });
+      pintaChats();
+      return avisa('Contacto guardado en el CRM', (r.cliente_caja
+        ? 'Ese número ya está en la caja como ' + (r.cliente_caja.nombre || 'cliente') + '. ' : 'No se creó en la caja. ')
+        + 'Abre la tarjeta descargada en el teléfono para que WhatsApp le ponga el nombre.');
+    }
     avisa(r.creado ? 'Cliente creado' : 'Cliente actualizado',
       nombre + ' quedó en Clientes de caja. Te bajaste su tarjeta: ábrela en el teléfono para '
       + 'que WhatsApp le ponga el nombre.');
