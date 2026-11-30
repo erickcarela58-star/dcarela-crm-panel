@@ -7941,7 +7941,8 @@ function cableaEnvioManualWeb(c){
     $('btnModo').disabled=true;$('btnModo').title='Los chats humanos responden manualmente en recuperación.';
   }
   $('mas')?.querySelectorAll('[data-mas]')?.forEach(el=>{
-    if(['buscar','contacto','recordar','abrir-wa'].includes(el.dataset.mas))return;
+    // Silenciar, anclar y «no leído» se guardan en el CRM (no cambian el teléfono).
+    if(['buscar','recordar','abrir-wa','silenciar','anclar','nolei'].includes(el.dataset.mas))return;
     el.disabled=true;el.dataset.sinRespaldo='';el.title='Solo disponible en conexión directa';
   });
   const endpoint=String(CFG.firebaseFunctionsBase||'').replace(/\/$/,'')+'/crmWebSend';
@@ -11100,7 +11101,7 @@ function pintaBarraSeleccion(){
   pon('eliminar', a.vivos.length);
   const r = barra.querySelector('[data-bs="retirar"]'); if (r) r.hidden = !a.retirables;
   if(CRM_WEB_RECUPERADO){
-    barra.querySelectorAll('[data-bs]:not([data-bs="copiar"]),.bsreenviar').forEach(b=>{
+    barra.querySelectorAll('[data-bs]:not([data-bs="copiar"]):not([data-bs="destacar"]),.bsreenviar').forEach(b=>{
       b.disabled=true;b.dataset.sinRespaldo='';b.title='Aún no disponible en el acceso de recuperación';
     });
   }
@@ -11228,7 +11229,7 @@ document.addEventListener('click', async ev => {
     + (puedeEditar ? '<button data-op="editar">Editar</button>' : '')
     + (puedeRetirar ? '<button data-op="retirar" class="peligro">Eliminar para todos</button>' : '')
     + '<button data-op="borrar" class="peligro">Eliminar</button>');
-  if(CRM_WEB_RECUPERADO)menu.querySelectorAll('[data-op]:not([data-op="seleccionar"]):not([data-op="info"]):not([data-op="copiar"])').forEach(b=>{
+  if(CRM_WEB_RECUPERADO)menu.querySelectorAll('[data-op]:not([data-op="seleccionar"]):not([data-op="info"]):not([data-op="copiar"]):not([data-op="destacar"]):not([data-op="fijar"])').forEach(b=>{
     b.disabled=true;b.dataset.sinRespaldo='';b.title='Aún no disponible en el acceso de recuperación';
   });
   globo.appendChild(menu);
