@@ -4022,6 +4022,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc, getDoc, getDocs, limit, orderBy, select }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=488';
 
 const CFG = window.CRM_CONFIG || window.DCARELA_CRM_CONFIG || {};
 const FB  = window.__DCARELA_FIREBASE_CONFIG || {};
@@ -4434,7 +4435,7 @@ async function llama(cuerpo, opciones = {}){
     // Tres fallos distintos que antes se veian iguales: lo paro la persona (Detener), se
     // agoto el tope de tiempo, o no hubo red. El asistente dice cual fue y ofrece reintentar.
     const nombre = e?.name || '';
-    return { ok:false, error: ['send','sendText','bridgeQueue'].includes(cuerpo.action)
+    return { ok:false, error: ['send','sendText','bridgeQueue','send_media'].includes(cuerpo.action)
       ? 'No se recibió confirmación del envío. Revisa el chat antes de repetirlo para evitar duplicados.'
       : (e?.message || String(e)), abortado: nombre === 'AbortError',
       tiempo: nombre === 'TimeoutError', red: nombre !== 'AbortError' && nombre !== 'TimeoutError' };
@@ -4461,7 +4462,7 @@ async function llama(cuerpo, opciones = {}){
 const LLAMADAS_LENTAS = new Set(['assistantPlan', 'assistantChat']);
 function senalDeLlamada(cuerpo, propia){
   const ms = LLAMADAS_LENTAS.has(cuerpo.action) ? 90000
-    : ['send','sendText','bridgeQueue','subirTrozo'].includes(cuerpo.action) ? 180000 : 0;
+    : ['send','sendText','bridgeQueue','subirTrozo','upload','send_media'].includes(cuerpo.action) ? 180000 : 0;
   const tope = ms ? AbortSignal.timeout(ms) : null;
   if (!propia) return tope || undefined;
   if (!tope) return propia;
@@ -7929,14 +7930,38 @@ function abre(c){
   pintaChats();
 }
 
+// ¿Se pueden mandar archivos por WhatsApp Web? Lo dice el servidor; hasta que conteste que sí, los botones siguen apagados.
+let MEDIOS_WEB = { ok:false, motivo:'Comprobando si se pueden enviar archivos…' };
+const BOTONES_MEDIOS_WEB = ['adjImg','adjHd','adjDoc','adjMic'];
+const endpointWeb = nombre => String(CFG.firebaseFunctionsBase||'').replace(/\/$/,'')+'/'+nombre;
+async function revisaMediosWeb(){
+  const r = await llama({ action:'capabilities' }, { endpoint:endpointWeb('crmWebSend') });
+  if (r.ok && r.media) MEDIOS_WEB = { ok:true, motivo: r.ready ? '' : r.reason === 'dispatcher'
+    ? 'El equipo que envía todavía no admite archivos. El texto sí sale.' : 'La línea WhatsApp Web no está conectada.' };
+  else MEDIOS_WEB = { ok:false, motivo: r.ok ? 'El envío de archivos por WhatsApp Web está apagado. El texto sí sale.'
+    : 'El envío de archivos por WhatsApp Web no está disponible ahora. El texto sí sale; vuelve a abrir el chat para comprobarlo.' };
+  pintaBotonesMediosWeb();
+}
+function pintaBotonesMediosWeb(){
+  if (!sel || !CRM_WEB_RECUPERADO || canalDe(sel) !== 'whatsapp_qr') return;
+  for (const el of [...BOTONES_MEDIOS_WEB.map(id => $(id)), $('mas')?.querySelector('[data-mas="camara"]')]) {
+    if (!el) continue;
+    el.dataset.titulo ??= el.title;
+    el.dataset.sinRespaldo = '';
+    el.disabled = !MEDIOS_WEB.ok;
+    el.title = MEDIOS_WEB.ok ? el.dataset.titulo : MEDIOS_WEB.motivo;
+  }
+  pintaAvisoLinea();
+}
+
 function cableaEnvioManualWeb(c){
   const input=$('texto'),button=$('btnEnviar'),status=$('waManualEstado');
   const uid=auth.currentUser?.uid,conversation=c._id||c.id;
   if(!input||!button||!status||!uid||!conversation)return;
   input.maxLength=4000;
-  // WhatsApp Web usa el capturador/envío manual de texto; Agenda, ficha, cotizaciones y respuestas rápidas siguen activos.
-  const sinRespaldo=['adjImg','adjHd','adjDoc','adjTpl','adjMic','btnTransferir'];
-  for(const id of sinRespaldo){const el=$(id);if(el){el.disabled=true;el.dataset.sinRespaldo='';el.title='Solo texto manual por WhatsApp Web; usa WhatsApp oficial para plantillas o medios';}}
+  // WhatsApp Web envía solo lo que se pulsa: texto siempre y archivos si el servidor los admite.
+  const sinRespaldo=['adjTpl','btnTransferir'];
+  for(const id of sinRespaldo){const el=$(id);if(el){el.disabled=true;el.dataset.sinRespaldo='';el.title='No disponible por WhatsApp Web; usa WhatsApp oficial';}}
   if(c.mode!=='bot'&&$('btnModo')){
     $('btnModo').disabled=true;$('btnModo').title='Los chats humanos responden manualmente en recuperación.';
   }
@@ -7984,9 +8009,102 @@ function cableaEnvioManualWeb(c){
     }finally{revisando=false;}
   }
   if(pendiente){button.disabled=true;show('Verificando el último envío…');void confirma();}
+
+  // Archivos que el servidor ya aceptó: se sigue su estado real hasta que salgan o conste que no.
+  const claveArchivos=key+':archivos';
+  let seguidos=[],siguiendo=false,enviandoArchivos=false;
+  try{seguidos=JSON.parse(sessionStorage.getItem(claveArchivos)||'[]').map(id=>({id,status:'queued'}));}catch{}
+  const enCurso=f=>f.status==='queued'||f.status==='sending';
+  const guardaSeguidos=()=>{try{const ids=seguidos.filter(enCurso).map(f=>f.id);if(ids.length)sessionStorage.setItem(claveArchivos,JSON.stringify(ids));else sessionStorage.removeItem(claveArchivos);}catch{}};
+  async function sigueArchivos(){
+    if(siguiendo||!seguidos.length)return;
+    siguiendo=true;
+    try{
+      for(let intento=0;intento<240&&input.isConnected;intento++){
+        // Salen de a uno y en orden: basta preguntar por el primero que falta.
+        const fila=seguidos.find(enCurso);
+        if(!fila)break;
+        await new Promise(resolve=>setTimeout(resolve,3000));
+        const res=await llama({action:'status',request_id:fila.id},{endpoint:endpointWeb('crmWebSend')});
+        if(res.ok){fila.status=res.status;fila.reason=res.reason;}
+        else if(res.status===404)fila.status='review';
+        if(['expired','canceled'].includes(fila.status)&&fila.globo){ENVIANDO=ENVIANDO.filter(o=>o!==fila.globo);pintaMensajes();}
+        guardaSeguidos();
+        show(resumenDeEnvios(seguidos));
+      }
+      seguidos=seguidos.filter(enCurso);
+    }finally{siguiendo=false;}
+  }
+  async function enviaArchivos(){
+    if(!MEDIOS_WEB.ok)return avisa('No se pueden enviar archivos',MEDIOS_WEB.motivo);
+    if(navigator.onLine===false)return avisa('Sin conexión','Los archivos necesitan internet para subirse.');
+    const chat=sel;
+    enviandoArchivos=true;button.disabled=true;
+    try{
+      await recalculaCola();
+      if(sel!==chat||!input.isConnected||!COLA.length)return;
+      // Un fallo de envío se puede volver a intentar a mano; un archivo que no se pudo preparar, no.
+      COLA.forEach(a=>{if(a.reintentable){a.reintentable=false;a.error='';a.estado='';}});
+      const roto=COLA.find(a=>a.error);
+      if(roto)return avisa('Revisa el archivo',roto.error);
+      let texto=input.value.trim();
+      if(texto.length>4000)return avisa('El texto es muy largo','Por WhatsApp Web admite hasta 4000 caracteres.');
+      const lista=COLA.slice(),indice=indiceConPie(lista),conPie=indice>=0?lista[indice]:null;
+      lista.forEach(a=>{a.estado='espera';});pintaCola();
+      let aceptados=0;
+      for(const a of lista){
+        // Si se cambió de chat, lo que faltaba no sale.
+        if(sel!==chat||!input.isConnected){avisa('Cambiaste de conversación',(lista.length-aceptados)+' archivo(s) no se enviaron.');break;}
+        if(!COLA.includes(a))continue;
+        a.estado='enviando';pintaCola();show('Subiendo archivo…');
+        const pie=a===conPie?texto:'';
+        const r=await enviaAdjuntoWeb({adjunto:a,conversacion:conversation,pie,llama,
+          endpoint:endpointWeb('crmWebSend'),endpointSubida:endpointWeb('crmWebMedia'),
+          progreso:p=>{a.subida='Subiendo '+p+'%';if(sel===chat)pintaCola();}});
+        a.subida='';
+        const sigue=COLA.indexOf(a);
+        if(r.estado==='aceptado'||r.estado==='revision'){
+          if(sigue>=0)COLA.splice(sigue,1);
+          const fila={id:r.id,status:r.status};
+          if(r.estado==='aceptado'&&sel===chat){
+            apuntaEnviando({conv:conversation,tipo:a.tipo,body:pie,mime:a.mime,datos:a.tipo==='image'?a.datos:''});
+            fila.globo=ENVIANDO.at(-1);
+          }
+          seguidos.push(fila);guardaSeguidos();
+          if(pie&&input.value.trim()===pie)input.value='';
+          if(pie)texto='';
+          show(resumenDeEnvios(seguidos));pintaCola();
+          if(r.estado==='revision')break;
+          aceptados++;
+          continue;
+        }
+        const detalle=r.estado==='sin_confirmar'?'Sin confirmar. Pulsa Enviar otra vez: no se duplica.'
+          :r.estado==='no_salio'?'No salió: '+r.error+'.':r.error;
+        a.estado='error';a.error=String(detalle).slice(0,160);a.reintentable=true;
+        show(detalle);avisa('No se pudo enviar el archivo',detalle);
+        break;
+      }
+      // Un audio no lleva pie: el texto sale aparte, después de los archivos.
+      if(aceptados===lista.length&&texto&&!conPie&&sel===chat&&input.isConnected)await enviaTexto(texto);
+    }catch(error){
+      avisa('No se pudo completar el envío',error?.message||'Los archivos siguen en la cola.');
+    }finally{
+      enviandoArchivos=false;
+      COLA.forEach(a=>{if(a.estado==='espera'||a.estado==='enviando')a.estado='';});
+      if(button.isConnected)button.disabled=Boolean(pendiente);
+      pintaCola();
+      void sigueArchivos();
+    }
+  }
   button.onclick=async()=>{
+    if(pendiente||enviandoArchivos)return;
+    if(sucursalEnConsulta(NEGOCIO))return avisa('Plaza en preparación','Los envíos de esta sucursal todavía no están habilitados.');
+    if(COLA.length)return enviaArchivos();
     const text=input.value.trim();
-    if(!text||pendiente)return;
+    if(text)await enviaTexto(text);
+  };
+  async function enviaTexto(text){
+    if(pendiente)return;
     const id=crypto.randomUUID();
     setPending(id);show('Guardando respuesta…');
     const res=await llama({action:'send',request_id:id,conversation_id:conversation,text},{endpoint});
@@ -7996,7 +8114,10 @@ function cableaEnvioManualWeb(c){
       return;
     }
     if(!acepta(res))void confirma();
-  };
+  }
+  if(seguidos.length)void sigueArchivos();
+  pintaBotonesMediosWeb();
+  void revisaMediosWeb();
 }
 
 // La confirmación de una cita usa el mismo despacho durable que el compositor.
@@ -8384,7 +8505,7 @@ function pintaAvisoLinea(){
     : avisoLineaQr(sel, LINEA_QR);
   const soloTextoQrRec = CRM_WEB_RECUPERADO && canalDe(sel) === 'whatsapp_qr';
   for (const id of ['texto', 'btnEnviar', 'adjImg', 'adjHd', 'adjDoc', 'adjRapida', 'adjCombo', 'adjCotiza', 'adjTpl', 'adjMic']) {
-    const e = $(id); if (e) e.disabled = av.bloquea || (soloTextoQrRec && !['texto','btnEnviar','adjRapida','adjCombo','adjCotiza'].includes(id));
+    const e = $(id); if (e) e.disabled = av.bloquea || (soloTextoQrRec && !['texto','btnEnviar','adjRapida','adjCombo','adjCotiza',...(MEDIOS_WEB.ok ? BOTONES_MEDIOS_WEB : [])].includes(id));
   }
   if (consulta) {
     const cotiza = $('adjCotiza'); if (cotiza) cotiza.disabled = false;
@@ -8963,6 +9084,8 @@ let modoHd = true;
 // Límite de entrada del original. Las fotos de hasta 100 MB se preparan en HD.
 // Documentos intactos hasta 2 GB por WhatsApp Web y 100 MB por la API oficial.
 function LIMITE_MB(porPuente, tipo){
+  // WhatsApp Web en recuperación sale por el servidor propio, con topes acotados (la foto original se reduce antes de subir).
+  if (porPuente && CRM_WEB_RECUPERADO) return tipo === 'image' ? 100 : TOPES_WEB_MB[tipo] || 16;
   if (porPuente) return tipo === 'document' ? 2048 : tipo === 'image' ? 100 : 60;
   if (tipo === 'document') return 100;
   if (tipo === 'video') return 16;      // el tope de Meta para un video que se reproduce en el chat; mas grande sale como documento
@@ -9407,7 +9530,7 @@ async function encola(files, tipo){
   for (const f of files) {
     const mime = mimeDeArchivo(f);
     // Un video por el API oficial que no se reproduciria (MOV de iPhone, mas de 16 MB) sale como documento, no se pierde.
-    const tipoF = (tipo === 'video' && ((!porPuente && !videoReproducibleMeta(mime, f.size)) || (porPuente && f.size > 60 * 1024 * 1024)))
+    const tipoF = (tipo === 'video' && ((!porPuente && !videoReproducibleMeta(mime, f.size)) || (porPuente && f.size > (CRM_WEB_RECUPERADO ? TOPES_WEB_MB.video : 60) * 1024 * 1024)))
       || (tipo === 'image' && f.size > 100 * 1024 * 1024) ? 'document' : tipo;
     if (tipoF !== tipo) comoArchivo++;
     const tope = LIMITE_MB(porPuente, tipoF);
@@ -9429,7 +9552,7 @@ async function encola(files, tipo){
   if (omitidos.length) avisa(omitidos.length === 1 ? 'Un archivo se omitió' : omitidos.length + ' archivos se omitieron',
     omitidos.slice(0, 3).join(' · ') + (omitidos.length > 3 ? ' · …' : ''));
   if (comoArchivo) avisa(comoArchivo === 1 ? 'Saldrá como archivo original' : comoArchivo + ' archivos conservarán su calidad original',
-    'Los archivos grandes se envían como documento sin compresión. Máximo de 2 GB por WhatsApp Web y 100 MB por el número oficial.');
+    'Los archivos grandes se envían como documento sin compresión. Máximo de ' + (CRM_WEB_RECUPERADO ? TOPES_WEB_MB.document + ' MB' : '2 GB') + ' por WhatsApp Web y 100 MB por el número oficial.');
   pintaCola();
 }
 // Lo que se elige con «fotos o videos», se pega o se suelta: cada cosa por su camino. Devuelve si habia algo que adjuntar.
@@ -30633,13 +30756,19 @@ function abreCotizador(c){
     const conv = c.id || c._id;
     const porPuente = canalDe(c) === 'whatsapp_qr';
     const webSoloTexto = porPuente && CRM_WEB_RECUPERADO;
-    if (webSoloTexto && formato !== 'texto') {
+    if (webSoloTexto && formato !== 'texto' && !MEDIOS_WEB.ok) {
       boton.disabled = false;
-      return avisa('Por WhatsApp Web solo sale texto', 'Elige «Solo texto», o manda la imagen desde el chat oficial. No se envió nada.');
+      return avisa('La imagen no puede salir ahora', MEDIOS_WEB.motivo + ' Elige «Solo texto». No se envió nada.');
     }
     const manda = async cuerpo => {
       if (!webSoloTexto) return llama(porPuente ? { action:'bridgeQueue', conversation_id: conv, ...cuerpo }
         : { action: cuerpo.media_b64 ? 'send' : 'sendText', conversation_id: conv, ...cuerpo });
+      if (cuerpo.media_b64) {
+        const m = await enviaAdjuntoWeb({ adjunto:{ tipo:'image', mime: cuerpo.media_mime, nombre: cuerpo.media_filename, datos: cuerpo.media_b64 },
+          conversacion: conv, pie: cuerpo.body, llama, endpoint: endpointWeb('crmWebSend'), endpointSubida: endpointWeb('crmWebMedia') });
+        return m.estado === 'aceptado' ? { ok:true, status: m.status }
+          : { ok:false, error: m.error || 'WhatsApp Web no confirmó la salida.', code: m.code };
+      }
       const r = await enviaTextoWebDurable(conv, cuerpo.body);
       if (r.ok && ['submitted','queued','sending'].includes(r.status)) return r;
       return { ok:false, error: r.error || 'WhatsApp Web no confirmó la salida.', code: r.code };
