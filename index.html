@@ -8098,9 +8098,10 @@ function abreSilencio(c){
   abreModal('<div class="mtapa"><b>Silenciar este chat</b><button class="cerrarm" data-cerrar>×</button></div>'
     + '<div class="mcuerpo" id="silCaja">'
     + SILENCIOS.map(([k, n]) => '<button class="tpl" data-sil="' + k + '">' + n + '</button>').join('')
-    + '<p class="aviso">Es el silencio de WhatsApp: el teléfono del negocio también deja de '
-    + 'sonar con este chat, y aquí no salta el aviso de mensaje nuevo. Los mensajes siguen '
-    + 'llegando igual.</p></div>');
+    + '<p class="aviso">' + (CRM_WEB_RECUPERADO
+      ? 'Queda guardado solo en el CRM: aquí no salta el aviso de mensaje nuevo de este chat. El teléfono del negocio no cambia y seguirá sonando. '
+      : 'Es el silencio de WhatsApp: el teléfono del negocio también deja de sonar con este chat, y aquí no salta el aviso de mensaje nuevo. ')
+    + 'Los mensajes siguen llegando igual.</p></div>');
   $('silCaja').onclick = ev => {
     const boton = ev.target.closest('[data-sil]'); if (!boton) return;
     cierraModal();
