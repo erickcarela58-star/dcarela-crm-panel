@@ -18,18 +18,8 @@ export async function rawApi(path,body,token){
   let result;try{result=await response.json();}catch{throw Object.assign(new Error('El servidor local no esta disponible'),{code:'unavailable'});}
   if(!response.ok)throw Object.assign(new Error(result.error||'No se completo la operacion'),{code:result.code||String(response.status),status:response.status});return result;
 }
-async function migrateLegacy(){
-  const config=globalThis.__DCARELA_FIREBASE_CONFIG;if(!config?.apiKey||!config.projectId)return;
-  try{
-    // One transition only. Existing Firebase sessions are exchanged without asking for a password.
-    // A separate legacy SDK version avoids the import-map routes of the local adapter.
-    const appSdk=await import('https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js');
-    const authSdk=await import('https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js');
-    const app=appSdk.getApps().find(a=>a.options.projectId===config.projectId)||appSdk.initializeApp(config),old=authSdk.getAuth(app);
-    await old.authStateReady();if(old.currentUser){const token=await old.currentUser.getIdToken();save(await rawApi('/v1/auth/exchange',{idToken:token,deviceKey:device()}));}
-  }catch{/* The login form stays available; no existing session is erased. */}
-}
-export function ready(){if(!authReady)authReady=(async()=>{if(session){auth.currentUser=user(session.user);try{await idToken();}catch(error){if(error.status===401)save(null);}}else await migrateLegacy();return auth.currentUser;})();return authReady;}
+// Sin sesion local se muestra el formulario de acceso. Ya no se carga el SDK de Firebase para heredar sesiones antiguas.
+export function ready(){if(!authReady)authReady=(async()=>{if(session){auth.currentUser=user(session.user);try{await idToken();}catch(error){if(error.status===401)save(null);}}return auth.currentUser;})();return authReady;}
 export async function idToken(force=false){
   if(!session)throw Object.assign(new Error('Sesion requerida'),{code:'auth/user-signed-out'});
   if(!force&&session.expiresAt>Date.now()+60000)return session.idToken;

@@ -3936,7 +3936,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 </style>
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=485","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=485","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=485"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=486","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=486","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=486"}}</script>
 </head>
 <body>
 
@@ -4450,7 +4450,9 @@ async function llama(cuerpo, opciones = {}){
   // El codigo viaja con el error: los rechazos del puente se distinguen por el (otra linea,
   // desconectado, PC sin latido, pausa, modo seguro), no por el texto. El asistente usa ademas
   // el estado HTTP, el codigo del proveedor de IA y si el servidor dice que se puede reintentar.
-  if (!r.ok) return { ok:false, error: j?.error || ('error ' + r.status), code: j?.code || null,
+  // El servidor de entrada responde 503 con un codigo interno a lo que aun no se abre: se dice en claro.
+  const cerrada = r.status === 503 && j?.error === 'migration_in_progress';
+  if (!r.ok) return { ok:false, error: cerrada ? 'Esta función todavía no está disponible mientras termina el traslado del sistema. No se hizo ningún cambio.' : (j?.error || ('error ' + r.status)), code: cerrada ? 'migration_in_progress' : (j?.code || null),
     status: r.status, provider_code: j?.provider_code || null, retryable: j?.retryable ?? null, detail: j?.detail || null };
   return { ok:true, ...j };
 }
@@ -8085,7 +8087,7 @@ async function marcaChat(c, cambio, texto){
   if ('pinned_at' in r) c.pinned_at = r.pinned_at;
   pintaChats();
   pintaMarcasChat();
-  avisa(texto);
+  avisa(texto, r.solo_crm ? 'Queda guardado en el CRM. En el teléfono no cambia.' : undefined);
 }
 
 function abreSilencio(c){
