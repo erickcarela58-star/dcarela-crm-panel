@@ -4784,10 +4784,12 @@ function aplicaMensajes(s, idConv){
   }
   siguientes.sort((a,b) => instanteMsg(a) - instanteMsg(b));
   actualizaEstadoSincronizacion();
-  if (siguientes.length && JSON.stringify(siguientes) === JSON.stringify(MSGS)) return;
-  MSGS = siguientes;
-  pintaMensajes();
-  pintaComboCatalogo();
+  if (!siguientes.length || JSON.stringify(siguientes) !== JSON.stringify(MSGS)) {
+    MSGS = siguientes;
+    pintaMensajes();
+    pintaComboCatalogo();
+  }
+  if (CRM_WEB_RECUPERADO) void marcaLeidoCrm();
 }
 const CAMPOS_MENSAJE_CRM_WEB = ['id','conversation_id','direction','sender','body','msg_type','created_at','occurred_at','updated_at','delivery_status','wamid','read_at','deleted_at','edited_at','media_id','media_url','media_mime','metadata','attachments','quoted_message_id','normalized_text'];
 async function sondeaMensajes(idConv){
@@ -4894,7 +4896,7 @@ document.addEventListener('visibilitychange', () => {
 // indistinguible de un despliegue que fallo: el dueño mira, no ve el cambio, y no hay
 // forma de saber cual de las dos cosas paso. Las metaetiquetas del <head> evitan que
 // vuelva a cachearse; esto ademas avisa cuando ya hay algo mas nuevo publicado.
-let VERSION_CARGADA = '';
+const VERSION_CARGADA = '2026-12-01-crm-v489-lectura';
 async function vigilaVersion(){
   const e = $('version'); if (!e) return;
   let publicada = '';
@@ -4903,7 +4905,6 @@ async function vigilaVersion(){
     if (r.ok) publicada = String((await r.json()).version || '');
   } catch (err) { return; }
   if (!publicada) return;
-  if (!VERSION_CARGADA) VERSION_CARGADA = publicada;
   e.hidden = false;
   if (publicada === VERSION_CARGADA) {
     e.className = 'version';
@@ -8480,7 +8481,8 @@ function refrescaSeleccion(){
   const leido = !Number(sel.unread || 0);
   // El MISMO objeto, para que los cierres del compositor y del boton de modo sigan valiendo.
   Object.assign(sel, fresco);
-  if (leido) sel.unread = 0;
+  if (!CRM_WEB_RECUPERADO && leido) sel.unread = 0;
+  if (CRM_WEB_RECUPERADO) void marcaLeidoCrm();
   if (!cambia) return;
   pintaCabeceraChat();
   pintaModoChat();
@@ -8547,6 +8549,45 @@ function pintaAvisoLinea(){
     if (r.bridge) fijaLineaQr(r.bridge, { enVivo:false });
     avisa('Envíos reanudados', 'Ya se puede escribir por esta línea.');
   };
+}
+
+const lecturasCrmEnCurso = new Set();
+function estadoLecturaCrm(c){
+  const fecha = v => {
+    const t = instante(v);
+    return Number.isFinite(t) ? Math.trunc(t) : null;
+  };
+  const ultimaEntrada = Math.max(fecha(c.last_customer_reply_at) || 0, fecha(c.last_inbound_at) || 0);
+  return [Number(c.unread || 0), fecha(c.last_message_at), ultimaEntrada || null];
+}
+
+async function marcaLeidoCrm(){
+  if (document.hidden || vistaActual !== 'conversations' || sucursalEnConsulta(NEGOCIO) || !msgsDesdeServidor || !sel) return;
+  const usuario = auth.currentUser;
+  const id = sel._id || sel.id;
+  if (!usuario || id !== escuchaMsgId || lecturasCrmEnCurso.has(id)) return;
+  const estado = estadoLecturaCrm(sel);
+  const [sinLeer, , ultimaEntrada] = estado;
+  if (!sinLeer || !MSGS.length) return;
+  if (ultimaEntrada && !MSGS.some(m => m.direction === 'in'
+      && [m.created_at, m.occurred_at].some(v => instante(v) >= ultimaEntrada))) return;
+
+  lecturasCrmEnCurso.add(id);
+  try {
+    const r = await llama({ action:'updateLead', conversation_id:id, fields:{unread:0}, unread_observed:estado });
+    if (!r?.ok || r.read_confirmed !== true || auth.currentUser !== usuario) return;
+    const mismaLectura = c => c && estadoLecturaCrm(c).every((v, i) => v === estado[i]);
+    const fila = rosterCrmWeb?.rows.get(id);
+    const datos = fila?.data();
+    if (mismaLectura(datos)) rosterCrmWeb.rows.set(id, { id, data:() => ({ ...datos, unread:0, unread_count:0 }) });
+    const visible = buscaConv(id);
+    if (mismaLectura(visible)) Object.assign(visible, { unread:0, unread_count:0 });
+    if ((sel?._id || sel?.id) === id && mismaLectura(sel)) Object.assign(sel, { unread:0, unread_count:0 });
+    pintaCuentas();
+    pintaChats();
+  } finally {
+    lecturasCrmEnCurso.delete(id);
+  }
 }
 
 // Abrir un chat lo marca como leido. Sin esto el globito y el contador del menu no bajan
