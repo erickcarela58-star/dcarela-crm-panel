@@ -64,3 +64,42 @@ test('un rechazo o un mensaje posterior conserva lo pendiente', async () => {
   assert.equal(chat.unread,3);
   assert.equal(context.sel.unread,3);
 });
+
+test('el padrón histórico lento conserva la lectura reciente de un chat', async () => {
+  const start = page.indexOf('let rosterCrmWeb = null;');
+  const end = page.indexOf('function detieneRespaldoConvs()',start);
+  let finishRoster;
+  let applied;
+  const historical = new Promise(resolve=>{finishRoster=resolve;});
+  const context = createContext({CRM_WEB_RECUPERADO:true,auth:{currentUser:{uid:'owner'}},getDocs:()=>historical,
+    aplicaConversaciones:snapshot=>{applied=snapshot.docs;},db:{},NEGOCIO:'dcarela',collection(){},query(){},where(){},select(){}});
+  runInContext(`const CAMPOS_CRM_WEB=[];\n${page.slice(start,end)}`,context);
+  const doc = (id,unread) => ({id,data:()=>({unread})});
+  context.aplicaConvsCrmWeb({docs:[doc('chat',0)]},'en vivo');
+  context.aplicaConvsCrmWeb({docs:[doc('chat',1)]},'en vivo');
+  finishRoster({docs:[doc('chat',0),doc('anterior',2)]});
+  await historical;
+  assert.equal(applied.find(row=>row.id==='chat').data().unread,1);
+  assert.equal(applied.find(row=>row.id==='anterior').data().unread,2);
+});
+
+test('un sondeo colgado se cancela y una respuesta parcial activa la recuperación', async () => {
+  const raw = readFileSync(new URL('../nube-sdk/core.mjs', import.meta.url),'utf8');
+  const watcher = raw.slice(raw.indexOf('const watches=new Map()')).replace('export function watch','function watch');
+  let calls=0;
+  const errors=[];
+  const context=createContext({crypto:{randomUUID:()=>String(++calls)},setInterval:()=>1,clearInterval(){},
+    AbortSignal:{timeout:()=>AbortSignal.timeout(12)},snapshot:x=>x,
+    api:async (_path,_request,signal)=>{
+      if(errors.length)return {results:[]};
+      return new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+    }});
+  runInContext(watcher,context);
+  const unwatch=context.watch({type:'document',path:'crm_conversations/demo'},()=>{},error=>errors.push(error.code));
+  await new Promise(resolve=>setTimeout(resolve,30));
+  assert.deepEqual(errors,['unavailable']);
+  context.onVisibilityChange();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.deepEqual(errors,['unavailable','unavailable']);
+  unwatch();
+});

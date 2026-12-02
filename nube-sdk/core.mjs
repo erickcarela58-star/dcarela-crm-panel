@@ -13,8 +13,8 @@ function user(value){
   }};
 }
 function save(value){session=value?{...value,expiresAt:Date.now()+Number(value.expiresIn||3600)*1000}:null;if(session)localStorage.setItem(SESSION,JSON.stringify(session));else localStorage.removeItem(SESSION);auth.currentUser=user(session?.user);for(const callback of listeners)queueMicrotask(()=>callback(auth.currentUser));}
-export async function rawApi(path,body,token){
-  const response=await fetch(BASE()+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),credentials:'omit',cache:'no-store'});
+export async function rawApi(path,body,token,signal){
+  const response=await fetch(BASE()+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),credentials:'omit',cache:'no-store',signal});
   let result;try{result=await response.json();}catch{throw Object.assign(new Error('El servidor local no esta disponible'),{code:'unavailable'});}
   if(!response.ok)throw Object.assign(new Error(result.error||'No se completo la operacion'),{code:result.code||String(response.status),status:response.status});return result;
 }
@@ -28,7 +28,7 @@ export async function idToken(force=false){
     return navigator.locks? navigator.locks.request('dcarela_nube_refresh',refresh):refresh();
   })().finally(()=>{pendingRefresh=null;});return pendingRefresh;
 }
-export async function api(path,body){await ready();return rawApi(path,body,await idToken());}
+export async function api(path,body,signal){await ready();return rawApi(path,body,await idToken(),signal);}
 export function onAuth(callback,error){listeners.add(callback);ready().then(()=>callback(auth.currentUser)).catch(e=>error?.(e));return()=>listeners.delete(callback);}
 export async function login(email,password){save(await rawApi('/v1/auth/login',{email,password,deviceKey:device()}));authReady=Promise.resolve(auth.currentUser);return {user:auth.currentUser};}
 export async function logout(){try{if(session)await rawApi('/v1/auth/logout',{},await idToken());}finally{save(null);}}
@@ -72,10 +72,11 @@ const watches=new Map();let watchTimer,busyChat=false,busyAux=false;
 const pageVisible=()=>typeof document==='undefined'||!document.hidden;
 function pollWhenVisible(){if(pageVisible()){void pollLane(true);void pollLane(false);}}
 function onVisibilityChange(){if(pageVisible()){for(const w of watches.values())w.nextPollAt=0;pollWhenVisible();}}
+const WATCH_TIMEOUT_MS=8000;
 const chatLane=ref=>/^(?:crm_conversations|crm_messages)(?:\/|$)/.test(ref.path||'')||ref.path==='crm_channel_state/whatsapp_qr';
 const retryDelay=failures=>Math.min(60000,5000*2**Math.min(failures,4))+Math.floor(Math.random()*2000);
 function reportPollError(group,cause){
-  const error=cause?.code?cause:Object.assign(new Error('Conexión interrumpida'),{code:'unavailable'});
+  const error=typeof cause?.code==='string'&&cause.code?cause:Object.assign(new Error('Conexión interrumpida'),{code:'unavailable'});
   for(const [id,w] of group){
     if(watches.get(id)!==w)continue;
     w.failures++;w.nextPollAt=Date.now()+retryDelay(w.failures);
@@ -84,9 +85,13 @@ function reportPollError(group,cause){
 }
 export function watch(ref,next,error){
   const id=crypto.randomUUID();watches.set(id,{ref,next,error,hash:null,previous:null,failures:0,nextPollAt:0});
-  if(!watchTimer){watchTimer=setInterval(pollWhenVisible,3500);if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVisibilityChange);}
+  if(!watchTimer){
+    watchTimer=setInterval(pollWhenVisible,3000);
+    if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVisibilityChange);
+    globalThis.addEventListener?.('online',onVisibilityChange);
+  }
   pollWhenVisible();
-  return()=>{watches.delete(id);if(!watches.size){clearInterval(watchTimer);watchTimer=null;if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVisibilityChange);}};
+  return()=>{watches.delete(id);if(!watches.size){clearInterval(watchTimer);watchTimer=null;if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVisibilityChange);globalThis.removeEventListener?.('online',onVisibilityChange);}};
 }
 async function pollLane(isChat){
   if((isChat?busyChat:busyAux)||!watches.size||!pageVisible())return;
@@ -95,11 +100,14 @@ async function pollLane(isChat){
     const lane=[...watches].filter(([,w])=>Boolean(chatLane(w.ref))===isChat&&Date.now()>=w.nextPollAt);
     for(let i=0;i<lane.length;i+=12){
       const group=lane.slice(i,i+12);let result;
-      try{result=await api('/v1/client/poll',{queries:group.map(([id,w])=>({id,hash:w.hash,...(w.ref.type==='document'?{path:w.ref.path}:queryBody(w.ref))}))});
+      try{result=await api('/v1/client/poll',{queries:group.map(([id,w])=>({id,hash:w.hash,...(w.ref.type==='document'?{path:w.ref.path}:queryBody(w.ref))}))},AbortSignal.timeout(WATCH_TIMEOUT_MS));
         if(!Array.isArray(result.results))throw new Error('Respuesta de sondeo incompleta');
       }catch(error){reportPollError(group,error);continue;}
-      for(const r of result.results){
-        const w=watches.get(r.id);if(!w)continue;
+      const byId=new Map(result.results.filter(row=>row&&typeof row.id==='string').map(row=>[row.id,row]));
+      for(const [id,w] of group){
+        if(watches.get(id)!==w)continue;
+        const r=byId.get(id);
+        if(!r){reportPollError([[id,w]]);continue;}
         if(r.error){reportPollError([[r.id,w]],Object.assign(new Error(r.error),{code:String(r.status)}));continue;}
         w.failures=0;w.nextPollAt=0;
         if(r.unchanged)continue;

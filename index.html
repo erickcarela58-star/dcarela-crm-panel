@@ -3936,7 +3936,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 </style>
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=486","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=486","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=486"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=493","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=493","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=493"}}</script>
 </head>
 <body>
 
@@ -4712,7 +4712,7 @@ function aplicaConvsCrmWeb(s, modo){
   actual.leyendo = true;
   getDocs(consultaConversaciones(false)).then(todo => {
     if (rosterCrmWeb !== actual || auth.currentUser?.uid !== actual.uid) return;
-    for (const doc of todo.docs) actual.rows.set(doc.id,doc);
+    for (const doc of todo.docs) if (!actual.rows.has(doc.id)) actual.rows.set(doc.id, doc);
     actual.completo = true;
     aplicaConversaciones({docs:[...actual.rows.values()],metadata:s.metadata},modo);
   }).catch(()=>{}).finally(()=>{actual.leyendo = false;});
@@ -4728,7 +4728,7 @@ async function sondeaConversaciones(){
   const revision = revisionConvs;
   try {
     const q = consultaConversaciones();
-    const s = await getDocs(q);
+    const s = await getDocs(q, {signal:AbortSignal.timeout(8000)});
     if (revision === revisionConvs) {
       fallosRespaldoConvs = 0; proximoRespaldoConvs = 0;
       aplicaConvsCrmWeb(s, 'respaldo de conversaciones');
@@ -4791,7 +4791,7 @@ function aplicaMensajes(s, idConv){
   }
   if (CRM_WEB_RECUPERADO) void marcaLeidoCrm();
 }
-const CAMPOS_MENSAJE_CRM_WEB = ['id','conversation_id','direction','sender','body','msg_type','created_at','occurred_at','updated_at','delivery_status','wamid','read_at','deleted_at','edited_at','media_id','media_url','media_mime','metadata','attachments','quoted_message_id','normalized_text'];
+const CAMPOS_MENSAJE_CRM_WEB = ['id','conversation_id','direction','sender','body','msg_type','created_at','occurred_at','updated_at','delivery_status','wamid','read_at','deleted_at','edited_at','media_id','media_url','media_mime','media_filename','media_size','media_seconds','media_ptt','metadata','attachments','quoted_message_id','normalized_text'];
 async function sondeaMensajes(idConv){
   if (document.hidden || escuchaMsgId !== idConv || sondeoMsgsEnCurso.has(idConv) || Date.now() < proximoRespaldoMsgs) return;
   sondeoMsgsEnCurso.add(idConv);
@@ -4799,10 +4799,10 @@ async function sondeaMensajes(idConv){
   const base = [where('business_id','==',NEGOCIO), where('conversation_id','==',idConv), ...(CRM_WEB_RECUPERADO ? [select(...CAMPOS_MENSAJE_CRM_WEB)] : [])];
   try {
     let s;
-    try { s = await getDocs(query(collection(db,'crm_messages'), ...base, orderBy('created_at','desc'), limit(400))); }
+    try { s = await getDocs(query(collection(db,'crm_messages'), ...base, orderBy('created_at','desc'), limit(400)), {signal:AbortSignal.timeout(8000)}); }
     catch (error) {
       if (error?.code !== 'failed-precondition') throw error;
-      s = await getDocs(query(collection(db,'crm_messages'), ...base, limit(400)));
+      s = await getDocs(query(collection(db,'crm_messages'), ...base, limit(400)), {signal:AbortSignal.timeout(8000)});
     }
     if (escuchaMsgId === idConv && revision === revisionMsgs) {
       fallosRespaldoMsgs = 0; proximoRespaldoMsgs = 0;
@@ -4896,7 +4896,7 @@ document.addEventListener('visibilitychange', () => {
 // indistinguible de un despliegue que fallo: el dueño mira, no ve el cambio, y no hay
 // forma de saber cual de las dos cosas paso. Las metaetiquetas del <head> evitan que
 // vuelva a cachearse; esto ademas avisa cuando ya hay algo mas nuevo publicado.
-const VERSION_CARGADA = '2026-12-02-crm-v492-mensajes';
+const VERSION_CARGADA = '2026-12-02-crm-v493-sincronizacion';
 async function vigilaVersion(){
   const e = $('version'); if (!e) return;
   let publicada = '';
