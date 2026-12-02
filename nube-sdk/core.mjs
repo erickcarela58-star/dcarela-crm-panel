@@ -68,12 +68,16 @@ export function queryBody(ref){
     }else body[c.type]=c.values.map(encode);
   }return body;
 }
-const watches=new Map();let watchTimer,busyChat=false,busyAux=false;
+const watches=new Map(),busyLanes=new Set();let watchTimer;
 const pageVisible=()=>typeof document==='undefined'||!document.hidden;
-function pollWhenVisible(){if(pageVisible()){void pollLane(true);void pollLane(false);}}
+function pollWhenVisible(){if(pageVisible()){void pollLane('chat');void pollLane('pending');void pollLane('aux');}}
 function onVisibilityChange(){if(pageVisible()){for(const w of watches.values())w.nextPollAt=0;pollWhenVisible();}}
 const WATCH_TIMEOUT_MS=8000;
-const chatLane=ref=>/^(?:crm_conversations|crm_messages)(?:\/|$)/.test(ref.path||'')||ref.path==='crm_channel_state/whatsapp_qr';
+function watchLane(ref){
+  if(ref.path==='crm_conversations'&&ref.constraints?.some(c=>c.type==='where'&&c.field==='unread'&&c.op==='>'&&c.value===0))return 'pending';
+  if(/^(?:crm_conversations|crm_messages)(?:\/|$)/.test(ref.path||'')||ref.path==='crm_channel_state/whatsapp_qr')return 'chat';
+  return 'aux';
+}
 const retryDelay=failures=>Math.min(60000,5000*2**Math.min(failures,4))+Math.floor(Math.random()*2000);
 function reportPollError(group,cause){
   const error=typeof cause?.code==='string'&&cause.code?cause:Object.assign(new Error('Conexión interrumpida'),{code:'unavailable'});
@@ -84,7 +88,7 @@ function reportPollError(group,cause){
   }
 }
 export function watch(ref,next,error){
-  const id=crypto.randomUUID();watches.set(id,{ref,next,error,hash:null,previous:null,failures:0,nextPollAt:0});
+  const id=crypto.randomUUID();watches.set(id,{ref,next,error,lane:watchLane(ref),hash:null,previous:null,failures:0,nextPollAt:0});
   if(!watchTimer){
     watchTimer=setInterval(pollWhenVisible,3000);
     if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVisibilityChange);
@@ -93,11 +97,11 @@ export function watch(ref,next,error){
   pollWhenVisible();
   return()=>{watches.delete(id);if(!watches.size){clearInterval(watchTimer);watchTimer=null;if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVisibilityChange);globalThis.removeEventListener?.('online',onVisibilityChange);}};
 }
-async function pollLane(isChat){
-  if((isChat?busyChat:busyAux)||!watches.size||!pageVisible())return;
-  if(isChat)busyChat=true;else busyAux=true;
+async function pollLane(name){
+  if(busyLanes.has(name)||!watches.size||!pageVisible())return;
+  busyLanes.add(name);
   try{
-    const lane=[...watches].filter(([,w])=>Boolean(chatLane(w.ref))===isChat&&Date.now()>=w.nextPollAt);
+    const lane=[...watches].filter(([,w])=>w.lane===name&&Date.now()>=w.nextPollAt);
     for(let i=0;i<lane.length;i+=12){
       const group=lane.slice(i,i+12);let result;
       try{result=await api('/v1/client/poll',{queries:group.map(([id,w])=>({id,hash:w.hash,...(w.ref.type==='document'?{path:w.ref.path}:queryBody(w.ref))}))},AbortSignal.timeout(WATCH_TIMEOUT_MS));
@@ -115,5 +119,5 @@ async function pollLane(isChat){
         catch(error){try{w.error?.(error);}catch{/* La siguiente consulta aún puede continuar. */}}
       }
     }
-  }finally{if(isChat)busyChat=false;else busyAux=false;}
+  }finally{busyLanes.delete(name);}
 }

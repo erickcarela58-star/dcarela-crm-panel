@@ -71,7 +71,7 @@ test('el padrón histórico lento conserva la lectura reciente de un chat', asyn
   let finishRoster;
   let applied;
   const historical = new Promise(resolve=>{finishRoster=resolve;});
-  const context = createContext({CRM_WEB_RECUPERADO:true,auth:{currentUser:{uid:'owner'}},getDocs:()=>historical,
+  const context = createContext({CRM_WEB_RECUPERADO:true,convsDesdeServidor:true,auth:{currentUser:{uid:'owner'}},getDocs:()=>historical,
     aplicaConversaciones:snapshot=>{applied=snapshot.docs;},db:{},NEGOCIO:'dcarela',collection(){},query(){},where(){},select(){}});
   runInContext(`const CAMPOS_CRM_WEB=[];\n${page.slice(start,end)}`,context);
   const doc = (id,unread) => ({id,data:()=>({unread})});
@@ -81,6 +81,60 @@ test('el padrón histórico lento conserva la lectura reciente de un chat', asyn
   await historical;
   assert.equal(applied.find(row=>row.id==='chat').data().unread,1);
   assert.equal(applied.find(row=>row.id==='anterior').data().unread,2);
+});
+
+test('la lista remota de pendientes corrige chats antiguos y prevalece sobre una carga histórica lenta', async () => {
+  const start = page.indexOf('let rosterCrmWeb = null;');
+  const end = page.indexOf('function detieneRespaldoConvs()',start);
+  let finishRoster, applied;
+  const historical = new Promise(resolve=>{finishRoster=resolve;});
+  const context = createContext({CRM_WEB_RECUPERADO:true,convsDesdeServidor:true,
+    auth:{currentUser:{uid:'owner'}},getDocs:()=>historical,aplicaConversaciones:s=>{applied=s.docs;},
+    db:{},NEGOCIO:'dcarela',collection(){},query(){},where(){},select(){}});
+  runInContext(`const CAMPOS_CRM_WEB=[];\n${page.slice(start,end)}`,context);
+  const doc = (id,unread,source='whatsapp_qr',fields={}) => ({id,data:()=>({source,unread,unread_count:unread,...fields})});
+  const row = id => applied.find(doc=>doc.id===id)?.data();
+  context.aplicaConvsCrmWeb({docs:[doc('reciente',1)],metadata:{fromCache:false}},'en vivo');
+  context.aplicaPendientesCrmWeb({docs:[],metadata:{fromCache:false}});
+  finishRoster({docs:[doc('antiguo',2),doc('otra-fuente',3,'marketplace')]});
+  await historical;
+  assert.equal(row('antiguo').unread,0);
+  assert.equal(row('antiguo').unread_count,0);
+  assert.equal(row('reciente').unread,1);
+  assert.equal(row('otra-fuente').unread,3);
+  const last='2026-12-02T20:00:02Z';
+  context.aplicaPendientesCrmWeb({docs:[doc('antiguo',1,'whatsapp_qr',{last_inbound_at:last})]});
+  assert.equal(row('antiguo').unread,1);
+  assert.equal(row('antiguo').last_inbound_at,last);
+  context.aplicaPendientesCrmWeb({docs:[],metadata:{fromCache:true}});
+  assert.equal(row('antiguo').unread,1);
+  context.aplicaPendientesCrmWeb({docs:[]});
+  assert.equal(row('antiguo').unread,0);
+});
+
+test('un sondeo de Pendientes lento deja actualizar el chat abierto', async () => {
+  const raw = readFileSync(new URL('../nube-sdk/core.mjs', import.meta.url),'utf8');
+  const watcher = raw.slice(raw.indexOf('const watches=new Map()')).replace('export function watch','function watch');
+  let id=0, finishPending;
+  const calls=[], updates=[];
+  const context=createContext({crypto:{randomUUID:()=>String(++id)},setInterval:()=>1,clearInterval(){},AbortSignal,
+    queryBody:ref=>({collection:ref.path}),snapshot:x=>x,querySnapshot:x=>x,
+    api:async (_path,{queries})=>{
+      calls.push(queries);
+      if(queries[0].collection) await new Promise(resolve=>{finishPending=resolve;});
+      return {results:queries.map(({id})=>({id,hash:id,value:id}))};
+    }});
+  runInContext(watcher,context);
+  const pending=context.watch({type:'query',path:'crm_conversations',
+    constraints:[{type:'where',field:'unread',op:'>',value:0}]},s=>updates.push(s));
+  const chat=context.watch({type:'document',path:'crm_messages/demo'},s=>updates.push(s));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.length,2);
+  assert.deepEqual(updates,['2']);
+  finishPending();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(updates,['2','1']);
+  pending();chat();
 });
 
 test('un sondeo colgado se cancela y una respuesta parcial activa la recuperación', async () => {
