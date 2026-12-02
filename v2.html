@@ -11603,6 +11603,26 @@ function abreEditar(m){
 // reaccionar es para contestar sin escribir, y el que quiera decir algo escribe.
 const REACCIONES = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
+async function solicitaReaccionWeb(message_id, emoji){
+  const endpoint = endpointWeb('crmWebSend');
+  const request_id = crypto.randomUUID();
+  const consulta = () => llama({ action:'reaction_status', request_id }, { endpoint });
+  let r = await llama({ action:'react', request_id, message_id, emoji }, { endpoint });
+  if (!r.ok) {
+    if (Number(r.status) >= 400 && Number(r.status) < 500) return r;
+    r = await consulta();
+    if (!r.ok) return { ok:false, error:'Sin confirmación de WhatsApp. Revise el mensaje antes de repetir.' };
+  }
+  for (let intento=0; intento<20 && ['queued','sending'].includes(r.status); intento++){
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    r = await consulta();
+    if (!r.ok) return { ok:false, error:'Sin confirmación de WhatsApp. Revise el mensaje antes de repetir.' };
+  }
+  if (r.status === 'done') return { ok:true };
+  if (r.status === 'canceled') return { ok:false, error:'La solicitud venció antes de llegar a WhatsApp.' };
+  return { ok:false, error:'Sin confirmación de WhatsApp. Revise el mensaje antes de repetir.' };
+}
+
 function abreReaccion(m){
   abreModal('<div class="mtapa"><b>Reaccionar</b><button class="cerrarm" data-cerrar>×</button></div>'
     + '<div class="mcuerpo" id="reacCaja"><div class="reacfila">'
@@ -11610,13 +11630,24 @@ function abreReaccion(m){
     + '</div>'
     + '<p class="aviso">Le llega al cliente sobre ese mensaje, igual que si reaccionaras desde el teléfono.</p>'
     + '<button class="tpl" data-emoji="">Quitar la reacción</button></div>');
-  $('reacCaja').onclick = async ev => {
-    const boton = ev.target.closest('[data-emoji]'); if (!boton) return;
-    boton.disabled = true;
-    const r = await llama({ action:'react', message_id: m.id, emoji: boton.dataset.emoji });
-    if (!r.ok) { boton.disabled = false; return avisa('No se pudo reaccionar', r.error); }
+  const caja = $('reacCaja');
+  let enviando = false;
+  caja.onclick = async ev => {
+    const boton = ev.target.closest('[data-emoji]'); if (!boton || enviando) return;
+    const emoji = boton.dataset.emoji;
+    enviando = true;
+    const botones = caja.querySelectorAll('[data-emoji]');
+    botones.forEach(b => { b.disabled = true; });
+    const r = CRM_WEB_RECUPERADO ? await solicitaReaccionWeb(m.id, emoji)
+      : await llama({ action:'react', message_id: m.id, emoji });
+    if ($('reacCaja') !== caja) return;
+    if (!r.ok) {
+      enviando = false;
+      botones.forEach(b => { b.disabled = false; });
+      return avisa('No se pudo reaccionar', r.error);
+    }
     cierraModal();
-    avisa(boton.dataset.emoji ? 'Reacción enviada' : 'Reacción quitada');
+    avisa(emoji ? 'Reacción enviada' : 'Reacción quitada');
   };
 }
 
