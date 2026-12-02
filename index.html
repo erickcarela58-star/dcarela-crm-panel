@@ -4896,7 +4896,7 @@ document.addEventListener('visibilitychange', () => {
 // indistinguible de un despliegue que fallo: el dueño mira, no ve el cambio, y no hay
 // forma de saber cual de las dos cosas paso. Las metaetiquetas del <head> evitan que
 // vuelva a cachearse; esto ademas avisa cuando ya hay algo mas nuevo publicado.
-const VERSION_CARGADA = '2026-12-02-crm-v490-usuarios';
+const VERSION_CARGADA = '2026-12-02-crm-v491-mensajes';
 async function vigilaVersion(){
   const e = $('version'); if (!e) return;
   let publicada = '';
@@ -7951,15 +7951,21 @@ function abre(c){
 
 // ¿Se pueden mandar archivos por WhatsApp Web? Lo dice el servidor; hasta que conteste que sí, los botones siguen apagados.
 let MEDIOS_WEB = { ok:false, motivo:'Comprobando si se pueden enviar archivos…' };
+let ACCIONES_MENSAJE_WEB = { reactions:false, own_messages:false };
 const BOTONES_MEDIOS_WEB = ['adjImg','adjHd','adjDoc','adjMic'];
 const endpointWeb = nombre => String(CFG.firebaseFunctionsBase||'').replace(/\/$/,'')+'/'+nombre;
 async function revisaMediosWeb(){
   const r = await llama({ action:'capabilities' }, { endpoint:endpointWeb('crmWebSend') });
+  ACCIONES_MENSAJE_WEB = {
+    reactions: r.ok && r.message_actions?.reactions === true,
+    own_messages: r.ok && r.message_actions?.own_messages === true,
+  };
   if (r.ok && r.media) MEDIOS_WEB = { ok:true, motivo: r.ready ? '' : r.reason === 'dispatcher'
     ? 'El equipo que envía todavía no admite archivos. El texto sí sale.' : 'La línea WhatsApp Web no está conectada.' };
   else MEDIOS_WEB = { ok:false, motivo: r.ok ? 'El envío de archivos por WhatsApp Web está apagado. El texto sí sale.'
     : 'El envío de archivos por WhatsApp Web no está disponible ahora. El texto sí sale; vuelve a abrir el chat para comprobarlo.' };
   pintaBotonesMediosWeb();
+  if (modoSeleccion) pintaBarraSeleccion();
 }
 function pintaBotonesMediosWeb(){
   if (!sel || !CRM_WEB_RECUPERADO || canalDe(sel) !== 'whatsapp_qr') return;
@@ -11268,7 +11274,8 @@ function accionesSeleccion(msgs){
   const vivos = msgs.filter(m => m.id && !infoEliminado(m));
   const conTexto = msgs.filter(m => { const t = String(m.body || '').trim(); return t && !/^\[[a-z]+\]$/i.test(t); });
   const conArchivo = msgs.filter(m => (esBajoDemanda(m) && (m.id || m.wamid)) || m.media_id || adjuntoDe(m)?.url);
-  const retirable = m => canalDe(sel) === 'whatsapp_qr' && m.direction === 'out' && !!m.wamid && !infoEliminado(m)
+  const retirable = m => (!CRM_WEB_RECUPERADO || ACCIONES_MENSAJE_WEB.own_messages)
+    && canalDe(sel) === 'whatsapp_qr' && m.direction === 'out' && !!m.wamid && !infoEliminado(m)
     && Date.now() - (Date.parse(String(m.created_at || '')) || 0) <= 48 * 3600000;
   return { vivos, conTexto, conArchivo, todosDestacados: vivos.length > 0 && vivos.every(m => m.metadata?.starred),
     retirables: msgs.length > 0 && msgs.every(retirable) };
@@ -11395,15 +11402,17 @@ document.addEventListener('click', async ev => {
   menu.className = 'gmenu';
   // Reaccionar solo por la linea de WhatsApp Web, y solo a algo que exista en WhatsApp:
   // una nota interna del panel no tiene wamid y no hay a que reaccionar.
-  const puedeReaccionar = canalDe(sel) === 'whatsapp_qr' && !!m.wamid;
+  const puedeReaccionar = canalDe(sel) === 'whatsapp_qr' && !!m.wamid
+    && (!CRM_WEB_RECUPERADO || ACCIONES_MENSAJE_WEB.reactions);
   const destacado = !!m.metadata?.starred;
   // Editar y eliminar-para-todos: solo lo que el negocio mando por WhatsApp Web, y dentro de los
   // plazos que pone WhatsApp (15 min para editar, 2 dias para retirar). Fuera de plazo no se
   // ofrece: pulsarlo solo para que salga un error es peor que no verlo.
   const edadMs = Date.now() - (Date.parse(String(m.created_at || '')) || 0);
   const esPropioEnWa = canalDe(sel) === 'whatsapp_qr' && m.direction === 'out' && !!m.wamid;
-  const puedeEditar = esPropioEnWa && (m.msg_type || 'text') === 'text' && edadMs <= 15 * 60000;
-  const puedeRetirar = esPropioEnWa && edadMs <= 48 * 3600000;
+  const cambiosDisponibles = !CRM_WEB_RECUPERADO || ACCIONES_MENSAJE_WEB.own_messages;
+  const puedeEditar = cambiosDisponibles && esPropioEnWa && (m.msg_type || 'text') === 'text' && edadMs <= 15 * 60000;
+  const puedeRetirar = cambiosDisponibles && esPropioEnWa && edadMs <= 48 * 3600000;
   const yaEliminado = !!infoEliminado(m);
   // Responder citando: WhatsApp lo lleva por las dos vías (el oficial manda `context.message_id`
   // y el 5644 manda `quote_message`). Instagram y Messenger NO lo aceptan, y el servidor lo
