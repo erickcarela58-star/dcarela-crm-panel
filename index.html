@@ -3936,7 +3936,8 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 </style>
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=495","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=495","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=495"}}</script>
+<link rel="stylesheet" href="./crm-copy-view.css?v=496">
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=496","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=496","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=496"}}</script>
 </head>
 <body>
 
@@ -4022,6 +4023,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc, getDoc, getDocs, limit, orderBy, select }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { installCrmCopy } from './crm-copy-view.mjs?v=496';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=488';
 
 const CFG = window.CRM_CONFIG || window.DCARELA_CRM_CONFIG || {};
@@ -4934,7 +4936,7 @@ document.addEventListener('visibilitychange', () => {
 // indistinguible de un despliegue que fallo: el dueño mira, no ve el cambio, y no hay
 // forma de saber cual de las dos cosas paso. Las metaetiquetas del <head> evitan que
 // vuelva a cachearse; esto ademas avisa cuando ya hay algo mas nuevo publicado.
-const VERSION_CARGADA = '2026-12-02-crm-v493-sincronizacion';
+const VERSION_CARGADA = '2026-12-02-crm-v496-copia';
 async function vigilaVersion(){
   const e = $('version'); if (!e) return;
   let publicada = '';
@@ -32557,6 +32559,11 @@ function puedeEntrarASucursal(identidad, negocio){
     && identidad.sucursal_efectiva === negocio;
 }
 
+const copiaDeConversaciones = SUCURSAL_CONFIG_VALIDA && NEGOCIO === 'dcarela' ? installCrmCopy({
+  auth, base: String(window.DCARELA_NUBE_URL || '').replace(/\/$/, ''),
+  app: $('app'), access: $('acceso'), error: $('errorAcceso'), signOut,
+}) : null;
+
 onAuthStateChanged(auth, async u => {
   citaHistorial = null; citasLeidas = new Map(); turnoCita++;
   STQ.token = null; STQ.cola = null; STQ.uid = ''; STQ.jobs = [];
@@ -32564,6 +32571,7 @@ onAuthStateChanged(auth, async u => {
   STQ.urls.clear();
   detienePendientesCrmWeb();
   if (!u) {
+    copiaDeConversaciones?.clear();
     rosterCrmWeb = null;
     $('acceso').classList.remove('oculto');
     $('app').classList.remove('on');
@@ -32581,6 +32589,8 @@ onAuthStateChanged(auth, async u => {
   const identidad = SUCURSAL_CONFIG_VALIDA ? await llama({ action:'whoami' }) : { ok:false };
   if (auth.currentUser?.uid !== u.uid) return;
   if (!puedeEntrarASucursal(identidad, NEGOCIO)) {
+    if (!identidad.ok && identidad.status !== 403 && await copiaDeConversaciones?.check(u, true)) return;
+    if (auth.currentUser?.uid !== u.uid) return;
     $('app').classList.remove('on');
     $('acceso').classList.remove('oculto');
     const err = $('errorAcceso');
