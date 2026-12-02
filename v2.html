@@ -10607,7 +10607,11 @@ function abreModal(html){
   m.querySelectorAll('[data-cerrar]').forEach(b => { b.onclick = cierraModal; });
   return m;
 }
-function cierraModal(){ const m = $('modal'); if (m) m.className = 'modal'; }
+function cierraModal(){
+  const m = $('modal'); if (!m) return;
+  m.querySelectorAll('[data-limpiar-al-cerrar]').forEach(input => { input.value = ''; });
+  m.className = 'modal';
+}
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { cierraModal(); cierraLupa(); } });
 
 /* ---- Lupa: nombre con el que se descarga ---------------------------------- */
@@ -17857,10 +17861,8 @@ async function pintaConfig(){
         'Desactivar una cuenta o cambiarle el rol se aplica también a envíos, difusiones, '
         + 'automatizaciones y escrituras en la base. No es solo lo que ve en pantalla.',
         '<div id="cfgUsuarios"></div>'
-        + (CRM_WEB_RECUPERADO
-          ? '<p class="cfgnota">Crear cuentas, cambiar roles y cambiar claves está cerrado mientras termina el traslado.</p>'
-          : esAdmin
-          ? '<div class="par" style="margin-top:10px">'
+        + (esAdmin
+          ? '<div id="cfgUsuarioAlta" hidden><div class="par" style="margin-top:10px">'
             + '<div class="campo"><label>Correo</label><input id="uEmail" type="email" placeholder="alguien@dcarela.com"></div>'
             + '<div class="campo"><label>Nombre</label><input id="uNombre"></div></div>'
             + '<div class="par">'
@@ -17868,8 +17870,8 @@ async function pintaConfig(){
             +   '<option value="agent">Agente — atiende chats</option>'
             +   '<option value="supervisor">Supervisor — además difunde</option>'
             +   '<option value="admin">Administrador — todo</option></select></div>'
-            + '<div class="campo"><label>Contraseña temporal</label><input id="uClave" type="text"></div></div>'
-            + '<button class="btn-solido" id="uAdd">Crear cuenta</button>'
+            + '<div class="campo"><label for="uClave">Contraseña inicial</label><input id="uClave" type="password" minlength="10" autocomplete="new-password"></div></div>'
+            + '<button class="btn-solido" id="uAdd">Crear cuenta</button></div>'
           : '<p class="cfgnota">Tu rol no puede gestionar cuentas. Eso lo lleva un administrador.</p>'))
 
     + (esAdmin ? tarjetaCfg('Número del administrador',
@@ -18509,7 +18511,6 @@ async function pintaConfig(){
   const fototeca = $('cfgFototeca'); if (fototeca) fototeca.onclick = () => { CONT.tab = 'fotos'; ve('contenido'); };
   cableaIgnoradosCfg();
   cableaAnalisisCfg();
-  if (esAdmin && !CRM_WEB_RECUPERADO) cableaUsuarios();
   pintaUsuarios(esAdmin);
 }
 
@@ -18758,8 +18759,11 @@ function cableaInstagram(){
 
 async function pintaUsuarios(esAdmin){
   const cont = $('cfgUsuarios'); if (!cont) return;
+  const alta = $('cfgUsuarioAlta'); if (alta) alta.hidden = true;
+  cont.onclick = cont.onchange = null;
   cont.innerHTML = '<p class="cfgnota"><span class="cargando"></span> Cargando…</p>';
   const r = await llama({ action:'panelUsers', operation:'list' });
+  if ($('cfgUsuarios') !== cont) return;
   // La auditoria viaja en la MISMA respuesta que los usuarios. v2 la tiraba: se pedia, el
   // servidor la mandaba, y nadie la pintaba -- asi que no habia forma de saber quien
   // desactivo a alguien, quien reparo etapas ni quien lanzo una difusion.
@@ -18773,46 +18777,43 @@ async function pintaUsuarios(esAdmin){
   }
   const filas = r.users || r.members || r.data || [];
   if (r.solo_lectura) esAdmin = false;
+  if (alta && esAdmin) { alta.hidden = false; cableaUsuarios(); }
   if (!filas.length) { cont.innerHTML = '<p class="cfgnota">No hay nadie más.</p>'; return; }
   cont.innerHTML = (r.solo_lectura ? '<p class="cfgnota">' + esc(r.aviso || 'Solo lectura.') + '</p>' : '') + '<div class="tabla">'
     + '<div class="fila cabecera" style="grid-template-columns:minmax(0,2fr) 1fr auto">'
     +   '<span>Persona</span><span>Rol</span><span>Estado</span></div>'
-    + filas.map((x,i) => '<div class="fila" style="grid-template-columns:minmax(0,2fr) 1fr auto">'
+    + filas.map(x => {
+      const uid = x.user_id || x.uid || x.id || '', editable = esAdmin && Boolean(uid);
+      const roles = ['agent','supervisor','admin'];
+      return '<div class="fila" style="grid-template-columns:minmax(0,2fr) 1fr auto">'
       + '<span><b>' + esc(x.display_name || x.email || '—') + '</b><small>' + esc(x.email || '') + '</small></span>'
-      + '<span>' + (esAdmin
-          ? '<select data-rol="' + esc(x.user_id || x.uid || x.id || '') + '">'
-            + ['agent','supervisor','admin'].map(rr => '<option value="' + rr + '"'
+      + '<span>' + (editable
+          ? '<select aria-label="Rol de ' + esc(x.display_name || x.email) + '" data-rol="' + esc(uid) + '" data-rol-inicial="' + esc(x.role || '') + '">'
+            + (roles.includes(x.role) ? '' : '<option selected disabled value="' + esc(x.role || '') + '">' + esc(x.role || '—') + '</option>')
+            + roles.map(rr => '<option value="' + rr + '"'
               + (x.role === rr ? ' selected' : '') + '>' + rr + '</option>').join('') + '</select>'
           : esc(x.role || '—')) + '</span>'
       + '<span><button class="interruptor' + (x.active === false ? '' : ' on') + '"'
-      +   (esAdmin ? ' data-activo="' + esc(x.user_id || x.uid || x.id || '') + '"' : ' disabled')
+      +   (editable ? ' data-activo="' + esc(uid) + '"' : ' disabled')
       +   '>' + (x.active === false ? 'inactivo' : 'activo') + '</button>'
-      // Sin esto, quien pierde la clave se queda fuera y no habia boton para nada: habia
-      // que entrar a la consola de Firebase, que es justo lo que este panel evita.
-      +   (esAdmin ? '<button class="btn-linea" data-clave="' + esc(x.user_id || x.uid || x.id || '') + '"'
-            + ' style="margin-left:6px">clave</button>' : '')
-      +   '</span></div>').join('')
+      +   (editable ? '<button class="btn-linea" data-clave="' + esc(uid) + '"'
+            + ' style="margin-left:6px">Cambiar contraseña</button>' : '')
+      +   '</span></div>';
+    }).join('')
     + '</div>';
 
   if (!esAdmin) return;
   cont.onchange = async ev => {
     const s = ev.target.closest('[data-rol]'); if (!s) return;
+    s.disabled = true;
     const r2 = await llama({ action:'panelUsers', operation:'update', user_id:s.dataset.rol, role:s.value });
-    avisa(r2.ok ? 'Rol cambiado' : 'No se pudo cambiar', r2.ok ? s.value : r2.error);
+    if (!r2.ok) { s.value = s.dataset.rolInicial; s.disabled = false; return avisa('No se pudo cambiar', r2.error); }
+    avisa('Rol cambiado', s.value);
+    await pintaUsuarios(true);
   };
   cont.onclick = async ev => {
     const clave = ev.target.closest('[data-clave]');
-    if (clave) {
-      const nueva = prompt('Clave temporal para esa cuenta (mínimo 10 caracteres).\n\n'
-        + 'Tendrá que cambiarla al entrar.');
-      if (nueva === null) return;
-      if (String(nueva).length < 10) return avisa('Clave muy corta', 'Mínimo 10 caracteres.');
-      clave.disabled = true;
-      const r2 = await llama({ action:'panelUsers', operation:'reset_password',
-        user_id: clave.dataset.clave, temporary_password: nueva });
-      clave.disabled = false;
-      return avisa(r2.ok ? 'Clave cambiada' : 'No se pudo cambiar', r2.ok ? 'Pásasela y que la cambie.' : r2.error);
-    }
+    if (clave) return abreCambioClaveUsuario(clave.dataset.clave);
     const b = ev.target.closest('[data-activo]'); if (!b) return;
     const activar = !b.classList.contains('on');
     // Desactivar a alguien le corta tambien los envios y las automatizaciones, no solo
@@ -18822,8 +18823,7 @@ async function pintaUsuarios(esAdmin){
     const r2 = await llama({ action:'panelUsers', operation:'update', user_id:b.dataset.activo, active:activar });
     b.disabled = false;
     if (!r2.ok) return avisa('No se pudo cambiar', r2.error);
-    b.classList.toggle('on', activar);
-    b.textContent = activar ? 'activo' : 'inactivo';
+    await pintaUsuarios(true);
   };
 }
 
@@ -18924,20 +18924,45 @@ function pintaAuditoria(filas){
     + esc(f.actor_email || f.actor_role || 'sistema') + '</div></div>').join('');
 }
 
+function abreCambioClaveUsuario(uid){
+  abreModal('<div class="mtapa"><b>Cambiar contraseña</b><button class="cerrarm" data-cerrar>×</button></div>'
+    + '<form class="mcuerpo" id="uCambiaForm"><div class="campo"><label for="uNuevaClave">Nueva contraseña</label>'
+    + '<input id="uNuevaClave" type="password" minlength="10" required autocomplete="new-password" data-limpiar-al-cerrar></div>'
+    + '<p class="aviso">La cuenta tendrá que iniciar sesión de nuevo.</p>'
+    + '<div class="acciones"><button class="btn-solido" type="submit" id="uConfirmaClave">Cambiar contraseña</button></div></form>');
+  const input = $('uNuevaClave'), form = $('uCambiaForm'), boton = $('uConfirmaClave');
+  input.focus();
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    if (boton.disabled || input.value.length < 10) return;
+    const r2Pendiente = llama({ action:'panelUsers', operation:'reset_password', user_id:uid, temporary_password:input.value });
+    input.value = '';
+    boton.disabled = true;
+    const r2 = await r2Pendiente;
+    if ($('uCambiaForm') === form && $('modal').classList.contains('on')) {
+      if (r2.ok) cierraModal();
+      else { boton.disabled = false; input.focus(); }
+    }
+    if (!r2.ok) return avisa('No se pudo cambiar la contraseña', r2.error);
+    avisa('Contraseña cambiada');
+    await pintaUsuarios(true);
+  };
+}
+
 function cableaUsuarios(){
   const b = $('uAdd'); if (!b) return;
   b.onclick = async () => {
     const email = $('uEmail').value.trim();
     const clave = $('uClave').value;
     if (!email || !clave) return avisa('Faltan el correo o la contraseña temporal');
-    if (clave.length < 8) return avisa('Contraseña demasiado corta', 'Ocho caracteres como mínimo.');
+    if (clave.length < 10) return avisa('Contraseña demasiado corta', 'Diez caracteres como mínimo.');
     b.disabled = true;
     const r = await llama({ action:'panelUsers', operation:'create', email,
       display_name: $('uNombre').value.trim(), role: $('uRol').value, temporary_password: clave });
     b.disabled = false;
     if (!r.ok) return avisa('No se pudo crear', r.error);
     $('uEmail').value = ''; $('uNombre').value = ''; $('uClave').value = '';
-    avisa('Cuenta creada', 'Dile que cambie la contraseña al entrar.');
+    avisa('Cuenta creada');
     pintaUsuarios(true);
   };
 }
