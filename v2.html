@@ -11342,9 +11342,12 @@ async function accionSeleccion(op){
       : { titulo: 'Eliminar ' + lista.length + (lista.length === 1 ? ' mensaje' : ' mensajes'), aviso: 'El cliente los seguirá viendo en su WhatsApp. Aquí NO se borran: quedan marcados como eliminados, con tu nombre y este motivo.', boton: 'Eliminar' });
     if (!motivo) return;
     const r = [];
-    for (const m of lista) r.push(await llama(todos ? { action:'ownMsg', operation:'revoke', message_id: m.id, reason: motivo } : { action:'deleteMsg', message_id: m.id, reason: motivo }));
+    for (const m of lista) r.push(todos ? await cambiaMensajePropio(m.id, 'revoke', motivo)
+      : await llama({ action:'deleteMsg', message_id: m.id, reason: motivo }));
     const malos = r.filter(x => !x.ok).length;
-    avisa(malos ? 'No se pudieron eliminar ' + malos + ' de ' + lista.length : (todos ? 'Eliminando para todos…' : 'Marcados como eliminados: ' + lista.length), malos ? (r.find(x => !x.ok)?.error || '') : '');
+    avisa(malos ? 'Sin confirmación para ' + malos + ' de ' + lista.length
+      : todos && !CRM_WEB_RECUPERADO ? 'Eliminando para todos…' : 'Marcados como eliminados: ' + lista.length,
+      malos ? (r.find(x => !x.ok)?.error || '') : '');
     return saleSeleccion();
   }
 }
@@ -11464,8 +11467,9 @@ document.addEventListener('click', async ev => {
         aviso: 'El cliente verá «Se eliminó este mensaje» en su WhatsApp. Aquí NO se borra: queda marcado como eliminado, con tu nombre y este motivo.',
         boton: 'Eliminar para todos' });
       if (!motivo) return;
-      const r = await llama({ action:'ownMsg', operation:'revoke', message_id: m.id, reason: motivo });
+      const r = await cambiaMensajePropio(m.id, 'revoke', motivo);
       if (!r.ok) return avisa('No se pudo eliminar', r.error);
+      if (CRM_WEB_RECUPERADO) return avisa('Retiro confirmado por WhatsApp');
       // El mensaje sigue en el hilo hasta que WhatsApp lo acepta: el puente lo marca entonces.
       avisa(r.enviado === false ? 'No se envió nada' : 'Eliminando para todos…',
         r.enviado === false ? 'Ese chat está ignorado.' : 'Quedará marcado como eliminado en cuanto WhatsApp lo confirme.');
@@ -11591,9 +11595,11 @@ function abreEditar(m){
     if (!texto) return avisa('El mensaje no puede quedar vacío');
     if (texto === String(m.body || '').trim()) { cierraModal(); return; }
     const b = $('edGuardar'); b.disabled = true;
-    const r = await llama({ action:'ownMsg', operation:'edit', message_id: m.id, text: texto });
+    const r = await cambiaMensajePropio(m.id, 'edit', texto);
+    if ($('edGuardar') !== b) return;
     if (!r.ok) { b.disabled = false; return avisa('No se pudo editar', r.error); }
     cierraModal();
+    if (CRM_WEB_RECUPERADO) return avisa('Edición confirmada por WhatsApp');
     avisa(r.enviado === false ? 'No se envió nada' : 'Editando…',
       r.enviado === false ? 'Ese chat está ignorado.' : 'Se actualiza aquí en cuanto WhatsApp lo confirme.');
   };
@@ -11603,11 +11609,20 @@ function abreEditar(m){
 // reaccionar es para contestar sin escribir, y el que quiera decir algo escribe.
 const REACCIONES = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
-async function solicitaReaccionWeb(message_id, emoji){
+function cambiaMensajePropio(message_id, operation, value){
+  const body = { action:'ownMsg', operation, message_id, [operation === 'edit' ? 'text' : 'reason']:value };
+  return CRM_WEB_RECUPERADO ? solicitaCambioWeb(body, 'own_msg_status') : llama(body);
+}
+
+function solicitaReaccionWeb(message_id, emoji){
+  return solicitaCambioWeb({ action:'react', message_id, emoji }, 'reaction_status');
+}
+
+async function solicitaCambioWeb(body, statusAction){
   const endpoint = endpointWeb('crmWebSend');
   const request_id = crypto.randomUUID();
-  const consulta = () => llama({ action:'reaction_status', request_id }, { endpoint });
-  let r = await llama({ action:'react', request_id, message_id, emoji }, { endpoint });
+  const consulta = () => llama({ action:statusAction, request_id }, { endpoint });
+  let r = await llama({ ...body, request_id }, { endpoint });
   if (!r.ok) {
     if (Number(r.status) >= 400 && Number(r.status) < 500) return r;
     r = await consulta();
