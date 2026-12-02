@@ -68,10 +68,75 @@ export function queryBody(ref){
     }else body[c.type]=c.values.map(encode);
   }return body;
 }
-const watches=new Map(),busyLanes=new Set();let watchTimer;
+const watches=new Map(),busyLanes=new Set(),liveRefresh=new Set();let watchTimer;
 const pageVisible=()=>typeof document==='undefined'||!document.hidden;
-function pollWhenVisible(){if(pageVisible()){void pollLane('chat');void pollLane('pending');void pollLane('aux');}}
-function onVisibilityChange(){if(pageVisible()){for(const w of watches.values())w.nextPollAt=0;pollWhenVisible();}}
+let liveSocket,liveRequest,liveReady=false,liveRetryAt=0,liveRenewAt=0,lastChatPoll=0;
+function stopCrmLive(){
+  liveRequest=null;liveReady=false;liveRenewAt=0;
+  const socket=liveSocket;liveSocket=null;
+  if(socket&&socket.readyState<2)socket.close();
+}
+function requestLiveRefresh(){
+  lastChatPoll=Date.now();
+  for(const lane of ['chat','pending']){
+    liveRefresh.add(lane);
+    void pollLane(lane);
+  }
+}
+async function connectCrmLive(){
+  if(typeof WebSocket!=='function'||![...watches.values()].some(w=>w.lane==='chat'||w.lane==='pending')){
+    stopCrmLive();
+    return;
+  }
+  if(!pageVisible())return;
+  if(liveSocket&&Date.now()>=liveRenewAt)stopCrmLive();
+  if(liveSocket||liveRequest||Date.now()<liveRetryAt)return;
+  const attempt={};liveRequest=attempt;
+  try{
+    const {ticket,expiresAt}=await api('/functions/crmApi',{action:'crmLiveTicket',sucursal_de_trabajo:'dcarela'},AbortSignal.timeout(WATCH_TIMEOUT_MS));
+    if(liveRequest!==attempt||!pageVisible())return;
+    if(typeof ticket!=='string'||!Number.isFinite(expiresAt)||expiresAt<=Date.now()+5000)throw new Error('Avisos no disponibles');
+    const address=new URL('/__crm-live',BASE());
+    address.protocol=address.protocol==='https:'?'wss:':'ws:';
+    const socket=new WebSocket(address,['dcarela-crm-live',ticket]);
+    liveSocket=socket;liveRenewAt=Math.min(expiresAt-5000,Date.now()+WATCH_TIMEOUT_MS);
+    socket.addEventListener('message',event=>{
+      if(liveSocket!==socket||!pageVisible())return;
+      let type;
+      try{type=JSON.parse(event.data)?.type;}catch{return;}
+      if(type==='crm-ready'){
+        liveReady=true;liveRenewAt=expiresAt-5000;liveRetryAt=0;
+        for(const w of watches.values())if(w.lane==='chat'||w.lane==='pending')w.nextPollAt=0;
+        requestLiveRefresh();
+      }else if(type==='crm-change'&&liveReady){
+        requestLiveRefresh();
+      }
+    });
+    socket.addEventListener('close',()=>{
+      if(liveSocket!==socket)return;
+      stopCrmLive();liveRetryAt=Date.now()+10000;
+      pollWhenVisible(true);
+    });
+  }catch{
+    if(liveRequest===attempt)liveRetryAt=Date.now()+15000;
+  }finally{
+    if(liveRequest===attempt)liveRequest=null;
+  }
+}
+function pollWhenVisible(force=false){
+  if(!pageVisible())return;
+  void connectCrmLive();
+  if(force||!liveReady||Date.now()-lastChatPoll>=9000){
+    lastChatPoll=Date.now();void pollLane('chat');void pollLane('pending');
+  }
+  void pollLane('aux');
+}
+function onVisibilityChange(){
+  if(!pageVisible()){stopCrmLive();return;}
+  for(const w of watches.values())w.nextPollAt=0;
+  liveRetryAt=0;
+  pollWhenVisible(true);
+}
 const WATCH_TIMEOUT_MS=8000;
 function watchLane(ref){
   if(ref.path==='crm_conversations'&&ref.constraints?.some(c=>c.type==='where'&&c.field==='unread'&&c.op==='>'&&c.value===0))return 'pending';
@@ -94,12 +159,13 @@ export function watch(ref,next,error){
     if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVisibilityChange);
     globalThis.addEventListener?.('online',onVisibilityChange);
   }
-  pollWhenVisible();
-  return()=>{watches.delete(id);if(!watches.size){clearInterval(watchTimer);watchTimer=null;if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVisibilityChange);globalThis.removeEventListener?.('online',onVisibilityChange);}};
+  pollWhenVisible(true);
+  return()=>{watches.delete(id);if(!watches.size){stopCrmLive();liveRefresh.clear();clearInterval(watchTimer);watchTimer=null;if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVisibilityChange);globalThis.removeEventListener?.('online',onVisibilityChange);}};
 }
 async function pollLane(name){
   if(busyLanes.has(name)||!watches.size||!pageVisible())return;
   busyLanes.add(name);
+  liveRefresh.delete(name);
   try{
     const lane=[...watches].filter(([,w])=>w.lane===name&&Date.now()>=w.nextPollAt);
     for(let i=0;i<lane.length;i+=12){
@@ -119,5 +185,8 @@ async function pollLane(name){
         catch(error){try{w.error?.(error);}catch{/* La siguiente consulta aún puede continuar. */}}
       }
     }
-  }finally{busyLanes.delete(name);}
+  }finally{
+    busyLanes.delete(name);
+    if(liveRefresh.has(name))void pollLane(name);
+  }
 }

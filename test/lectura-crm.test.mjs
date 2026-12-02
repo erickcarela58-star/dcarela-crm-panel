@@ -157,3 +157,38 @@ test('un sondeo colgado se cancela y una respuesta parcial activa la recuperaciÃ
   assert.deepEqual(errors,['unavailable','unavailable']);
   unwatch();
 });
+
+test('un aviso recibido durante una consulta actualiza el chat al terminar la consulta en curso', async () => {
+  const raw=readFileSync(new URL('../nube-sdk/core.mjs', import.meta.url),'utf8');
+  const watcher=raw.slice(raw.indexOf('const watches=new Map()')).replace('export function watch','function watch');
+  let websocket,finishFirst,polls=0;
+  class TestSocket extends EventTarget{
+    constructor(url,protocols){
+      super();this.readyState=1;websocket=this;
+      assert.equal(url.href,'wss://worker.invalid/__crm-live');
+      assert.deepEqual(Array.from(protocols),['dcarela-crm-live','fixture-ticket']);
+    }
+    receive(type){this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type})}));}
+    close(){this.readyState=3;}
+  }
+  const updates=[];
+  const context=createContext({WebSocket:TestSocket,URL,BASE:()=> 'https://worker.invalid',
+    crypto:{randomUUID:()=> 'watch'},setInterval:()=>1,clearInterval(){},AbortSignal,snapshot:data=>data,
+    api:async (route,{queries})=>{
+      if(route==='/functions/crmApi')return {ticket:'fixture-ticket',expiresAt:Date.now()+120000};
+      polls++;
+      if(polls===1)await new Promise(resolve=>{finishFirst=resolve;});
+      return {results:[{id:queries[0].id,hash:String(polls),value:polls}]};
+    }});
+  runInContext(watcher,context);
+  const unwatch=context.watch({type:'document',path:'crm_messages/fixture'},value=>updates.push(value));
+  try{
+    await new Promise(resolve=>setImmediate(resolve));
+    websocket.receive('crm-ready');
+    websocket.receive('crm-change');
+    assert.equal(polls,1);
+    finishFirst();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(updates,[1,2]);
+  }finally{unwatch();}
+});

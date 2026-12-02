@@ -1,4 +1,4 @@
-import {auth,onAuth,login,logout,ready} from './core.mjs?v=494';
+import {auth,onAuth,login,logout,ready} from './core.mjs?v=495';
 export const getAuth=()=>auth;
 auth.authStateReady=ready;
 export const onAuthStateChanged=(instance,next,error)=>onAuth(next,error);
