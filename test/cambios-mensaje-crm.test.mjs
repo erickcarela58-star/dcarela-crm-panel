@@ -45,4 +45,41 @@ for (const page of ['index.html', 'v2.html']) {
     assert.equal((await legacy.change('mensaje-1', 'edit', 'Corregido')).enviado, true);
     assert.deepEqual(legacy.calls, [{action: 'ownMsg', operation: 'edit', message_id: 'mensaje-1', text: 'Corregido', endpoint: undefined}]);
   });
+
+  test(`${page} habilita las acciones disponibles y conserva los límites del menú`, () => {
+    const anchor = html.indexOf("const globo = b.closest('[data-msg]');");
+    const begin = html.indexOf("const menu = document.createElement('div');", anchor);
+    const stop = html.indexOf('globo.appendChild(menu);', begin);
+    assert.ok(anchor >= 0 && begin > anchor && stop > begin);
+
+    const shown = (available, direction = 'out', minutesAgo = 1) => {
+      const buttons = new Map();
+      const menu = {
+        set innerHTML(value) {
+          for (const [, name] of value.matchAll(/data-op="([^"]+)"/g)) buttons.set(name, {name, dataset: {}, disabled: false});
+        },
+        querySelectorAll(selector) {
+          const exclusions = [...selector.matchAll(/:not\(\[data-op="([^"]+)"\]\)/g)].map(match => match[1]);
+          return [...buttons.values()].filter(button => !exclusions.includes(button.name));
+        },
+      };
+      runInNewContext(html.slice(begin, stop), {
+        document: {createElement: () => menu},
+        m: {wamid: 'msg-ficticio', direction, msg_type: 'text', created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString()},
+        canalDe: () => 'whatsapp_qr', sel: {},
+        infoEliminado: () => false, redSocial: () => false,
+        CRM_WEB_RECUPERADO: true,
+        ACCIONES_MENSAJE_WEB: {reactions: available, own_messages: available},
+      });
+      return buttons;
+    };
+
+    const own = shown(true);
+    for (const name of ['reaccionar', 'editar', 'retirar']) assert.equal(own.get(name)?.disabled, false);
+    for (const name of ['reenviar', 'borrar', 'citar']) assert.equal(own.get(name)?.disabled, true);
+    for (const name of ['reaccionar', 'editar', 'retirar']) assert.equal(shown(false).has(name), false);
+    assert.equal(shown(true, 'in').has('editar'), false);
+    assert.equal(shown(true, 'out', 20).has('editar'), false);
+    assert.equal(shown(true, 'out', 20).get('retirar')?.disabled, false);
+  });
 }

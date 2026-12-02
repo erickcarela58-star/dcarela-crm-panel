@@ -4896,7 +4896,7 @@ document.addEventListener('visibilitychange', () => {
 // indistinguible de un despliegue que fallo: el dueño mira, no ve el cambio, y no hay
 // forma de saber cual de las dos cosas paso. Las metaetiquetas del <head> evitan que
 // vuelva a cachearse; esto ademas avisa cuando ya hay algo mas nuevo publicado.
-const VERSION_CARGADA = '2026-12-02-crm-v491-mensajes';
+const VERSION_CARGADA = '2026-12-02-crm-v492-mensajes';
 async function vigilaVersion(){
   const e = $('version'); if (!e) return;
   let publicada = '';
@@ -11295,9 +11295,10 @@ function pintaBarraSeleccion(){
   if(descargandoSeleccion){const b=barra.querySelector('[data-bs="descargar"]');if(b){b.disabled=true;b.querySelector('span').textContent='Preparando…';}}
   else{const b=barra.querySelector('[data-bs="descargar"]');if(b)b.querySelector('span').textContent='Descargar';}
   pon('eliminar', a.vivos.length);
-  const r = barra.querySelector('[data-bs="retirar"]'); if (r) r.hidden = !a.retirables;
+  const r = barra.querySelector('[data-bs="retirar"]');
+  if (r) { r.hidden = !a.retirables; r.disabled = !a.retirables; }
   if(CRM_WEB_RECUPERADO){
-    barra.querySelectorAll('[data-bs]:not([data-bs="copiar"]):not([data-bs="destacar"]),.bsreenviar').forEach(b=>{
+    barra.querySelectorAll('[data-bs]:not([data-bs="copiar"]):not([data-bs="destacar"]):not([data-bs="retirar"]),.bsreenviar').forEach(b=>{
       b.disabled=true;b.dataset.sinRespaldo='';b.title='Aún no disponible en el acceso de recuperación';
     });
   }
@@ -11430,7 +11431,7 @@ document.addEventListener('click', async ev => {
     + (puedeEditar ? '<button data-op="editar">Editar</button>' : '')
     + (puedeRetirar ? '<button data-op="retirar" class="peligro">Eliminar para todos</button>' : '')
     + '<button data-op="borrar" class="peligro">Eliminar</button>');
-  if(CRM_WEB_RECUPERADO)menu.querySelectorAll('[data-op]:not([data-op="seleccionar"]):not([data-op="info"]):not([data-op="copiar"]):not([data-op="destacar"]):not([data-op="fijar"])').forEach(b=>{
+  if(CRM_WEB_RECUPERADO)menu.querySelectorAll('[data-op]:not([data-op="seleccionar"]):not([data-op="info"]):not([data-op="copiar"]):not([data-op="destacar"]):not([data-op="fijar"]):not([data-op="reaccionar"]):not([data-op="editar"]):not([data-op="retirar"])').forEach(b=>{
     b.disabled=true;b.dataset.sinRespaldo='';b.title='Aún no disponible en el acceso de recuperación';
   });
   globo.appendChild(menu);
