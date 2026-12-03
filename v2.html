@@ -3937,7 +3937,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=502">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=496","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=502","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=502"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=496","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=503","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=503"}}</script>
 </head>
 <body>
 
@@ -4024,6 +4024,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
 import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc, getDoc, getDocs, limit, orderBy, select }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { installCrmCopy } from './crm-copy-view.mjs?v=501';
+import { installVersionUpdater } from './crm-version.mjs?v=503';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=488';
 
 const CFG = window.CRM_CONFIG || window.DCARELA_CRM_CONFIG || {};
@@ -4940,35 +4941,8 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-// Version cargada y aviso de que hay otra publicada.
-//
-// El panel se sirve desde GitHub Pages con Cache-Control: max-age=600, asi que una
-// pestaña abierta puede quedarse horas con el HTML viejo. Desde fuera eso es
-// indistinguible de un despliegue que fallo: el dueño mira, no ve el cambio, y no hay
-// forma de saber cual de las dos cosas paso. Las metaetiquetas del <head> evitan que
-// vuelva a cachearse; esto ademas avisa cuando ya hay algo mas nuevo publicado.
-const VERSION_CARGADA = '2026-12-02-crm-v501-copia';
-async function vigilaVersion(){
-  const e = $('version'); if (!e) return;
-  let publicada = '';
-  try {
-    const r = await fetch('./app-version.json?t=' + Date.now(), { cache:'no-store' });
-    if (r.ok) publicada = String((await r.json()).version || '');
-  } catch (err) { return; }
-  if (!publicada) return;
-  e.hidden = false;
-  if (publicada === VERSION_CARGADA) {
-    e.className = 'version';
-    e.textContent = 'v ' + VERSION_CARGADA;
-    e.onclick = null;
-    return;
-  }
-  // Recarga saltandose la cache: sin el parametro, el navegador puede devolver el mismo
-  // HTML viejo y el aviso se quedaria puesto para siempre.
-  e.className = 'version hay';
-  e.textContent = 'Hay una versión nueva · pulsa para actualizar';
-  e.onclick = () => { location.replace(location.pathname + '?v=' + Date.now() + location.hash); };
-}
+const VERSION_CARGADA = '2026-12-03-crm-v503-actualizacion';
+const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(ok, texto){
   $('punto').classList.toggle('mal', !ok);

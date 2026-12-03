@@ -241,6 +241,29 @@ test('un sondeo de Pendientes lento deja actualizar el chat abierto', async () =
   pending();chat();
 });
 
+test('un listado de conversaciones lento no bloquea la consulta del chat seleccionado', async () => {
+  const raw = readFileSync(new URL('../nube-sdk/core.mjs', import.meta.url),'utf8');
+  const watcher = raw.slice(raw.indexOf('const watches=new Map()')).replace('export function watch','function watch');
+  let id=0, releaseRoster;
+  const updates=[];
+  const context=createContext({crypto:{randomUUID:()=>String(++id)},setInterval:()=>1,clearInterval(){},AbortSignal,
+    queryBody:ref=>({collection:ref.path}),querySnapshot:data=>data,
+    api:async (_path,{queries})=>{
+      if(queries[0].collection==='crm_conversations') await new Promise(resolve=>{releaseRoster=resolve;});
+      return {results:queries.map(query=>({id:query.id,hash:query.id,value:query.collection}))};
+    }});
+  runInContext(watcher,context);
+  const stopRoster=context.watch({type:'query',path:'crm_conversations'},value=>updates.push(value));
+  const stopChat=context.watch({type:'query',path:'crm_messages'},value=>updates.push(value));
+  try {
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(updates,['crm_messages']);
+    releaseRoster();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(updates,['crm_messages','crm_conversations']);
+  } finally { stopRoster();stopChat(); }
+});
+
 test('un sondeo colgado se cancela y una respuesta parcial activa la recuperación', async () => {
   const raw = readFileSync(new URL('../nube-sdk/core.mjs', import.meta.url),'utf8');
   const watcher = raw.slice(raw.indexOf('const watches=new Map()')).replace('export function watch','function watch');

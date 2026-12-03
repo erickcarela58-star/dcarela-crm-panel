@@ -76,21 +76,24 @@ export function queryBody(ref){
 }
 const watches=new Map(),busyLanes=new Set(),liveRefresh=new Set();let watchTimer;
 const pageVisible=()=>typeof document==='undefined'||!document.hidden;
-let liveSocket,liveRequest,liveReady=false,liveRetryAt=0,liveRenewAt=0,lastChatPoll=0;
+const crmLanes=['messages','chat','pending'];
+const isCrmWatch=watch=>crmLanes.includes(watch.lane);
+let liveSocket,liveRequest,liveReady=false,liveRetryAt=0,liveRenewAt=0,lastChatPoll=0,lastMessagePoll=0;
 function stopCrmLive(){
   liveRequest=null;liveReady=false;liveRenewAt=0;
   const socket=liveSocket;liveSocket=null;
   if(socket&&socket.readyState<2)socket.close();
 }
 function requestLiveRefresh(){
-  lastChatPoll=Date.now();
-  for(const lane of ['chat','pending']){
+  lastChatPoll=lastMessagePoll=Date.now();
+  for(const watch of watches.values())if(watch.lane==='messages')watch.nextPollAt=0;
+  for(const lane of crmLanes){
     liveRefresh.add(lane);
     void pollLane(lane);
   }
 }
 async function connectCrmLive(){
-  if(typeof WebSocket!=='function'||![...watches.values()].some(w=>w.lane==='chat'||w.lane==='pending')){
+  if(typeof WebSocket!=='function'||![...watches.values()].some(isCrmWatch)){
     stopCrmLive();
     return;
   }
@@ -112,7 +115,7 @@ async function connectCrmLive(){
       try{type=JSON.parse(event.data)?.type;}catch{return;}
       if(type==='crm-ready'){
         liveReady=true;liveRenewAt=expiresAt-5000;liveRetryAt=0;
-        for(const w of watches.values())if(w.lane==='chat'||w.lane==='pending')w.nextPollAt=0;
+        for(const w of watches.values())if(isCrmWatch(w))w.nextPollAt=0;
         requestLiveRefresh();
       }else if(type==='crm-change'&&liveReady){
         requestLiveRefresh();
@@ -132,10 +135,13 @@ async function connectCrmLive(){
 function pollWhenVisible(force=false){
   if(!pageVisible())return;
   void connectCrmLive();
-  if(force||!liveReady||Date.now()-lastChatPoll>=9000){
-    lastChatPoll=Date.now();void pollLane('chat');void pollLane('pending');
+  const now=Date.now();
+  if(force||now-lastMessagePoll>=(liveReady?4500:1500)){
+    lastMessagePoll=now;void pollLane('messages');
   }
-  void pollLane('aux');
+  if(force||now-lastChatPoll>=(liveReady?9000:3000)){
+    lastChatPoll=now;void pollLane('chat');void pollLane('pending');void pollLane('aux');
+  }
 }
 function onVisibilityChange(){
   if(!pageVisible()){stopCrmLive();return;}
@@ -145,8 +151,9 @@ function onVisibilityChange(){
 }
 const WATCH_TIMEOUT_MS=8000;
 function watchLane(ref){
+  if(/^crm_messages(?:\/|$)/.test(ref.path||''))return 'messages';
   if(ref.path==='crm_conversations'&&ref.constraints?.some(c=>c.type==='where'&&c.field==='unread'&&c.op==='>'&&c.value===0))return 'pending';
-  if(/^(?:crm_conversations|crm_messages)(?:\/|$)/.test(ref.path||'')||ref.path==='crm_channel_state/whatsapp_qr')return 'chat';
+  if(/^crm_conversations(?:\/|$)/.test(ref.path||'')||ref.path==='crm_channel_state/whatsapp_qr')return 'chat';
   return 'aux';
 }
 const retryDelay=failures=>Math.min(60000,5000*2**Math.min(failures,4))+Math.floor(Math.random()*2000);
@@ -159,13 +166,14 @@ function reportPollError(group,cause){
   }
 }
 export function watch(ref,next,error){
-  const id=crypto.randomUUID();watches.set(id,{ref,next,error,lane:watchLane(ref),hash:null,previous:null,failures:0,nextPollAt:0});
+  const id=crypto.randomUUID(),lane=watchLane(ref);watches.set(id,{ref,next,error,lane,hash:null,previous:null,failures:0,nextPollAt:0});
   if(!watchTimer){
-    watchTimer=setInterval(pollWhenVisible,3000);
+    watchTimer=setInterval(pollWhenVisible,1500);
     if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVisibilityChange);
     globalThis.addEventListener?.('online',onVisibilityChange);
   }
-  pollWhenVisible(true);
+  if(busyLanes.has(lane))liveRefresh.add(lane);
+  void connectCrmLive();void pollLane(lane);
   return()=>{watches.delete(id);if(!watches.size){stopCrmLive();liveRefresh.clear();clearInterval(watchTimer);watchTimer=null;if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVisibilityChange);globalThis.removeEventListener?.('online',onVisibilityChange);}};
 }
 async function pollLane(name){
