@@ -8,6 +8,28 @@ const original = page.slice(page.indexOf('function instante(v)'), page.indexOf('
 const readCode = page.slice(page.indexOf('const lecturasCrmEnCurso'), page.indexOf('// Abrir un chat lo marca como leido.'));
 const messageCode = page.slice(page.indexOf('function aplicaMensajes('), page.indexOf('const CAMPOS_MENSAJE_CRM_WEB'));
 
+test('ambas entradas del CRM evitan reutilizar el SDK anterior y cargan un solo módulo compartido', () => {
+  const oldRevision = '496';
+  const modules = ['auth', 'firestore'];
+  const coreUrls = new Set();
+  for (const file of ['index.html', 'v2.html']) {
+    const html = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    const [, importMap] = html.match(/id="dcarela-local-cloud">([^<]+)</);
+    const {imports} = JSON.parse(importMap);
+    for (const module of modules) {
+      const source = imports[`https://www.gstatic.com/firebasejs/10.14.1/firebase-${module}.js`];
+      const url = new URL(source, 'https://crm.test/');
+      assert.notEqual(url.searchParams.get('v'), oldRevision);
+      const content = readFileSync(new URL('..' + url.pathname, import.meta.url), 'utf8');
+      const [, dependency] = content.match(/from '(\.\/core\.mjs\?v=\d+)'/);
+      const core = new URL(dependency, url);
+      assert.equal(core.searchParams.get('v'), url.searchParams.get('v'));
+      coreUrls.add(core.href);
+    }
+  }
+  assert.equal(coreUrls.size, 1);
+});
+
 function fixture({historical=false} = {}) {
   const last = '2026-12-01T19:00:00Z';
   const chat = { id:'qr1', unread:2, unread_count:2, last_customer_reply_at:last, last_message_at:last };
