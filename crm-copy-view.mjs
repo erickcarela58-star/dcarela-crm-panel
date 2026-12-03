@@ -1,4 +1,5 @@
 const route = '/v1/crm/copy';
+const receivedRoute = '/v1/crm/received';
 const validId = id => typeof id === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(id) && id !== '.' && id !== '..';
 export function isCopyToken(token) {
   try {
@@ -36,21 +37,31 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
   const layout = make('div', null, 'crm-copy-layout');
   const list = make('ul', null, 'crm-copy-list');
   list.setAttribute('aria-label', 'Conversaciones recientes');
+  const pendingRow = make('li');
+  const pending = make('button', 'Recibidos durante la desconexión', 'crm-copy-chat');
+  pending.type = 'button';
+  pendingRow.hidden = true;
+  pendingRow.append(pending);
   const detail = make('article', null, 'crm-copy-detail');
   detail.setAttribute('aria-label', 'Mensajes de la conversación');
   layout.append(list, detail);
   panel.append(controls, layout);
   app.before(panel);
 
-  let request, selection = '', owner = '', snapshot = '';
+  let request, inboxRequest, selection = '', owner = '', snapshot = '', received = [];
+  let receivedOpen = false;
   let generation = 0, threadRequest = 0, restarting = false;
   function clear() {
     generation++;
     threadRequest++;
     request = null;
+    inboxRequest = null;
     selection = '';
     owner = '';
     snapshot = '';
+    received = [];
+    receivedOpen = false;
+    pendingRow.hidden = true;
     panel.hidden = true;
     list.replaceChildren();
     detail.replaceChildren();
@@ -77,6 +88,8 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
   async function open(row) {
     const user = auth.currentUser, turn = ++threadRequest, sub = generation, at = snapshot;
     if (!user || user.uid !== owner) return;
+    receivedOpen = false;
+    pendingRow.hidden = !received.length;
     selection = row.id;
     for (const button of list.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.id === row.id));
     detail.replaceChildren(make('h2', row.name || 'Conversación'), make('p', 'Cargando mensajes…'));
@@ -102,6 +115,63 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
     }
   }
 
+  function drawReceived() {
+    const scroll = detail.querySelector('ol')?.scrollTop || 0;
+    const messages = make('ol', null, 'crm-copy-messages');
+    for (const message of received) {
+      const item = make('li', null, 'entrante');
+      item.append(make('small', [message.name, date(message.at)].filter(Boolean).join(' · ')),
+        make('p', messageText(message)));
+      messages.append(item);
+    }
+    detail.replaceChildren(make('h2', 'Recibidos durante la desconexión'),
+      messages.childElementCount ? messages : make('p', 'Todavía no hay mensajes nuevos en el buzón de Cloudflare.'));
+    messages.scrollTop = scroll;
+  }
+  pending.addEventListener('click', () => {
+    if (panel.hidden) return;
+    threadRequest++;
+    receivedOpen = true;
+    selection = '';
+    for (const button of list.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button === pending));
+    drawReceived();
+  });
+
+  async function checkReceived() {
+    const user = auth.currentUser, sub = generation, at = snapshot;
+    if (panel.hidden || document.hidden || restarting || user?.uid !== owner || inboxRequest) return;
+    const valid = () => sub === generation && at === snapshot && auth.currentUser?.uid === owner && !panel.hidden;
+    const task = (async () => {
+      try {
+        const reply = await fetchJson(receivedRoute, await copyToken(user));
+        if (reply.source !== 'crm-copy' || reply.at !== at || !Array.isArray(reply.data?.messages))
+          throw new Error('La copia cambió mientras se leía el buzón.');
+        if (!valid()) return;
+        received = reply.data.messages;
+        pendingRow.hidden = !received.length && !receivedOpen;
+        pending.textContent = received.length ? 'Recibidos durante la desconexión (' + received.length + ')' : 'Recibidos durante la desconexión';
+        if (receivedOpen) drawReceived();
+      } catch (failure) {
+        if (!valid()) return;
+        if (failure.status === 409) {
+          void check(user, true);
+          return;
+        }
+        if (failure.status === 401) {
+          unavailable('Su sesión de respaldo ya no está disponible.');
+          return;
+        }
+        received = [];
+        pendingRow.hidden = !receivedOpen;
+        if (receivedOpen) detail.replaceChildren(make('h2','Recibidos durante la desconexión'),
+          make('p','El buzón de recepción no está disponible. Se actualizará al recuperar la conexión.'));
+      }
+    })();
+    inboxRequest = task;
+    try { await task; }
+    finally { if (inboxRequest === task) inboxRequest = null; }
+  }
+
   async function show(reply, user) {
     if (reply.source !== 'crm-copy' || !date(reply.at) || !Array.isArray(reply.data?.conversations))
       throw new Error('La respuesta del respaldo llegó incompleta.');
@@ -112,7 +182,11 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
     snapshot = reply.at;
     if (!repaint) return;
     selection = '';
-    list.replaceChildren();
+    receivedOpen = false;
+    received = [];
+    pendingRow.hidden = true;
+    pending.setAttribute('aria-pressed', 'false');
+    list.replaceChildren(pendingRow);
     for (const row of rows) {
       const entry = make('li'), button = make('button', null, 'crm-copy-chat');
       button.type = 'button';
@@ -129,6 +203,7 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
     panel.hidden = false;
     detail.replaceChildren(make('p', rows.length ? 'Seleccione una conversación para leer sus mensajes.' : 'La copia no contiene conversaciones recientes.'));
     const selected = rows.find(row => row.id === previous);
+    void checkReceived();
     if (selected) await open(selected);
   }
 
@@ -171,10 +246,14 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
     finally { if (request === task) request = null; }
   }
 
-  const poll = () => { if (!document.hidden) void check(); };
+  const poll = () => {
+    if (document.hidden) return;
+    void check().then(checkReceived);
+  };
   addEventListener('online', poll);
   addEventListener('focus', poll);
   document.addEventListener('visibilitychange', poll);
   setInterval(poll, 30_000);
+  setInterval(() => { void checkReceived(); }, 10_000);
   return { check, clear };
 }
