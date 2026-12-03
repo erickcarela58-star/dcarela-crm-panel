@@ -4832,17 +4832,29 @@ function aplicaMensajes(s, idConv){
   if (CRM_WEB_RECUPERADO) void marcaLeidoCrm();
 }
 const CAMPOS_MENSAJE_CRM_WEB = ['id','conversation_id','direction','sender','body','msg_type','created_at','occurred_at','updated_at','delivery_status','wamid','read_at','deleted_at','edited_at','media_id','media_url','media_mime','media_filename','media_size','media_seconds','media_ptt','metadata','attachments','quoted_message_id','normalized_text'];
+function consultaMensajesChat(idConv, sinOrden = false){
+  const base = [where('business_id','==',NEGOCIO)];
+  // El historial puede usar el alias y las entradas nuevas, el ID del documento.
+  const idDocumento = sel?._id;
+  if (CRM_WEB_RECUPERADO && sel?.id === idConv && idDocumento && idDocumento !== idConv) {
+    base.push(where('conversation_id','in',[idConv,idDocumento]));
+  } else {
+    base.push(where('conversation_id','==',idConv));
+  }
+  if (CRM_WEB_RECUPERADO) base.push(select(...CAMPOS_MENSAJE_CRM_WEB));
+  if (!sinOrden) base.push(orderBy('created_at','desc'));
+  return query(collection(db,'crm_messages'), ...base, limit(400));
+}
 async function sondeaMensajes(idConv){
   if (document.hidden || escuchaMsgId !== idConv || sondeoMsgsEnCurso.has(idConv) || Date.now() < proximoRespaldoMsgs) return;
   sondeoMsgsEnCurso.add(idConv);
   const revision = revisionMsgs;
-  const base = [where('business_id','==',NEGOCIO), where('conversation_id','==',idConv), ...(CRM_WEB_RECUPERADO ? [select(...CAMPOS_MENSAJE_CRM_WEB)] : [])];
   try {
     let s;
-    try { s = await getDocs(query(collection(db,'crm_messages'), ...base, orderBy('created_at','desc'), limit(400)), {signal:AbortSignal.timeout(8000)}); }
+    try { s = await getDocs(consultaMensajesChat(idConv), {signal:AbortSignal.timeout(8000)}); }
     catch (error) {
       if (error?.code !== 'failed-precondition') throw error;
-      s = await getDocs(query(collection(db,'crm_messages'), ...base, limit(400)), {signal:AbortSignal.timeout(8000)});
+      s = await getDocs(consultaMensajesChat(idConv, true), {signal:AbortSignal.timeout(8000)});
     }
     if (escuchaMsgId === idConv && revision === revisionMsgs) {
       fallosRespaldoMsgs = 0; proximoRespaldoMsgs = 0;
@@ -4871,10 +4883,7 @@ function activaRespaldoMsgs(idConv){
 }
 function abreEscuchaMensajes(idConv, esRespaldo){
   if (paraMsgs) { paraMsgs(); paraMsgs = null; }
-  const base = [where('business_id','==',NEGOCIO), where('conversation_id','==',idConv), ...(CRM_WEB_RECUPERADO ? [select(...CAMPOS_MENSAJE_CRM_WEB)] : [])];
-  const q = esRespaldo
-    ? query(collection(db,'crm_messages'), ...base, limit(400))
-    : query(collection(db,'crm_messages'), ...base, orderBy('created_at','desc'), limit(400));
+  const q = consultaMensajesChat(idConv, esRespaldo);
   paraMsgs = onSnapshot(q, { includeMetadataChanges: true }, s => {
     if (escuchaMsgId !== idConv) return;
     revisionMsgs++;
@@ -4896,6 +4905,8 @@ function abreEscuchaMensajes(idConv, esRespaldo){
 function escuchaMensajes(idConv){
   if (paraMsgs) { paraMsgs(); paraMsgs = null; }
   detieneRespaldoMsgs();
+  clearTimeout(reintentoLecturaCrm);
+  reintentoLecturaCrm = null;
   if (typeof detieneVozActiva === 'function') detieneVozActiva();
   escuchaMsgId = idConv;
   revisionMsgs++;
@@ -4936,7 +4947,7 @@ document.addEventListener('visibilitychange', () => {
 // indistinguible de un despliegue que fallo: el dueño mira, no ve el cambio, y no hay
 // forma de saber cual de las dos cosas paso. Las metaetiquetas del <head> evitan que
 // vuelva a cachearse; esto ademas avisa cuando ya hay algo mas nuevo publicado.
-const VERSION_CARGADA = '2026-12-02-crm-v498-copia';
+const VERSION_CARGADA = '2026-12-02-crm-v500-copia';
 async function vigilaVersion(){
   const e = $('version'); if (!e) return;
   let publicada = '';
@@ -8598,6 +8609,7 @@ function pintaAvisoLinea(){
 }
 
 const lecturasCrmEnCurso = new Set();
+let reintentoLecturaCrm = null;
 function estadoLecturaCrm(c){
   const fecha = v => {
     const t = instante(v);
@@ -8613,18 +8625,23 @@ async function marcaLeidoCrm(){
   const id = sel._id || sel.id;
   // Los mensajes de una ficha antigua pueden usar su id histórico. El acuse actualiza el documento real.
   const idMensajes = sel.id || id;
-  if (!usuario || !id || idMensajes !== escuchaMsgId || lecturasCrmEnCurso.has(id)) return;
+  if (!usuario || !id || idMensajes !== escuchaMsgId || lecturasCrmEnCurso.has(id) || reintentoLecturaCrm !== null) return;
   const estado = estadoLecturaCrm(sel);
   const [sinLeer, , ultimaEntrada] = estado;
   if (!sinLeer || !MSGS.length) return;
   if (ultimaEntrada && !MSGS.some(m => m.direction === 'in'
       && [m.created_at, m.occurred_at].some(v => instante(v) >= ultimaEntrada))) return;
 
+  const mismaLectura = c => c && estadoLecturaCrm(c).every((v, i) => v === estado[i]);
   lecturasCrmEnCurso.add(id);
+  let reintentar = false;
   try {
     const r = await llama({ action:'updateLead', conversation_id:id, fields:{unread:0}, unread_observed:estado });
-    if (!r?.ok || r.read_confirmed !== true || auth.currentUser !== usuario) return;
-    const mismaLectura = c => c && estadoLecturaCrm(c).every((v, i) => v === estado[i]);
+    if (auth.currentUser !== usuario) return;
+    if (!r?.ok || r.read_confirmed !== true) {
+      reintentar = r?.red || r?.tiempo || r?.incompleta || r?.status === 429 || r?.status >= 500;
+      return;
+    }
     const fila = rosterCrmWeb?.rows.get(id);
     const datos = fila?.data();
     if (mismaLectura(datos)) rosterCrmWeb.rows.set(id, { id, data:() => ({ ...datos, unread:0, unread_count:0 }) });
@@ -8639,6 +8656,18 @@ async function marcaLeidoCrm(){
     pintaChats();
   } finally {
     lecturasCrmEnCurso.delete(id);
+    if (auth.currentUser === usuario && (sel?._id || sel?.id) === id && Number(sel.unread) > 0) {
+      // Una consulta sin cambios no avisa de nuevo. Reintenta un fallo temporal o evalúa el
+      // mensaje nuevo que llegó mientras se esperaba el acuse, con el mismo control server-side.
+      if (reintentar) {
+        reintentoLecturaCrm = setTimeout(() => {
+          reintentoLecturaCrm = null;
+          void marcaLeidoCrm();
+        }, 5000);
+      } else if (!mismaLectura(sel)) {
+        void marcaLeidoCrm();
+      }
+    }
   }
 }
 
@@ -32567,6 +32596,8 @@ const copiaDeConversaciones = SUCURSAL_CONFIG_VALIDA && NEGOCIO === 'dcarela' ? 
 }) : null;
 
 onAuthStateChanged(auth, async u => {
+  clearTimeout(reintentoLecturaCrm);
+  reintentoLecturaCrm = null;
   citaHistorial = null; citasLeidas = new Map(); turnoCita++;
   STQ.token = null; STQ.cola = null; STQ.uid = ''; STQ.jobs = [];
   for (const url of STQ.urls.values()) URL.revokeObjectURL(url);

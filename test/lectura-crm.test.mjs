@@ -14,20 +14,22 @@ function fixture({historical=false} = {}) {
   if (historical) chat._id = 'ficha-central-qr1';
   const documentId = chat._id || chat.id;
   const rows = new Map([[documentId, { id:documentId, data:() => ({ ...chat }) }]]);
-  const actions = [];
+  const actions = [], reintentos = new Map();
   const context = createContext({
     CRM_WEB_RECUPERADO:true, sel:{ ...chat }, MSGS:[], document:{ hidden:false }, vistaActual:'conversations',
     NEGOCIO:'dcarela', escuchaMsgId:chat.id, msgsDesdeServidor:false, auth:{ currentUser:{} },
     rosterCrmWeb:{ rows }, sucursalEnConsulta:branch=>branch!=='dcarela',
     buscaConv:id=>id===documentId?chat:null, pintaCuentas(){}, pintaChats(){}, pintaMensajes(){}, pintaComboCatalogo(){},
     citaHistorial:null, actualizaEstadoSincronizacion(){}, instanteMsg:m=>Date.parse(m.created_at),
+    setTimeout(fn, ms){const id = Symbol(); reintentos.set(id, {fn, ms}); return id;},
+    clearTimeout:id=>reintentos.delete(id),
     async llama(req) { actions.push(req); return { ok:true, read_confirmed:true }; },
   });
   runInContext(original + readCode + messageCode, context);
   const feed = (created_at = last, fromCache = false) => context.aplicaMensajes(
     { docs:[{ id:'m1', data:()=>({ direction:'in', created_at }) }], metadata:{ fromCache } }, chat.id
   );
-  return {context, chat, rows, actions, feed, last, documentId};
+  return {context, chat, rows, actions, feed, last, documentId, reintentos};
 }
 
 test('carga visible y reciente confirma la lectura y actualiza la fila', async () => {
@@ -80,6 +82,69 @@ test('un chat antiguo confirma la lectura sobre su documento aunque los mensajes
   assert.equal(actions[0].conversation_id,documentId);
   assert.equal(chat.unread,0);
   assert.equal(rows.get(documentId).data().unread,0);
+});
+
+test('la escucha y su respaldo consultan el alias y el ID de la ficha con el mismo alcance', () => {
+  const {context, chat, documentId} = fixture({historical:true});
+  const constraint = type => (...args) => ({type, args});
+  Object.assign(context, {
+    db:{}, collection:(_db,name)=>name, query:(name,...constraints)=>({name,constraints}),
+    where:constraint('where'), select:constraint('select'), orderBy:constraint('orderBy'), limit:constraint('limit')
+  });
+  const start = page.indexOf('const CAMPOS_MENSAJE_CRM_WEB');
+  const end = page.indexOf('async function sondeaMensajes(',start);
+  runInContext(page.slice(start,end),context);
+  const actual = context.consultaMensajesChat(chat.id);
+  const respaldo = context.consultaMensajesChat(chat.id,true);
+  const filtros = constraints => JSON.parse(JSON.stringify(constraints.filter(c=>c.type==='where').map(c=>c.args)));
+  assert.deepEqual(filtros(actual.constraints),[['business_id','==','dcarela'],['conversation_id','in',[chat.id,documentId]]]);
+  assert.deepEqual(filtros(respaldo.constraints),filtros(actual.constraints));
+  assert.equal(actual.constraints.some(c=>c.type==='orderBy'),true);
+  assert.equal(respaldo.constraints.some(c=>c.type==='orderBy'),false);
+  context.sel._id = chat.id;
+  assert.deepEqual(filtros(context.consultaMensajesChat(chat.id).constraints),[
+    ['business_id','==','dcarela'],['conversation_id','==',chat.id]
+  ]);
+});
+
+test('si se pierde el acuse, lo reintenta en el chat abierto sin esperar un cambio de mensajes', async () => {
+  const {context, chat, actions, feed, reintentos} = fixture({historical:true});
+  const confirmar = context.llama;
+  context.llama = async req => actions.length ? confirmar(req) : (actions.push(req), {ok:false,status:503});
+  feed();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(chat.unread,2);
+  assert.equal(reintentos.size,1);
+  feed();
+  assert.equal(actions.length,1);
+  const [{fn, ms}] = reintentos.values();
+  assert.equal(ms,5000);
+  fn();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(chat.unread,0);
+  assert.equal(actions.length,2);
+  assert.deepEqual(actions[0].unread_observed,actions[1].unread_observed);
+});
+
+test('si otro mensaje llega durante el acuse, se confirma solo después de verlo', async () => {
+  const {context, chat, actions, feed} = fixture({historical:true});
+  const confirmar = context.llama;
+  let responder;
+  context.llama = req => actions.length ? confirmar(req) : new Promise(resolve=>{
+    actions.push(req);
+    responder = resolve;
+  });
+  feed();
+  const nuevo = '2026-12-01T19:12:00Z';
+  Object.assign(chat,{unread:3,last_message_at:nuevo,last_customer_reply_at:nuevo});
+  Object.assign(context.sel,chat);
+  feed(nuevo);
+  assert.equal(actions.length,1);
+  responder({ok:false,status:409});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(actions.length,2);
+  assert.deepEqual([...actions[1].unread_observed],[3,Date.parse(nuevo),Date.parse(nuevo)]);
+  assert.equal(chat.unread,0);
 });
 
 test('el padrón histórico lento conserva la lectura reciente de un chat', async () => {
