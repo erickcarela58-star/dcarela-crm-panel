@@ -1895,8 +1895,9 @@ a.ayuda{color:var(--enlace)}
 .error{margin-top:13px;padding:10px 12px;border-radius:var(--r);font-size:12.5px;
   background:rgba(178,26,26,.1);color:var(--bad);display:none}
 .error.on{display:block}
-.wa-web-recuperado #waManualEstado{padding:4px 14px 8px;font-size:11px;color:var(--mut)}
-.wa-web-recuperado #waManualEstado:empty{display:none}
+.crm-solo-lector{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.crm-red{display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;height:24px}
+.crm-red .punto{margin:0}
 .wa-web-recuperado [data-sin-respaldo]:disabled{opacity:.48;cursor:not-allowed}
 .wa-web-recuperado #modoPorque{display:none!important}
 .wa-web-recuperado .escribir .hd:disabled{background:transparent;color:var(--mut)}
@@ -3970,10 +3971,8 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg>
       </button>
     </div>
-    <nav class="nav" id="nav"></nav>
     <div class="pie">
       <div class="pie-fila">
-        <div class="estado"><span class="punto" id="punto"></span><span id="estadoTexto">Conectando…</span></div>
         <button id="btnSalir" title="Cerrar sesión" aria-label="Salir">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 17l5-5-5-5M21 12H9M13 21H5a2 2 0 01-2-2V5a2 2 0 012-2h8"/></svg>
           Salir
@@ -3981,6 +3980,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
       </div>
       <button class="version" id="version" hidden></button>
     </div>
+    <nav class="nav" id="nav"></nav>
   </aside>
 
   <!-- Sin hamburguesa y sin buscador aqui. Habia dos buscadores en pantalla, y el menu
@@ -3995,6 +3995,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
     <button type="button" class="ayuda-btn" id="btnAyuda" aria-label="Ayuda de esta pantalla" aria-expanded="false" title="¿Para qué sirve esta pantalla?">?</button>
     <div class="ayuda-pop" id="ayudaPop" role="dialog" aria-label="Ayuda" hidden></div>
     <div class="der">
+      <span class="crm-red" id="estadoConexion" title="Conectando"><span class="punto" id="punto" aria-hidden="true"></span><span class="crm-solo-lector" id="estadoTexto" role="status">Conectando…</span></span>
       <span class="quien" id="quien"></span>
       <button class="btn-linea" id="btnAvisos" hidden>Activar avisos</button>
       <button class="btn-linea" id="btnTema" aria-label="Activar modo oscuro" title="Activar modo oscuro"></button>
@@ -4941,12 +4942,13 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-03-crm-v503-actualizacion';
+const VERSION_CARGADA = '2026-12-03-crm-v504-vista-chat';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(ok, texto){
   $('punto').classList.toggle('mal', !ok);
-  $('estadoTexto').textContent = texto;
+  $('estadoConexion').title = texto;
+  if ($('estadoTexto').textContent !== texto) $('estadoTexto').textContent = texto;
 }
 // ---- Hoy: piezas puras (copia exacta de firebase-functions/src/crm-cola.js; v2-hoy.test.js las compara)
 const COLA_HOY = (() => {
@@ -7962,7 +7964,7 @@ function abre(c){
     +   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5.500M5.800 11.500L12 5.300l6.200 6.200"/></svg>'
     +   '</button></div>'
     + '<div class="cola" id="cola" hidden></div>'
-    + (CRM_WEB_RECUPERADO ? '<div id="waManualEstado" role="status"></div>' : '');
+    + (CRM_WEB_RECUPERADO ? '<span class="crm-solo-lector" id="waManualEstado" role="status"></span>' : '');
   // La foto de la cabecera, si es del 2.o numero y aun no esta en cache.
   resuelveAvatares();
   cableaChat(c);
@@ -8030,16 +8032,21 @@ function cableaEnvioManualWeb(c){
     try{if(id)sessionStorage.setItem(key,id);else sessionStorage.removeItem(key);}catch{}
     button.disabled=Boolean(id);
   };
-  const show=value=>{if(input.isConnected)status.textContent=value;};
+  const show=(value,alerta=false)=>{
+    if(!input.isConnected||status.textContent===value)return;
+    status.textContent=value;
+    button.title=value||'Enviar';
+    if(alerta)avisa('Envío por WhatsApp',value);
+  };
   function acepta(res){
     if(res.status==='submitted'){
       setPending('');input.value='';show('Enviado a WhatsApp.');return true;
     }
     if(res.status==='review'){
-      show('Envío sin confirmación. Revisa el chat en WhatsApp Web antes de repetirlo.');return true;
+      show('Envío sin confirmación. Revisa el chat en WhatsApp Web antes de repetirlo.',true);return true;
     }
     if(res.status==='expired'||res.status==='canceled'){
-      setPending('');show(res.status==='expired'?'El envío venció en la cola.':'El envío se canceló porque cambió la conversación.');return true;
+      setPending('');show(res.status==='expired'?'El envío venció en la cola.':'El envío se canceló porque cambió la conversación.',true);return true;
     }
     show(res.status==='sending'?'Enviando…':'En cola…');
     return false;
@@ -8055,7 +8062,7 @@ function cableaEnvioManualWeb(c){
         const res=await llama({action:'status',request_id:id},{endpoint});
         if(res.ok&&acepta(res))return;
       }
-      if(id===pendiente)show('Aún no hay confirmación. Vuelve a abrir el chat para revisar.');
+      if(id===pendiente)show('Aún no hay confirmación. Vuelve a abrir el chat para revisar.',true);
     }finally{revisando=false;}
   }
   if(pendiente){button.disabled=true;show('Verificando el último envío…');void confirma();}
@@ -8159,7 +8166,7 @@ function cableaEnvioManualWeb(c){
     setPending(id);show('Guardando respuesta…');
     const res=await llama({action:'send',request_id:id,conversation_id:conversation,text},{endpoint});
     if(!res.ok){
-      if(Number(res.status)>=400&&Number(res.status)<500){setPending('');show(res.error);}
+      if(Number(res.status)>=400&&Number(res.status)<500){setPending('');show(res.error||'No se pudo guardar el mensaje.',true);}
       else{show('Comprobando si se guardó la respuesta…');void confirma();}
       return;
     }
