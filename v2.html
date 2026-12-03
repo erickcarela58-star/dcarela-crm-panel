@@ -4942,7 +4942,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-03-crm-v505-envio-estable';
+const VERSION_CARGADA = '2026-12-03-crm-v506-agenda';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(ok, texto){
@@ -7689,7 +7689,9 @@ async function esperaConversacion(id, ms = 8000){
       try {
         const s = await getDoc(doc(db, 'crm_conversations', String(id)));
         if (s.exists() && s.data().business_id === NEGOCIO && !s.data().merged_into) {
-          aplicaConvsCrmWeb({ docs:[s], metadata:{ fromCache:false } }, 'chat solicitado');
+          const roster = padronCrmWeb();
+          roster.rows.set(s.id,s);
+          aplicaPadronCrmWeb(roster, {fromCache:false}, 'chat solicitado');
           return buscaConv(id) || { ...s.data(), _id:s.id };
         }
       } catch (_) { /* conserva el reintento del snapshot */ }
@@ -7873,12 +7875,10 @@ function abre(c){
     // tres puntos, a dos clics. Arriba, al lado de la ficha, se pulsa sin buscarlo: es el mismo
     // cuadro de siempre, no una funcion nueva.
     // Dos opciones, no una: «Recordatorio» (acordarse de escribirle) y «Agenda» (agendarle la sesion YA, con aviso al cliente).
-    + '<div class="mas" id="masAgenda"><button class="adj" id="btnAgendar" title="Agendar un recordatorio" aria-label="Agendar">'
+    + '<button class="adj" type="button" id="btnAgendar" title="Agendar sesión" aria-label="Agendar sesión">'
     +   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.500" y="5" width="17" height="15.500" rx="3.600"/><path d="M3.500 10h17M8 3v3.600M16 3v3.600"/><circle cx="8.500" cy="14" r=".8" fill="currentColor" stroke="none"/><circle cx="12" cy="14" r=".8" fill="currentColor" stroke="none"/></svg></button>'
-    +   '<div class="menu"><button data-ag="recordatorio">Recordatorio</button><button data-ag="agenda">Agenda · agendar sesión</button>'
-    +   ((c.scheduled_at || c.tentative_date) ? '<button data-ag="editar">Editar reservación</button>' : '') + '</div></div>'
     + '<div class="mas" id="mas"><button aria-label="Más opciones">⋯</button>'
-    +   '<div class="menu"><button data-mas="recordar">Añadir recordatorio</button>'
+    +   '<div class="menu"><button data-mas="reserva">Agendar o editar sesión</button><button data-mas="recordar">Añadir recordatorio</button>'
     +   '<button data-mas="contacto">Guardar contacto</button>'
     +   '<button data-mas="silenciar" id="masSilenciar">Silenciar…</button>'
     +   '<button data-mas="anclar" id="masAnclar">Anclar arriba</button>'
@@ -8859,6 +8859,7 @@ function cableaChat(c){
   mas.querySelector('.menu').onclick = async ev => {
     const b = ev.target.closest('[data-mas]'); if (!b) return;
     mas.classList.remove('on');
+    if (b.dataset.mas === 'reserva') return abreReservaChat(sel);
     if (b.dataset.mas === 'recordar') return abreRecordatorio(sel);
     if (b.dataset.mas === 'bot-replies') return abreRespuestasBot(sel);
     if (b.dataset.mas === 'sucursal-intenciones') return abreIntencionesSucursal(sel);
@@ -8899,17 +8900,7 @@ function cableaChat(c){
     avisa('Conversación cerrada', sel === chat ? '' : 'Se cerró la conversación anterior; la actual no cambió.');
   };
   const agendar = $('btnAgendar');
-  if (agendar) {
-    const menuAg = $('masAgenda');
-    agendar.onclick = ev => { ev.stopPropagation(); $('mas')?.classList.remove('on'); menuAg.classList.toggle('on'); };
-    menuAg.querySelector('.menu').onclick = ev => {
-      const b = ev.target.closest('[data-ag]'); if (!b) return;
-      menuAg.classList.remove('on');
-      abreRecordatorio(sel, { editarReserva:b.dataset.ag === 'editar' });
-      // «Agenda» abre el mismo cuadro ya en modo reservacion: una sola forma de guardar, dos entradas.
-      if (b.dataset.ag === 'agenda') { const sw = $('recEsReserva'); sw.checked = true; sw.dispatchEvent(new Event('change')); }
-    };
-  }
+  if (agendar) agendar.onclick = () => abreReservaChat(sel);
   cableaBuscaChat();
   cableaAdjuntos();
   cancelaCita();
@@ -16102,6 +16093,23 @@ function canalRecordatorioHtml(id, valor){
 }
 
 // Agendar. Cualquier persona: un contacto que ya escribió (se usa su ficha: crearle otra partiría su historial en dos), un cliente de la caja sin chat o una persona nueva.
+async function guardaCamposAgenda(contacto, campos){
+  const id = contacto._id || contacto.id;
+  const uid = auth.currentUser?.uid;
+  const r = await llama({action:'updateLead', conversation_id:id, fields:campos});
+  if (!r.ok || !uid || auth.currentUser?.uid !== uid) return {ok:false,error:r.error || 'La sesión cambió.'};
+  if (!Array.isArray(r.updated) || !Object.keys(campos).every(k => r.updated.includes(k)))
+    return {ok:false,error:'El servidor no confirmó todos los campos. Comprueba la ficha antes de repetir.'};
+  Object.assign(contacto, campos);
+  if (CRM_WEB_RECUPERADO) {
+    const roster = padronCrmWeb();
+    const previo = roster.rows.get(id);
+    const datos = {...(previo ? previo.data() : contacto), ...campos};
+    roster.rows.set(id,{id,data:()=>datos});
+    aplicaPadronCrmWeb(roster,{fromCache:!convsDesdeServidor},'agenda');
+  }
+  return r;
+}
 function abreAgendar(c){
   const iso = d => fechaLocal(d);
   const cuando = new Date(Date.now() + 86400000);
@@ -16155,7 +16163,7 @@ function abreAgendar(c){
       const caja = q.length >= 2 ? (CLIENTES_CAJA.filas || []).map(r => ({ nombre:String(r.name || ''), tel:telefonoParaChat(r.phone) }))
         .filter(r => r.tel && !conChat.has(r.tel)).filter(r => coincideContacto({ pos_client_nombre:r.nombre, wa_phone:r.tel }, q)).slice(0, 4) : [];
       $('agRes').innerHTML = CONVS.filter(x => coincideContacto(x, q)).slice(0, 6)
-        .map(x => '<button class="tpl" data-ag="' + esc(x._id) + '"><b>' + esc(nombreDe(x)) + '</b>'
+        .map(x => '<button class="tpl" data-ag="' + esc(x._id || x.id) + '"><b>' + esc(nombreDe(x)) + '</b>'
           + '<span class="tplmeta">+' + esc(x.wa_phone||'') + '</span></button>').join('')
         + caja.map(r => '<button class="tpl" data-ag-caja="' + esc(r.tel) + '" data-nombre="' + esc(r.nombre) + '"><b>' + esc(r.nombre || telefonoLegible(r.tel)) + '</b>'
           + '<span class="tplmeta">Cliente de la caja sin chat · ' + esc(telefonoLegible(r.tel)) + '</span></button>').join('')
@@ -16191,12 +16199,16 @@ function abreAgendar(c){
     const inst = instanteRD(v);
     if (Number.isNaN(inst.getTime())) return avisa('Fecha no válida');
     const campos = { interested_category: $('agCat').value.trim() || elegido.interested_category || '' };
-    if ($('agFirme').checked) {
+    const firme = $('agFirme').checked;
+    campos.session_status = firme ? 'confirmada' : 'por_confirmar';
+    if (firme) {
+      campos.tentative_date = null;
       campos.scheduled_at = inst.toISOString();
       campos.reservation_status = 'confirmado';
       campos.lifecycle_stage = ['cliente','reservado'].includes(elegido.lifecycle_stage)
         ? elegido.lifecycle_stage : 'reservado';
     } else {
+      campos.scheduled_at = null;
       campos.tentative_date = inst.toISOString();
       campos.reservation_status = 'fecha_tentativa';
     }
@@ -16204,7 +16216,7 @@ function abreAgendar(c){
     if ($('agComboPrecio').value) campos.selected_combo_price = Number($('agComboPrecio').value);
     campos.reserva_canal = $('agCanal').value;
     $('agGuardar').disabled = true;
-    const r = await llama({ action:'updateLead', conversation_id: elegido.id || elegido._id, fields: campos });
+    const r = await guardaCamposAgenda(elegido, campos);
     $('agGuardar').disabled = false;
     if (!r.ok) return avisa('No se pudo agendar', r.error);
     const avisar = $('agAvisar').checked && !$('agAvisar').disabled;
@@ -30557,7 +30569,10 @@ function abreEnviarContacto(c){
   };
 }
 
-function abreRecordatorio(c, { editarReserva = false } = {}){
+function abreReservaChat(c){
+  if (c) abreRecordatorio(c, { reserva:true, editarReserva:!!(c.scheduled_at || c.tentative_date) });
+}
+function abreRecordatorio(c, { editarReserva = false, reserva = false } = {}){
   if (!c) return;
   const en = h => { const d = new Date(Date.now() + h*3600000); d.setUTCMinutes(0,0,0); return d; };
   const iso = d => fechaLocal(d);
@@ -30572,7 +30587,7 @@ function abreRecordatorio(c, { editarReserva = false } = {}){
     + '<button class="cerrarm" data-cerrar>×</button></div>'
     + '<div class="mcuerpo">'
     // El segundo interruptor: el mismo cuadro sirve para agendar una RESERVACION vinculada a este contacto. Sale en la Agenda y en el embudo.
-    + '<label class="cfgsw"><input type="checkbox" id="recEsReserva"' + (editarReserva ? ' checked' : '') + '><span><b>Es una reservación</b>'
+    + '<label class="cfgsw"><input type="checkbox" id="recEsReserva"' + (editarReserva || reserva ? ' checked' : '') + '><span><b>Es una reservación</b>'
     +   '<i>Agenda una sesión de ' + esc(nombreDe(c)) + ': queda en su ficha y en la Agenda.</i></span></label>'
     + '<div class="pdfs" style="margin-bottom:12px">'
     +   '<button class="tplchip" data-en="4">En 4 horas</button>'
@@ -30684,6 +30699,7 @@ function abreRecordatorio(c, { editarReserva = false } = {}){
     $('recGuardar').textContent = r ? (editarReserva ? 'Guardar cambios' : 'Guardar reservación') : 'Guardar recordatorio';
     avisaChoque();
   };
+  $('recEsReserva').onchange();
   montaComboPicker('rec', { conv: () => c, categoria: v => { $('recCat').value = v; } });
   $('recGuardar').onclick = async () => {
     const cuando = $('recCuando').value;
@@ -30715,7 +30731,7 @@ function abreRecordatorio(c, { editarReserva = false } = {}){
         if (!$('recComboPrecio').value) reserva.selected_combo_price = $('recPrecioEditable').value === '' ? '' : Number($('recPrecioEditable').value);
       }
       $('recGuardar').disabled = true;
-      const rr = await llama({ action:'updateLead', conversation_id: c.id || c._id, fields: reserva });
+      const rr = await guardaCamposAgenda(c, reserva);
       $('recGuardar').disabled = false;
       if (!rr.ok) return avisa('No se pudo guardar la reservación', rr.error);
       Object.assign(c, reserva, { scheduled_at:reserva.scheduled_at || null, tentative_date:reserva.tentative_date || null });
