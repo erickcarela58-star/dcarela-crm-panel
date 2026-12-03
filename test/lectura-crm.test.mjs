@@ -8,16 +8,18 @@ const original = page.slice(page.indexOf('function instante(v)'), page.indexOf('
 const readCode = page.slice(page.indexOf('const lecturasCrmEnCurso'), page.indexOf('// Abrir un chat lo marca como leido.'));
 const messageCode = page.slice(page.indexOf('function aplicaMensajes('), page.indexOf('const CAMPOS_MENSAJE_CRM_WEB'));
 
-function fixture() {
+function fixture({historical=false} = {}) {
   const last = '2026-12-01T19:00:00Z';
   const chat = { id:'qr1', unread:2, unread_count:2, last_customer_reply_at:last, last_message_at:last };
-  const rows = new Map([[chat.id, { id:chat.id, data:() => ({ ...chat }) }]]);
+  if (historical) chat._id = 'ficha-central-qr1';
+  const documentId = chat._id || chat.id;
+  const rows = new Map([[documentId, { id:documentId, data:() => ({ ...chat }) }]]);
   const actions = [];
   const context = createContext({
     CRM_WEB_RECUPERADO:true, sel:{ ...chat }, MSGS:[], document:{ hidden:false }, vistaActual:'conversations',
     NEGOCIO:'dcarela', escuchaMsgId:chat.id, msgsDesdeServidor:false, auth:{ currentUser:{} },
     rosterCrmWeb:{ rows }, sucursalEnConsulta:branch=>branch!=='dcarela',
-    buscaConv:id=>id===chat.id?chat:null, pintaCuentas(){}, pintaChats(){}, pintaMensajes(){}, pintaComboCatalogo(){},
+    buscaConv:id=>id===documentId?chat:null, pintaCuentas(){}, pintaChats(){}, pintaMensajes(){}, pintaComboCatalogo(){},
     citaHistorial:null, actualizaEstadoSincronizacion(){}, instanteMsg:m=>Date.parse(m.created_at),
     async llama(req) { actions.push(req); return { ok:true, read_confirmed:true }; },
   });
@@ -25,7 +27,7 @@ function fixture() {
   const feed = (created_at = last, fromCache = false) => context.aplicaMensajes(
     { docs:[{ id:'m1', data:()=>({ direction:'in', created_at }) }], metadata:{ fromCache } }, chat.id
   );
-  return {context, chat, rows, actions, feed, last};
+  return {context, chat, rows, actions, feed, last, documentId};
 }
 
 test('carga visible y reciente confirma la lectura y actualiza la fila', async () => {
@@ -63,6 +65,21 @@ test('un rechazo o un mensaje posterior conserva lo pendiente', async () => {
   await context.marcaLeidoCrm();
   assert.equal(chat.unread,3);
   assert.equal(context.sel.unread,3);
+});
+
+test('un chat antiguo confirma la lectura sobre su documento aunque los mensajes usen otro identificador', async () => {
+  const {context, chat, rows, actions, feed, last, documentId} = fixture({historical:true});
+  context.escuchaMsgId = 'otro-chat';
+  feed(last);
+  await context.marcaLeidoCrm();
+  assert.equal(actions.length,0);
+  context.escuchaMsgId = chat.id;
+  feed(last);
+  await context.marcaLeidoCrm();
+  assert.equal(actions.length,1);
+  assert.equal(actions[0].conversation_id,documentId);
+  assert.equal(chat.unread,0);
+  assert.equal(rows.get(documentId).data().unread,0);
 });
 
 test('el padrón histórico lento conserva la lectura reciente de un chat', async () => {

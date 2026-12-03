@@ -4934,7 +4934,7 @@ document.addEventListener('visibilitychange', () => {
 // indistinguible de un despliegue que fallo: el dueño mira, no ve el cambio, y no hay
 // forma de saber cual de las dos cosas paso. Las metaetiquetas del <head> evitan que
 // vuelva a cachearse; esto ademas avisa cuando ya hay algo mas nuevo publicado.
-const VERSION_CARGADA = '2026-12-02-crm-v493-sincronizacion';
+const VERSION_CARGADA = '2026-12-02-crm-v497-lecturas';
 async function vigilaVersion(){
   const e = $('version'); if (!e) return;
   let publicada = '';
@@ -8609,7 +8609,9 @@ async function marcaLeidoCrm(){
   if (document.hidden || vistaActual !== 'conversations' || sucursalEnConsulta(NEGOCIO) || !msgsDesdeServidor || !sel) return;
   const usuario = auth.currentUser;
   const id = sel._id || sel.id;
-  if (!usuario || id !== escuchaMsgId || lecturasCrmEnCurso.has(id)) return;
+  // Los mensajes de una ficha antigua pueden usar su id histórico. El acuse actualiza el documento real.
+  const idMensajes = sel.id || id;
+  if (!usuario || !id || idMensajes !== escuchaMsgId || lecturasCrmEnCurso.has(id)) return;
   const estado = estadoLecturaCrm(sel);
   const [sinLeer, , ultimaEntrada] = estado;
   if (!sinLeer || !MSGS.length) return;
