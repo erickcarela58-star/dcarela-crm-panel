@@ -620,7 +620,7 @@ img.av{object-fit:cover}
 .bridge-meta{width:100%;margin:0;color:var(--mut);font-size:11.5px;line-height:1.45}
 .bridge-meta.mal{color:var(--bad)}
 .filtro b{margin-left:5px;opacity:.65;font-weight:700}
-.chats{flex:1;overflow-y:auto}
+.chats{flex:1;overflow-y:auto;scrollbar-gutter:stable}
 
 /* Fila de chat: plana, con el divisor arrancando despues del avatar, como WhatsApp.
    El mensaje conserva una linea propia. Los estados van debajo como iconos pequenos:
@@ -717,7 +717,7 @@ img.av{object-fit:cover}
 .mas .menu button{padding:9px 11px;border-radius:var(--r);text-align:left;font-size:13px}
 .mas .menu button:hover{background:var(--hover)}
 
-.mensajes{flex:1;overflow-y:auto;padding:18px 6.5%;display:flex;flex-direction:column;
+.mensajes{flex:1;overflow-y:auto;scrollbar-gutter:stable;padding:18px 6.5%;display:flex;flex-direction:column;
   background-color:var(--wall);
   background-image:radial-gradient(circle at 1px 1px,rgba(17,27,33,.055) 1px,transparent 0);
   background-size:22px 22px}
@@ -1215,7 +1215,7 @@ a.ayuda{color:var(--enlace)}
   text-decoration:underline;text-underline-offset:2px}
 .escribir{position:relative;display:flex;align-items:flex-end;gap:9px;padding:10px 14px;flex-wrap:wrap;
   background:var(--panel);border-top:1px solid var(--line)}
-.escribir textarea{flex:1 1 180px;min-width:150px;min-height:40px;max-height:150px;
+.escribir textarea{flex:1 1 0;min-width:0;height:40px;min-height:40px;max-height:150px;
   padding:10px 14px;resize:none;
   border:1px solid var(--line);border-radius:var(--r2);background:var(--bg);color:var(--fg);outline:0}
 .escribir textarea:focus{border-color:var(--line2)}
@@ -4942,7 +4942,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-03-crm-v504-vista-chat';
+const VERSION_CARGADA = '2026-12-03-crm-v505-envio-estable';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(ok, texto){
@@ -8024,12 +8024,18 @@ function cableaEnvioManualWeb(c){
   });
   const endpoint=String(CFG.firebaseFunctionsBase||'').replace(/\/$/,'')+'/crmWebSend';
   const key='dcarela-wa-envio:'+uid+':'+conversation;
-  let pendiente='';
-  try{pendiente=sessionStorage.getItem(key)||'';}catch{}
+  let pendiente='',textoPendiente='';
+  try{
+    const guardado=sessionStorage.getItem(key)||'';
+    const registro=guardado.startsWith('{')?JSON.parse(guardado):{id:guardado};
+    pendiente=registro.id||'';
+    textoPendiente=registro.text||'';
+  }catch{}
   let revisando=false;
-  const setPending=id=>{
+  let envio=null;
+  const setPending=(id,text='')=>{
     pendiente=id;
-    try{if(id)sessionStorage.setItem(key,id);else sessionStorage.removeItem(key);}catch{}
+    try{if(id)sessionStorage.setItem(key,JSON.stringify({id,text}));else sessionStorage.removeItem(key);}catch{}
     button.disabled=Boolean(id);
   };
   const show=(value,alerta=false)=>{
@@ -8040,13 +8046,14 @@ function cableaEnvioManualWeb(c){
   };
   function acepta(res){
     if(res.status==='submitted'){
-      setPending('');input.value='';show('Enviado a WhatsApp.');return true;
+      if(envio){envio.wamid=res.wamid||null;envio.delivery_status='sent';pintaMensajes();}
+      setPending('');show('Enviado a WhatsApp.');return true;
     }
     if(res.status==='review'){
       show('Envío sin confirmación. Revisa el chat en WhatsApp Web antes de repetirlo.',true);return true;
     }
     if(res.status==='expired'||res.status==='canceled'){
-      setPending('');show(res.status==='expired'?'El envío venció en la cola.':'El envío se canceló porque cambió la conversación.',true);return true;
+      restauraEnvio();setPending('');show(res.status==='expired'?'El envío venció en la cola.':'El envío se canceló porque cambió la conversación.',true);return true;
     }
     show(res.status==='sending'?'Enviando…':'En cola…');
     return false;
@@ -8057,7 +8064,7 @@ function cableaEnvioManualWeb(c){
     try{
       const id=pendiente;
       for(let intento=0;intento<24&&input.isConnected&&id===pendiente;intento++){
-        await new Promise(resolve=>setTimeout(resolve,2500));
+        if(intento)await new Promise(resolve=>setTimeout(resolve,intento<8?1250:3000));
         if(!input.isConnected||id!==pendiente)return;
         const res=await llama({action:'status',request_id:id},{endpoint});
         if(res.ok&&acepta(res))return;
@@ -8065,7 +8072,11 @@ function cableaEnvioManualWeb(c){
       if(id===pendiente)show('Aún no hay confirmación. Vuelve a abrir el chat para revisar.',true);
     }finally{revisando=false;}
   }
-  if(pendiente){button.disabled=true;show('Verificando el último envío…');void confirma();}
+  if(pendiente){
+    button.disabled=true;
+    if(textoPendiente)envio=apuntaEnviando({conv:conversation,tipo:'text',body:textoPendiente,requestId:pendiente});
+    show('Verificando el último envío…');void confirma();
+  }
 
   // Archivos que el servidor ya aceptó: se sigue su estado real hasta que salgan o conste que no.
   const claveArchivos=key+':archivos';
@@ -8163,14 +8174,23 @@ function cableaEnvioManualWeb(c){
   async function enviaTexto(text){
     if(pendiente)return;
     const id=crypto.randomUUID();
-    setPending(id);show('Guardando respuesta…');
+    setPending(id,text);show('Guardando respuesta…');
+    if(input.value.trim()===text)input.value='';
+    envio=apuntaEnviando({conv:conversation,tipo:'text',body:text,requestId:id});
     const res=await llama({action:'send',request_id:id,conversation_id:conversation,text},{endpoint});
     if(!res.ok){
-      if(Number(res.status)>=400&&Number(res.status)<500){setPending('');show(res.error||'No se pudo guardar el mensaje.',true);}
+      if(Number(res.status)>=400&&Number(res.status)<500){restauraEnvio();setPending('');show(res.error||'No se pudo guardar el mensaje.',true);}
       else{show('Comprobando si se guardó la respuesta…');void confirma();}
       return;
     }
     if(!acepta(res))void confirma();
+  }
+  function restauraEnvio(){
+    if(!envio)return;
+    if(input.isConnected&&!input.value)input.value=envio.body;
+    ENVIANDO=ENVIANDO.filter(o=>o!==envio);
+    envio=null;
+    pintaMensajes();
   }
   if(seguidos.length)void sigueArchivos();
   pintaBotonesMediosWeb();
@@ -13030,10 +13050,11 @@ function cuerpoMensaje(m){
 // (ENVIANDO se declara arriba, junto a MSGS: escuchaMensajes lo vacia al cambiar de chat.)
 const VIDA_ENVIANDO_MS = 10 * 60 * 1000;
 
-function apuntaEnviando({ conv, tipo, body, mime, datos }){
+function apuntaEnviando({ conv, tipo, body, mime, datos, requestId }){
   if (!conv) return;
-  ENVIANDO.push({
+  const globo={
     _enviando: true,
+    request_id:requestId,
     id: 'enviando:' + conv + ':' + Date.now() + ':' + ENVIANDO.length,
     conversation_id: conv,
     direction: 'out', sender: 'agent',
@@ -13048,8 +13069,10 @@ function apuntaEnviando({ conv, tipo, body, mime, datos }){
     delivery_status: 'enviando',
     // Con cinco segundos de margen por si el reloj del servidor va por detras del navegador.
     desde: Date.now() - 5000,
-  });
+  };
+  ENVIANDO.push(globo);
   pintaMensajes();
+  return globo;
 }
 
 // Un globo optimista desaparece en cuanto llega el de verdad. Solo cuenta lo que se guardo
@@ -13061,10 +13084,12 @@ function globosEnviando(conv){
   // enviarse-- sino su vista previa (media_store 'bajo_demanda'). Sin mirarlo, el globo
   // provisional de una foto se quedaba diez minutos al lado del real: la misma foto dos veces.
   ENVIANDO = ENVIANDO.filter(o => ahora - o.desde < VIDA_ENVIANDO_MS && !MSGS.some(m =>
-    m.direction === 'out' && instanteMsg(m) >= o.desde &&
+    o.conversation_id===conv && m.direction === 'out' && (o.request_id
+      ? m.metadata?.crm_web_request_id===o.request_id || !!o.wamid&&m.wamid===o.wamid
+      : instanteMsg(m) >= o.desde &&
     (o.conMedio
       ? !!(m.media_id || m.media_url || esBajoDemanda(m))
-      : String(m.body || '').trim() === String(o.body || '').trim())));
+      : String(m.body || '').trim() === String(o.body || '').trim()))));
   return ENVIANDO.filter(o => o.conversation_id === conv);
 }
 
