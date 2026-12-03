@@ -1,5 +1,7 @@
 const route = '/v1/crm/copy';
 const receivedRoute = '/v1/crm/received';
+const receivedSocketRoute = '/v1/crm/received-live';
+const receivedSocketProtocol = 'dcarela-crm-copy-live';
 const validId = id => typeof id === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(id) && id !== '.' && id !== '..';
 export function isCopyToken(token) {
   try {
@@ -49,13 +51,22 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
   app.before(panel);
 
   let request, inboxRequest, selection = '', owner = '', snapshot = '', received = [];
-  let receivedOpen = false;
+  let receivedOpen = false, receivedAgain = false;
+  let receivedSocket, receivedConnecting, receivedRenewAt = 0;
   let generation = 0, threadRequest = 0, restarting = false;
+  function closeReceivedSocket() {
+    const socket = receivedSocket;
+    receivedSocket = null;
+    if (socket && socket.readyState < 2) socket.close();
+  }
   function clear() {
     generation++;
     threadRequest++;
     request = null;
     inboxRequest = null;
+    receivedAgain = false;
+    receivedConnecting = null;
+    closeReceivedSocket();
     selection = '';
     owner = '';
     snapshot = '';
@@ -137,9 +148,13 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
     drawReceived();
   });
 
-  async function checkReceived() {
+  async function checkReceived(signal = false) {
     const user = auth.currentUser, sub = generation, at = snapshot;
-    if (panel.hidden || document.hidden || restarting || user?.uid !== owner || inboxRequest) return;
+    if (panel.hidden || document.hidden || restarting || user?.uid !== owner) return;
+    if (inboxRequest) {
+      if (signal) receivedAgain = true;
+      return;
+    }
     const valid = () => sub === generation && at === snapshot && auth.currentUser?.uid === owner && !panel.hidden;
     const task = (async () => {
       try {
@@ -169,7 +184,44 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
     })();
     inboxRequest = task;
     try { await task; }
-    finally { if (inboxRequest === task) inboxRequest = null; }
+    finally {
+      if (inboxRequest === task) {
+        inboxRequest = null;
+        const again = receivedAgain;
+        receivedAgain = false;
+        if (again && valid()) void checkReceived();
+      }
+    }
+  }
+
+  async function connectReceived() {
+    const user = auth.currentUser, sub = generation, at = snapshot;
+    const active = () => !panel.hidden && !document.hidden && !restarting
+      && sub === generation && at === snapshot && user?.uid === owner && auth.currentUser?.uid === owner;
+    if (!active() || receivedConnecting || typeof WebSocket !== 'function') return;
+    if (receivedSocket && Date.now() < receivedRenewAt) return;
+    closeReceivedSocket();
+    const attempt = {};
+    receivedConnecting = attempt;
+    try {
+      const token = await copyToken(user);
+      if (!active() || receivedConnecting !== attempt || !isCopyToken(token)) return;
+      const url = new URL(base + receivedSocketRoute);
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+      const socket = new WebSocket(url, [receivedSocketProtocol, token]);
+      receivedSocket = socket;
+      receivedRenewAt = Date.now() + 100_000;
+      socket.addEventListener('message', event => {
+        if (receivedSocket === socket && active() && event.data === '{"type":"received-change"}') void checkReceived(true);
+      });
+      socket.addEventListener('close', () => {
+        if (receivedSocket === socket) receivedSocket = null;
+      });
+    } catch {
+      // La consulta periódica también funciona si el navegador no puede abrir el canal.
+    } finally {
+      if (receivedConnecting === attempt) receivedConnecting = null;
+    }
   }
 
   async function show(reply, user) {
@@ -181,6 +233,7 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
     owner = user.uid;
     snapshot = reply.at;
     if (!repaint) return;
+    closeReceivedSocket();
     selection = '';
     receivedOpen = false;
     received = [];
@@ -204,6 +257,7 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
     detail.replaceChildren(make('p', rows.length ? 'Seleccione una conversación para leer sus mensajes.' : 'La copia no contiene conversaciones recientes.'));
     const selected = rows.find(row => row.id === previous);
     void checkReceived();
+    void connectReceived();
     if (selected) await open(selected);
   }
 
@@ -223,7 +277,12 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
             if (isCopyToken(await user.getIdToken(true)) || !valid()) return false;
             if (panel.hidden) return true;
           }
-          if (!panel.hidden && valid()) { restarting = true; reload(); return true; }
+          if (!panel.hidden && valid()) {
+            restarting = true;
+            closeReceivedSocket();
+            reload();
+            return true;
+          }
           return false;
         }
         if (health.primaryConnected !== false || !health.crmCopy?.generatedAt) {
@@ -247,13 +306,17 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
   }
 
   const poll = () => {
-    if (document.hidden) return;
+    if (document.hidden) {
+      closeReceivedSocket();
+      return;
+    }
     void check().then(checkReceived);
+    void connectReceived();
   };
   addEventListener('online', poll);
   addEventListener('focus', poll);
   document.addEventListener('visibilitychange', poll);
   setInterval(poll, 30_000);
-  setInterval(() => { void checkReceived(); }, 10_000);
+  setInterval(() => { void checkReceived(); void connectReceived(); }, 10_000);
   return { check, clear };
 }
