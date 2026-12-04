@@ -30,6 +30,18 @@ test('ambas entradas del CRM evitan reutilizar el SDK anterior y cargan un solo 
   assert.equal(coreUrls.size, 1);
 });
 
+test('el estado de conexión y envío queda accesible sin dibujar una barra visible', () => {
+  const {version} = JSON.parse(readFileSync(new URL('../app-version.json', import.meta.url), 'utf8'));
+  for (const file of ['index.html', 'v2.html']) {
+    const html = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    assert.equal(html.match(/const VERSION_CARGADA = '([^']+)'/)?.[1], version);
+    assert.doesNotMatch(html, /id="estadoConexion"|id="punto"/);
+    assert.match(html, /class="crm-solo-lector" id="estadoTexto" role="status" aria-live="polite"/);
+    assert.match(html, /\.crm-solo-lector\{[^}]*clip:rect\(0,0,0,0\)!important/);
+    assert.match(html, /id="waManualEstado" role="status"/);
+  }
+});
+
 function fixture({historical=false} = {}) {
   const last = '2026-12-01T19:00:00Z';
   const chat = { id:'qr1', unread:2, unread_count:2, last_customer_reply_at:last, last_message_at:last };

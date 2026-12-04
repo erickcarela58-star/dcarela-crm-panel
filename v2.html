@@ -1895,7 +1895,7 @@ a.ayuda{color:var(--enlace)}
 .error{margin-top:13px;padding:10px 12px;border-radius:var(--r);font-size:12.5px;
   background:rgba(178,26,26,.1);color:var(--bad);display:none}
 .error.on{display:block}
-.crm-solo-lector{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.crm-solo-lector{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}
 .crm-red{display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;height:24px}
 .crm-red .punto{margin:0}
 .wa-web-recuperado [data-sin-respaldo]:disabled{opacity:.48;cursor:not-allowed}
@@ -3995,7 +3995,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
     <button type="button" class="ayuda-btn" id="btnAyuda" aria-label="Ayuda de esta pantalla" aria-expanded="false" title="¿Para qué sirve esta pantalla?">?</button>
     <div class="ayuda-pop" id="ayudaPop" role="dialog" aria-label="Ayuda" hidden></div>
     <div class="der">
-      <span class="crm-red" id="estadoConexion" title="Conectando"><span class="punto" id="punto" aria-hidden="true"></span><span class="crm-solo-lector" id="estadoTexto" role="status">Conectando…</span></span>
+      <span class="crm-solo-lector" id="estadoTexto" role="status" aria-live="polite">Conectando…</span>
       <span class="quien" id="quien"></span>
       <button class="btn-linea" id="btnAvisos" hidden>Activar avisos</button>
       <button class="btn-linea" id="btnTema" aria-label="Activar modo oscuro" title="Activar modo oscuro"></button>
@@ -4942,13 +4942,12 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-04-crm-v507-live-recovery';
+const VERSION_CARGADA = '2026-12-04-crm-v508-hidden-sync-status';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
-function marcaEstado(ok, texto){
-  $('punto').classList.toggle('mal', !ok);
-  $('estadoConexion').title = texto;
-  if ($('estadoTexto').textContent !== texto) $('estadoTexto').textContent = texto;
+function marcaEstado(_ok, texto){
+  const estado=$('estadoTexto');
+  if(estado&&estado.textContent!==texto)estado.textContent=texto;
 }
 // ---- Hoy: piezas puras (copia exacta de firebase-functions/src/crm-cola.js; v2-hoy.test.js las compara)
 const COLA_HOY = (() => {
