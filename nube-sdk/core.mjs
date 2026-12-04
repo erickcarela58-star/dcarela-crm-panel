@@ -156,12 +156,16 @@ function watchLane(ref){
   if(/^crm_conversations(?:\/|$)/.test(ref.path||'')||ref.path==='crm_channel_state/whatsapp_qr')return 'chat';
   return 'aux';
 }
-const retryDelay=failures=>Math.min(60000,5000*2**Math.min(failures,4))+Math.floor(Math.random()*2000);
+const retryDelay=(failures,lane)=>{
+  const base=lane==='messages'?1000:2000;
+  const ceiling=lane==='messages'?5000:15000;
+  return Math.min(ceiling,base*2**Math.min(Math.max(0,failures-1),4))+Math.floor(Math.random()*500);
+};
 function reportPollError(group,cause){
-  const error=typeof cause?.code==='string'&&cause.code?cause:Object.assign(new Error('Conexión interrumpida'),{code:'unavailable'});
+  const error=typeof cause?.code==='string'&&cause.code?cause:Object.assign(new Error('Conexión interrumpida'),{code:'unavailable',...(Number.isInteger(cause?.status)?{status:cause.status}:{})});
   for(const [id,w] of group){
     if(watches.get(id)!==w)continue;
-    w.failures++;w.nextPollAt=Date.now()+retryDelay(w.failures);
+    w.failures++;w.nextPollAt=Date.now()+retryDelay(w.failures,w.lane);
     try{w.error?.(error);}catch{/* Una vista no debe interrumpir las demás. */}
   }
 }
@@ -192,9 +196,16 @@ async function pollLane(name){
         if(watches.get(id)!==w)continue;
         const r=byId.get(id);
         if(!r){reportPollError([[id,w]]);continue;}
-        if(r.error){reportPollError([[r.id,w]],Object.assign(new Error(r.error),{code:String(r.status)}));continue;}
+        if(r.error){reportPollError([[r.id,w]],Object.assign(new Error(r.error),{code:String(r.status),status:r.status}));continue;}
+        const recovering=w.failures>0;
         w.failures=0;w.nextPollAt=0;
-        if(r.unchanged)continue;
+        if(r.unchanged){
+          if(recovering&&w.previous){
+            try{w.next({...w.previous,metadata:{...(w.previous.metadata||{}),fromCache:false,hasPendingWrites:false}});}
+            catch(error){try{w.error?.(error);}catch{/* Una vista no debe interrumpir las demás. */}}
+          }
+          continue;
+        }
         try{const snap=w.ref.type==='document'?snapshot(r.value):querySnapshot(r.value,w.previous);w.next(snap);w.hash=r.hash;w.previous=snap;}
         catch(error){try{w.error?.(error);}catch{/* La siguiente consulta aún puede continuar. */}}
       }

@@ -285,6 +285,36 @@ test('un sondeo colgado se cancela y una respuesta parcial activa la recuperaciÃ
   unwatch();
 });
 
+test('un sondeo se recupera sin recargar aunque la respuesta no haya cambiado', async () => {
+  const raw=readFileSync(new URL('../nube-sdk/core.mjs', import.meta.url),'utf8');
+  const watcher=raw.slice(raw.indexOf('const watches=new Map()')).replace('export function watch','function watch');
+  let calls=0,id=0;
+  const updates=[],errors=[];
+  const context=createContext({crypto:{randomUUID:()=>String(++id)},setInterval:()=>1,clearInterval(){},AbortSignal,
+    queryBody:ref=>({collection:ref.path}),snapshot:value=>value,querySnapshot:value=>value,
+    api:async (_path,{queries})=>{
+      calls++;
+      if(calls===2)throw Object.assign(new Error('primary unavailable'),{code:'503',status:503});
+      return {results:queries.map(query=>calls===3
+        ?{id:query.id,hash:'same',unchanged:true}
+        :{id:query.id,hash:'same',value:{documents:[{path:'crm_messages/demo'}]}})};
+    }});
+  runInContext(watcher,context);
+  const unwatch=context.watch({type:'document',path:'crm_messages/demo'},value=>updates.push(value),error=>errors.push(error.status));
+  try{
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(calls,1);
+    context.onVisibilityChange();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(errors,[503]);
+    context.onVisibilityChange();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(calls,3);
+    assert.equal(updates.length,2,'la respuesta sin cambios debe informar la recuperacion al CRM');
+    assert.equal(updates[1].metadata.fromCache,false);
+  }finally{unwatch();}
+});
+
 test('un aviso recibido durante una consulta actualiza el chat al terminar la consulta en curso', async () => {
   const raw=readFileSync(new URL('../nube-sdk/core.mjs', import.meta.url),'utf8');
   const watcher=raw.slice(raw.indexOf('const watches=new Map()')).replace('export function watch','function watch');
