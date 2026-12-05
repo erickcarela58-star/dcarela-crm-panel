@@ -11,6 +11,7 @@
 <!-- Instalable como aplicacion (Chrome/Edge: «Instalar D' Carela CRM»; iPhone: Compartir > Agregar a inicio). Sin service worker a proposito: el panel no debe
      guardar copias de si mismo, porque una version vieja en cache es justo lo que ya costo caro. -->
 <link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./crm-diagnostics.css?v=509">
 <link rel="apple-touch-icon" href="./icono-192.png">
 <meta name="theme-color" content="#4a86e8">
 <meta name="mobile-web-app-capable" content="yes">
@@ -25,6 +26,7 @@
 <script src="./editor2-v4.js" defer></script>
 <script src="./editor2-tools.js" defer></script>
 <script src="./estados-cola.js?v=413"></script>
+<script src="./crm-diagnostics.js?v=509"></script>
 <script src="./crm-config.js?v=473"></script>
 <script src="./firebase-config.js"></script>
 <!-- opus-recorder graba OGG/Opus de verdad por WASM. MediaRecorder no sirve aqui: en
@@ -3938,7 +3940,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=502">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=507","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=507","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=507"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=509","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=509","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=509"}}</script>
 </head>
 <body>
 
@@ -4026,6 +4028,7 @@ import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc,
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { installCrmCopy } from './crm-copy-view.mjs?v=501';
 import { installVersionUpdater } from './crm-version.mjs?v=507';
+import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=509';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=488';
 
 const CFG = window.CRM_CONFIG || window.DCARELA_CRM_CONFIG || {};
@@ -4205,6 +4208,7 @@ const VISTAS = [
   { id:'reminders',     nombre:'Tareas', icono:ico('<path d="M6.300 16.200V11a5.700 5.700 0 0111.400 0v5.200l1.600 2.300H4.700z"/><path d="M10 21a2.200 2.200 0 004 0"/>') },
   { id:'canales',       nombre:'Canales',        icono:ico('<circle cx="6.200" cy="12" r="2.500"/><circle cx="17.800" cy="6.200" r="2.500"/><circle cx="17.800" cy="17.800" r="2.500"/><path d="M8.400 10.800l7.200-3.500M8.400 13.200l7.200 3.500"/>') },
   { id:'config',        nombre:'Configuración',  icono:ico('<path d="M18.65 9.24L18.94 10.10L20.93 10.26L20.93 13.74L18.94 13.90L18.65 14.76L18.25 15.57L19.55 17.09L17.09 19.55L15.57 18.25L14.76 18.65L13.90 18.94L13.74 20.93L10.26 20.93L10.10 18.94L9.24 18.65L8.43 18.25L6.91 19.55L4.45 17.09L5.75 15.57L5.35 14.76L5.06 13.90L3.07 13.74L3.07 10.26L5.06 10.10L5.35 9.24L5.75 8.43L4.45 6.91L6.91 4.45L8.43 5.75L9.24 5.35L10.10 5.06L10.26 3.07L13.74 3.07L13.90 5.06L14.76 5.35L15.57 5.75L17.09 4.45L19.55 6.91L18.25 8.43Z"/><circle cx="12" cy="12" r="2.9"/>') },
+  { id:'diagnostics', nombre:'Registro de errores', icono:ico('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>') },
 ];
 
 /* ---- Accesos a la bandeja de Meta ---------------------------------------- */
@@ -4422,6 +4426,14 @@ document.addEventListener('click', ev => {
 // Todo pasa por crmApi con el token de Firebase. Ninguna escritura sale de aqui
 // directa a Firestore: el servidor es quien valida permisos y reglas de negocio.
 async function llama(cuerpo, opciones = {}){
+  const result = await llamaInterna(cuerpo, opciones);
+  if (!result?.ok) window.DcarelaDiagnostics?.record('api_error', {
+    component:'crmApi', action:cuerpo?.action, status:result?.status,
+    code:result?.code || (result?.tiempo ? 'TimeoutError' : result?.red ? 'NetworkError' : result?.abortado ? 'AbortError' : 'Error'),
+  });
+  return result;
+}
+async function llamaInterna(cuerpo, opciones = {}){
   const u = auth.currentUser;
   if (!u) return { ok:false, error:'sesión no iniciada', status:401 };
   let token;
@@ -4961,7 +4973,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-04-crm-v508-hidden-sync-status';
+const VERSION_CARGADA = '2026-12-04-crm-v509-diagnostics';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5335,6 +5347,7 @@ function hueco(id, html){
   $('lienzo').appendChild(d);
   return d;
 }
+const montaDiagnosticos = createDiagnosticsView({hueco, esc});
 function monta(id){
   if (id === 'conversations') return montaConversaciones();
   if (id === 'estados') return montaEstados();
@@ -5358,6 +5371,7 @@ function monta(id){
   if (id === 'reminders') return montaRecordatorios();
   if (id === 'canales') return montaCanales();
   if (id === 'config') return montaConfig();
+  if (id === 'diagnostics') return montaDiagnosticos();
   if (id === 'manual') { window.open('./manual-v2.html', '_blank', 'noopener'); return ve('conversations'); }
   if (montadas.has(id)) return;
   montadas.add(id);

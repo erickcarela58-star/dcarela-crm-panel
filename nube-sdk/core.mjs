@@ -75,6 +75,7 @@ export function queryBody(ref){
   }return body;
 }
 const watches=new Map(),busyLanes=new Set(),liveRefresh=new Set();let watchTimer;
+const diagnostics=()=>globalThis.DcarelaDiagnostics;
 const pageVisible=()=>typeof document==='undefined'||!document.hidden;
 const crmLanes=['messages','chat','pending'];
 const isCrmWatch=watch=>crmLanes.includes(watch.lane);
@@ -101,6 +102,7 @@ async function connectCrmLive(){
   if(liveSocket&&Date.now()>=liveRenewAt)stopCrmLive();
   if(liveSocket||liveRequest||Date.now()<liveRetryAt)return;
   const attempt={};liveRequest=attempt;
+  diagnostics()?.setLive('conectando');
   try{
     const {ticket,expiresAt}=await api('/functions/crmApi',{action:'crmLiveTicket',sucursal_de_trabajo:'dcarela'},AbortSignal.timeout(WATCH_TIMEOUT_MS));
     if(liveRequest!==attempt||!pageVisible())return;
@@ -115,18 +117,24 @@ async function connectCrmLive(){
       try{type=JSON.parse(event.data)?.type;}catch{return;}
       if(type==='crm-ready'){
         liveReady=true;liveRenewAt=expiresAt-5000;liveRetryAt=0;
+        diagnostics()?.setLive('conectado');
+        diagnostics()?.record('live_ready',{component:'crmLive'});
         for(const w of watches.values())if(isCrmWatch(w))w.nextPollAt=0;
         requestLiveRefresh();
       }else if(type==='crm-change'&&liveReady){
         requestLiveRefresh();
       }
     });
-    socket.addEventListener('close',()=>{
+    socket.addEventListener('close',event=>{
       if(liveSocket!==socket)return;
+      diagnostics()?.record('live_closed',{component:'crmLive',code:'ws_'+String(event.code)});
+      diagnostics()?.setLive('reintentando');
       stopCrmLive();liveRetryAt=Date.now()+10000;
       pollWhenVisible(true);
     });
-  }catch{
+  }catch(error){
+    diagnostics()?.record('live_error',{component:'crmLive',code:error?.code||error?.name||'Error',status:error?.status});
+    diagnostics()?.setLive('reintentando');
     if(liveRequest===attempt)liveRetryAt=Date.now()+15000;
   }finally{
     if(liveRequest===attempt)liveRequest=null;
@@ -163,6 +171,8 @@ const retryDelay=(failures,lane)=>{
 };
 function reportPollError(group,cause){
   const error=typeof cause?.code==='string'&&cause.code?cause:Object.assign(new Error('Conexión interrumpida'),{code:'unavailable',...(Number.isInteger(cause?.status)?{status:cause.status}:{})});
+  if(group.some(([id,w])=>watches.get(id)===w&&w.failures===0))
+    diagnostics()?.record('sync_error',{component:'poll',lane:group[0]?.[1]?.lane,code:error.code,status:error.status});
   for(const [id,w] of group){
     if(watches.get(id)!==w)continue;
     w.failures++;w.nextPollAt=Date.now()+retryDelay(w.failures,w.lane);
@@ -199,15 +209,17 @@ async function pollLane(name){
         if(r.error){reportPollError([[r.id,w]],Object.assign(new Error(r.error),{code:String(r.status),status:r.status}));continue;}
         const recovering=w.failures>0;
         w.failures=0;w.nextPollAt=0;
+        diagnostics()?.markLane(w.lane);
+        if(recovering)diagnostics()?.record('sync_recovered',{component:'poll',lane:w.lane});
         if(r.unchanged){
           if(recovering&&w.previous){
             try{w.next({...w.previous,metadata:{...(w.previous.metadata||{}),fromCache:false,hasPendingWrites:false}});}
-            catch(error){try{w.error?.(error);}catch{/* Una vista no debe interrumpir las demás. */}}
+            catch(error){diagnostics()?.record('app_error',{component:'watch',lane:w.lane,code:error?.name||'Error'});try{w.error?.(error);}catch{/* Una vista no debe interrumpir las demás. */}}
           }
           continue;
         }
         try{const snap=w.ref.type==='document'?snapshot(r.value):querySnapshot(r.value,w.previous);w.next(snap);w.hash=r.hash;w.previous=snap;}
-        catch(error){try{w.error?.(error);}catch{/* La siguiente consulta aún puede continuar. */}}
+        catch(error){diagnostics()?.record('app_error',{component:'watch',lane:w.lane,code:error?.name||'Error'});try{w.error?.(error);}catch{/* La siguiente consulta aún puede continuar. */}}
       }
     }
   }finally{
