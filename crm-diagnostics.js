@@ -23,10 +23,23 @@
       count: Number.isInteger(row.count) && row.count > 0 ? Math.min(row.count, 999) : 1,
     };
   };
+  const compactLive = rows => {
+    let readySeen = false;
+    return rows.filter(row => {
+      if (row.type === 'live_error' || row.type === 'live_closed' || row.type === 'offline') {
+        readySeen = false;
+        return true;
+      }
+      if (row.type !== 'live_ready') return true;
+      if (readySeen) return false;
+      readySeen = true;
+      return true;
+    });
+  };
   const read = () => {
     try {
       const parsed = JSON.parse(host.localStorage?.getItem(KEY) || '[]');
-      return Array.isArray(parsed) ? parsed.map(normalize).filter(Boolean).slice(0, MAX) : [];
+      return Array.isArray(parsed) ? compactLive(parsed.map(normalize).filter(Boolean)).slice(0, MAX) : [];
     } catch { return []; }
   };
   let events = read();
@@ -36,6 +49,8 @@
   const record = (type, info = {}) => {
     const row = normalize({...info, at: new Date().toISOString(), type});
     if (!row) return;
+    if (row.type === 'live_ready' && events.find(item =>
+      item.type === 'live_ready' || item.type === 'live_error' || item.type === 'live_closed' || item.type === 'offline')?.type === 'live_ready') return;
     const previous = events[0];
     if (previous && previous.type === row.type && previous.component === row.component && previous.lane === row.lane
         && previous.action === row.action && previous.code === row.code && previous.status === row.status

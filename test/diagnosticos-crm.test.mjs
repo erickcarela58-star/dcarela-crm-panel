@@ -47,3 +47,24 @@ test('los errores de JavaScript se reducen al nombre del error', () => {
   assert.equal(log.includes('texto privado'),false);
   assert.equal(log.includes('pila privada'),false);
 });
+
+test('las renovaciones sanas del canal no desplazan errores del registro', () => {
+  const page=launch(null);
+  page.api.record('live_ready',{component:'crmLive'});
+  page.api.record('api_error',{component:'crmApi',status:503,code:'unavailable'});
+  for(let i=0;i<100;i++)page.api.record('live_ready',{component:'crmLive'});
+  assert.equal(page.api.entries().length,2);
+  assert.equal(page.api.entries()[0].type,'api_error');
+  page.api.record('live_error',{component:'crmLive',code:'unavailable'});
+  page.api.record('live_ready',{component:'crmLive'});
+  assert.equal(page.api.entries().filter(row=>row.type==='live_ready').length,2);
+});
+
+test('compacta conexiones normales ya guardadas sin borrar fallos', () => {
+  const at=new Date().toISOString();
+  const rows=['live_ready','api_error','live_ready','live_error','live_ready']
+    .map(type=>({at,type,component:'crmLive'}));
+  const page=launch(JSON.stringify(rows));
+  assert.deepEqual(Array.from(page.api.entries(),row=>row.type),
+    ['live_ready','api_error','live_error','live_ready']);
+});
