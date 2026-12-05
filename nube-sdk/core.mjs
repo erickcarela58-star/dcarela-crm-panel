@@ -1,6 +1,7 @@
 // Thin browser transport. No data database, credential or model is bundled with the app.
 export const BASE=()=>String(globalThis.DCARELA_NUBE_URL||globalThis.CRM_CONFIG?.localCloudBase||'https://dcarela-api.dcarela-compufoto.workers.dev').replace(/\/$/,'');
 const SESSION='dcarela_nube_session_v1',DEVICE='dcarela_nube_device_v1';
+const RELAY_503_REASONS=new Set(['local_server_unavailable','local_server_disconnected','local_server_busy']);
 const listeners=new Set();let pendingRefresh,authReady,session;
 try{session=JSON.parse(localStorage.getItem(SESSION)||'null');}catch{session=null;}
 export const auth={currentUser:null};
@@ -16,7 +17,10 @@ function save(value){session=value?{...value,expiresAt:Date.now()+Number(value.e
 export async function rawApi(path,body,token,signal){
   const response=await fetch(BASE()+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),credentials:'omit',cache:'no-store',signal});
   let result;try{result=await response.json();}catch{throw Object.assign(new Error('El servidor local no esta disponible'),{code:'unavailable'});}
-  if(!response.ok)throw Object.assign(new Error(result.error||'No se completo la operacion'),{code:result.code||String(response.status),status:response.status});return result;
+  if(!response.ok){
+    const reason=response.status===503&&RELAY_503_REASONS.has(result?.error)?result.error:null;
+    throw Object.assign(new Error(result?.error||'No se completo la operacion'),{code:result?.code||reason||String(response.status),status:response.status});
+  }return result;
 }
 // Sin sesion local se muestra el formulario de acceso. Ya no se carga el SDK de Firebase para heredar sesiones antiguas.
 export function ready(){if(!authReady)authReady=(async()=>{if(session){auth.currentUser=user(session.user);try{await idToken();}catch(error){if(error.status===401)save(null);}}return auth.currentUser;})();return authReady;}

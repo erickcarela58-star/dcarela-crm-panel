@@ -3940,7 +3940,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=502">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=509","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=509","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=509"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=511","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=511","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=511"}}</script>
 </head>
 <body>
 
@@ -4469,7 +4469,8 @@ async function llamaInterna(cuerpo, opciones = {}){
   // el estado HTTP, el codigo del proveedor de IA y si el servidor dice que se puede reintentar.
   // El servidor de entrada responde 503 con un codigo interno a lo que aun no se abre: se dice en claro.
   const cerrada = r.status === 503 && j?.error === 'migration_in_progress';
-  if (!r.ok) return { ok:false, error: cerrada ? 'Esta función todavía no está disponible mientras termina el traslado del sistema. No se hizo ningún cambio.' : (j?.error || ('error ' + r.status)), code: cerrada ? 'migration_in_progress' : (j?.code || null),
+  const motivo503 = r.status === 503 && ['local_server_unavailable','local_server_disconnected','local_server_busy'].includes(j?.error) ? j.error : null;
+  if (!r.ok) return { ok:false, error: cerrada ? 'Esta función todavía no está disponible mientras termina el traslado del sistema. No se hizo ningún cambio.' : (j?.error || ('error ' + r.status)), code: cerrada ? 'migration_in_progress' : (j?.code || motivo503),
     status: r.status, provider_code: j?.provider_code || null, retryable: j?.retryable ?? null, detail: j?.detail || null };
   return { ok:true, ...j };
 }
@@ -4954,7 +4955,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-04-crm-v510-diagnostics';
+const VERSION_CARGADA = '2026-12-05-crm-v511-relay-reason';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
