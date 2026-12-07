@@ -28,7 +28,7 @@ test('un clic consulta la última versión y conserva la ruta y el chat', async 
       return {ok:true,json:async()=>({version:arrivals.shift()})};
     }});
   await update();
-  assert.match(button.textContent, /versión nueva/);
+  assert.match(button.textContent, /Nueva versión/);
   await button.click();
   assert.deepEqual(target, ['https://crm.example/v2.html?chat=propio&v='+version(503)+'&_actualiza=100#mensajes']);
 });
@@ -40,7 +40,7 @@ test('el manifiesto igual o anterior no produce otro aviso al abrir la última p
     page:{href:'https://crm.example/',replace:()=>assert.fail('no debe navegar')},
     request:async()=>({ok:true,json:async()=>({version:available})})});
   await update();
-  assert.equal(button.textContent,'v '+version(503));
+  assert.equal(button.textContent,'v503');
   available = version(502);
   await update();
   assert.equal(button.className,'version');

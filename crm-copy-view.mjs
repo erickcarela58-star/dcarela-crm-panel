@@ -29,13 +29,22 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
   panel.hidden = true;
   panel.setAttribute('aria-label', 'Respaldo de conversaciones');
   const controls = make('header', null, 'crm-copy-header');
-  const heading = make('h1', 'Conversaciones');
+  const heading = make('h1', 'Conversaciones de respaldo');
   const state = make('p', '', 'crm-copy-state');
   state.setAttribute('role', 'status');
   const exit = make('button', 'Cerrar sesión');
   exit.type = 'button';
   exit.addEventListener('click', () => { void signOut(auth).catch(() => {}); });
-  controls.append(heading, state, exit);
+  const reconnect = make('button', 'Volver al CRM');
+  reconnect.type = 'button';
+  reconnect.addEventListener('click', async () => {
+    reconnect.disabled = true;
+    try { await check(); }
+    finally { reconnect.disabled = false; }
+  });
+  const actions = make('div', null, 'crm-copy-actions');
+  actions.append(reconnect, exit);
+  controls.append(heading, state, actions);
   const layout = make('div', null, 'crm-copy-layout');
   const list = make('ul', null, 'crm-copy-list');
   list.setAttribute('aria-label', 'Conversaciones recientes');
@@ -49,6 +58,11 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
   layout.append(list, detail);
   panel.append(controls, layout);
   app.before(panel);
+  const viewCopy = make('button', 'Sin conexión · Consultar copia', 'crm-copy-offer');
+  viewCopy.type = 'button';
+  viewCopy.hidden = true;
+  app.prepend(viewCopy);
+  viewCopy.addEventListener('click', () => { void check(auth.currentUser, true); });
 
   let request, inboxRequest, selection = '', owner = '', snapshot = '', received = [];
   let receivedOpen = false, receivedAgain = false;
@@ -60,6 +74,7 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
     if (socket && socket.readyState < 2) socket.close();
   }
   function clear() {
+    viewCopy.hidden = true;
     generation++;
     threadRequest++;
     request = null;
@@ -250,8 +265,9 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
       entry.append(button);
       list.append(entry);
     }
-    state.textContent = 'Solo lectura · Copia del ' + date(reply.at);
+    state.textContent = 'SERVICIOS desconectado. Solo lectura · Copia del ' + date(reply.at);
     app.classList.remove('on');
+    viewCopy.hidden = true;
     access.classList.add('oculto');
     panel.hidden = false;
     detail.replaceChildren(make('p', rows.length ? 'Seleccione una conversación para leer sus mensajes.' : 'La copia no contiene conversaciones recientes.'));
@@ -271,6 +287,7 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
         const { data: health } = await fetchJson('/healthz');
         if (!valid() || !health) return false;
         if (health.primaryConnected === true) {
+          viewCopy.hidden = true;
           if (panel.hidden && !fallback) return false;
           const token = await user.getIdToken();
           if (isCopyToken(token)) {
@@ -289,6 +306,13 @@ export function installCrmCopy({ auth, base, app, access, error, signOut, reload
           unavailable('El CRM está desconectado y la copia de conversaciones no está disponible.');
           return false;
         }
+        // Un panel abierto conserva la ficha y su editor. El operador puede
+        // consultar el respaldo mientras espera que vuelva la conexión.
+        if (!fallback && panel.hidden && app.classList.contains('on') && app.dataset.crmOwner === user.uid) {
+          viewCopy.hidden = false;
+          return true;
+        }
+        if (!panel.hidden) state.textContent = 'SERVICIOS desconectado. Solo lectura · Copia del ' + date(snapshot);
         const token = await copyToken(user);
         if (!valid() || !isCopyToken(token)) return false;
         const reply = await fetchJson(route, token);

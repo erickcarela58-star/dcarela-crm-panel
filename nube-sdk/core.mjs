@@ -15,7 +15,12 @@ function user(value){
 }
 function save(value){session=value?{...value,expiresAt:Date.now()+Number(value.expiresIn||3600)*1000}:null;if(session)localStorage.setItem(SESSION,JSON.stringify(session));else localStorage.removeItem(SESSION);auth.currentUser=user(session?.user);for(const callback of listeners)queueMicrotask(()=>callback(auth.currentUser));}
 export async function rawApi(path,body,token,signal){
-  const response=await fetch(BASE()+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),credentials:'omit',cache:'no-store',signal});
+  let response;
+  try{response=await fetch(BASE()+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),credentials:'omit',cache:'no-store',signal});}
+  catch(error){
+    const code=error?.name==='TimeoutError'?'deadline-exceeded':'network-request-failed';
+    throw Object.assign(new Error(code==='deadline-exceeded'?'El servidor tardó demasiado':'No se pudo conectar con el servidor'),{code});
+  }
   let result;try{result=await response.json();}catch{throw Object.assign(new Error('El servidor local no esta disponible'),{code:'unavailable'});}
   if(!response.ok){
     const reason=response.status===503&&RELAY_503_REASONS.has(result?.error)?result.error:null;
@@ -91,7 +96,9 @@ function stopCrmLive(){
 }
 function requestLiveRefresh(){
   lastChatPoll=lastMessagePoll=Date.now();
-  for(const watch of watches.values())if(watch.lane==='messages')watch.nextPollAt=0;
+  // Un aviso vivo es evidencia nueva también para la lista y Pendientes. Si su último
+  // sondeo falló, no los dejes esperando el plazo de recuperación anterior.
+  for(const watch of watches.values())if(isCrmWatch(watch))watch.nextPollAt=0;
   for(const lane of crmLanes){
     liveRefresh.add(lane);
     void pollLane(lane);
@@ -174,7 +181,8 @@ const retryDelay=(failures,lane)=>{
   return Math.min(ceiling,base*2**Math.min(Math.max(0,failures-1),4))+Math.floor(Math.random()*500);
 };
 function reportPollError(group,cause){
-  const error=typeof cause?.code==='string'&&cause.code?cause:Object.assign(new Error('Conexión interrumpida'),{code:'unavailable',...(Number.isInteger(cause?.status)?{status:cause.status}:{})});
+  const code=cause?.name==='TimeoutError'?'deadline-exceeded':cause?.name==='TypeError'?'network-request-failed':'unavailable';
+  const error=typeof cause?.code==='string'&&cause.code?cause:Object.assign(new Error('Conexión interrumpida'),{code,...(Number.isInteger(cause?.status)?{status:cause.status}:{})});
   if(group.some(([id,w])=>watches.get(id)===w&&w.failures===0))
     diagnostics()?.record('sync_error',{component:'poll',lane:group[0]?.[1]?.lane,code:error.code,status:error.status});
   for(const [id,w] of group){

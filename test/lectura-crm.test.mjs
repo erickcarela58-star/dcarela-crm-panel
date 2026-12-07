@@ -8,6 +8,68 @@ const original = page.slice(page.indexOf('function instante(v)'), page.indexOf('
 const readCode = page.slice(page.indexOf('const lecturasCrmEnCurso'), page.indexOf('// Abrir un chat lo marca como leido.'));
 const messageCode = page.slice(page.indexOf('function aplicaMensajes('), page.indexOf('const CAMPOS_MENSAJE_CRM_WEB'));
 
+test('la consulta viva y Pendientes incluyen las conversaciones WhatsApp antiguas', () => {
+  for (const file of ['index.html','v2.html']) {
+    const html=readFileSync(new URL('../'+file,import.meta.url),'utf8');
+    const queries=[];
+    const context=createContext({CRM_WEB_RECUPERADO:true,NEGOCIO:'dcarela',db:{},
+      auth:{currentUser:{uid:'owner'}},paraPendientesCrm:null,
+      collection:(_,name)=>name,where:(field,op,value)=>({field,op,value}),
+      select:(...fields)=>({select:fields}),orderBy:(field,direction)=>({orderBy:[field,direction]}),
+      limit:value=>({limit:value}),query:(name,...constraints)=>({name,constraints}),
+      onSnapshot:q=>{queries.push(q);return()=>{};}});
+    const start=html.indexOf('const CAMPOS_CRM_WEB =');
+    const end=html.indexOf('function padronCrmWeb()',start);
+    runInContext(html.slice(start,end),context);
+    const live=context.consultaConversaciones();
+    const pendingStart=html.indexOf('function escuchaPendientesCrmWeb()');
+    const pendingEnd=html.indexOf('function aplicaConvsCrmWeb(',pendingStart);
+    runInContext(html.slice(pendingStart,pendingEnd),context);
+    context.escuchaPendientesCrmWeb();
+    for(const q of [live,...queries]){
+      const sources=q.constraints.find(c=>c.field==='source'&&c.op==='in')?.value;
+      assert.deepEqual([...sources].sort(),['whatsapp','whatsapp_cloud','whatsapp_qr']);
+    }
+  }
+});
+
+test('la Agenda actualiza sus fichas en otra sesión y una carga vieja no las resucita', async () => {
+  for (const file of ['index.html','v2.html']) {
+    const html=readFileSync(new URL('../'+file,import.meta.url),'utf8');
+    let manualChange, applied=[], finishRoster, stopped=false;
+    const historical=new Promise(resolve=>{finishRoster=resolve;});
+    const context=createContext({CRM_WEB_RECUPERADO:true,NEGOCIO:'dcarela',db:{},
+      auth:{currentUser:{uid:'owner'}},convsDesdeServidor:true,paraAgendaManualCrm:null,
+      collection:(_,name)=>name,where:(field,op,value)=>({field,op,value}),
+      select:(...fields)=>({select:fields}),orderBy:(field,direction)=>({orderBy:[field,direction]}),
+      limit:value=>({limit:value}),query:(name,...constraints)=>({name,constraints}),
+      onSnapshot:(q,callback)=>{manualChange=callback;context.manualQuery=q;return()=>{stopped=true;};},
+      getDocs:()=>historical,aplicaConversaciones:s=>{applied=s.docs;}});
+    const start=html.indexOf('const CAMPOS_CRM_WEB =');
+    const end=html.indexOf('function detieneRespaldoConvs()',start);
+    runInContext(html.slice(start,end),context);
+    context.escuchaAgendaManualCrmWeb();
+    assert.deepEqual(JSON.parse(JSON.stringify(context.manualQuery.constraints.filter(x=>x.field))),[
+      {field:'business_id',op:'==',value:'dcarela'},
+      {field:'source',op:'==',value:'agenda_manual'},
+    ]);
+    const manual=(at)=>({id:'manual-1',data:()=>({source:'agenda_manual',scheduled_at:at})});
+    const wa={id:'qr-1',data:()=>({source:'whatsapp_qr',unread:0})};
+    manualChange({docs:[manual('2026-12-06T10:00:00Z')],metadata:{fromCache:false}});
+    assert.equal(applied.find(row=>row.id==='manual-1').data().scheduled_at,'2026-12-06T10:00:00Z');
+    manualChange({docs:[manual('2026-12-06T11:00:00Z')],metadata:{fromCache:false}});
+    assert.equal(applied.find(row=>row.id==='manual-1').data().scheduled_at,'2026-12-06T11:00:00Z');
+    context.aplicaConvsCrmWeb({docs:[wa],metadata:{fromCache:false}},'en vivo');
+    manualChange({docs:[],metadata:{fromCache:false}});
+    assert.equal(applied.some(row=>row.id==='manual-1'),false);
+    finishRoster({docs:[manual('2026-12-06T10:00:00Z'),wa]});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(applied.some(row=>row.id==='manual-1'),false);
+    context.detieneAgendaManualCrmWeb();
+    assert.equal(stopped,true);
+  }
+});
+
 test('ambas entradas del CRM evitan reutilizar el SDK anterior y cargan un solo módulo compartido', () => {
   const oldRevision = '496';
   const modules = ['auth', 'firestore'];
@@ -84,6 +146,18 @@ test('carga visible y reciente confirma la lectura y actualiza la fila', async (
   assert.equal(chat.unread,0);
   assert.equal(context.sel.unread,0);
   assert.equal(rows.get(chat.id).data().unread,0);
+});
+
+test('una ficha con unread cero y unread_count pendiente confirma su lectura al abrirse', async () => {
+  const {context,chat,actions,feed,last,rows} = fixture();
+  chat.unread=0; chat.unread_count=3;
+  context.sel.unread=0; context.sel.unread_count=3;
+  feed();
+  await context.marcaLeidoCrm();
+  assert.equal(actions.length,1);
+  assert.deepEqual([...actions[0].unread_observed],[3,Date.parse(last),Date.parse(last)]);
+  assert.equal(rows.get(chat.id).data().unread_count,0);
+  assert.equal(context.sel.unread_count,0);
 });
 
 test('un rechazo o un mensaje posterior conserva lo pendiente', async () => {
@@ -212,14 +286,14 @@ test('la lista remota de pendientes corrige chats antiguos y prevalece sobre una
   const row = id => applied.find(doc=>doc.id===id)?.data();
   context.aplicaConvsCrmWeb({docs:[doc('reciente',1)],metadata:{fromCache:false}},'en vivo');
   context.aplicaPendientesCrmWeb({docs:[],metadata:{fromCache:false}});
-  finishRoster({docs:[doc('antiguo',2),doc('otra-fuente',3,'marketplace')]});
+  finishRoster({docs:[doc('antiguo',2,'whatsapp'),doc('otra-fuente',3,'marketplace')]});
   await historical;
   assert.equal(row('antiguo').unread,0);
   assert.equal(row('antiguo').unread_count,0);
   assert.equal(row('reciente').unread,1);
   assert.equal(row('otra-fuente').unread,3);
   const last='2026-12-02T20:00:02Z';
-  context.aplicaPendientesCrmWeb({docs:[doc('antiguo',1,'whatsapp_qr',{last_inbound_at:last})]});
+  context.aplicaPendientesCrmWeb({docs:[doc('antiguo',1,'whatsapp',{last_inbound_at:last})]});
   assert.equal(row('antiguo').unread,1);
   assert.equal(row('antiguo').last_inbound_at,last);
   context.aplicaPendientesCrmWeb({docs:[],metadata:{fromCache:true}});
@@ -290,10 +364,10 @@ test('un sondeo colgado se cancela y una respuesta parcial activa la recuperaci�
   runInContext(watcher,context);
   const unwatch=context.watch({type:'document',path:'crm_conversations/demo'},()=>{},error=>errors.push(error.code));
   await new Promise(resolve=>setTimeout(resolve,30));
-  assert.deepEqual(errors,['unavailable']);
+  assert.deepEqual(errors,['deadline-exceeded']);
   context.onVisibilityChange();
   await new Promise(resolve=>setTimeout(resolve,0));
-  assert.deepEqual(errors,['unavailable','unavailable']);
+  assert.deepEqual(errors,['deadline-exceeded','unavailable']);
   unwatch();
 });
 
@@ -359,5 +433,36 @@ test('un aviso recibido durante una consulta actualiza el chat al terminar la co
     finishFirst();
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(updates,[1,2]);
+  }finally{unwatch();}
+});
+
+test('un aviso vivo recupera la lista de chats aunque el sondeo anterior fallara', async () => {
+  const raw=readFileSync(new URL('../nube-sdk/core.mjs', import.meta.url),'utf8');
+  const watcher=raw.slice(raw.indexOf('const watches=new Map()')).replace('export function watch','function watch');
+  let websocket,polls=0;
+  class TestSocket extends EventTarget{
+    constructor(){super();this.readyState=1;websocket=this;}
+    receive(type){this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type})}));}
+    close(){this.readyState=3;}
+  }
+  const updates=[];
+  const context=createContext({WebSocket:TestSocket,URL,BASE:()=> 'https://worker.invalid',
+    crypto:{randomUUID:()=> 'chat-watch'},setInterval:()=>1,clearInterval(){},AbortSignal,
+    queryBody:ref=>({collection:ref.path}),querySnapshot:data=>data,
+    api:async (route,{queries})=>{
+      if(route==='/functions/crmApi')return {ticket:'fixture-ticket',expiresAt:Date.now()+120000};
+      polls++;
+      if(polls===1)throw Object.assign(new Error('unavailable'),{code:'503',status:503});
+      return {results:[{id:queries[0].id,hash:'updated',value:{documents:[]}}]};
+    }});
+  runInContext(watcher,context);
+  const unwatch=context.watch({type:'query',path:'crm_conversations'},value=>updates.push(value));
+  try{
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(polls,1);
+    websocket.receive('crm-ready');
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(polls,2);
+    assert.equal(updates.length,1);
   }finally{unwatch();}
 });

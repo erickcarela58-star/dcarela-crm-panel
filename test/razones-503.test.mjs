@@ -47,3 +47,21 @@ test('el sondeo conserva el motivo conocido del 503 y descarta motivos no autori
     globalThis.localStorage=originalStorage;
   }
 });
+
+test('el transporte distingue un plazo vencido de un fallo de red sin exponer datos del error', async () => {
+  const originalStorage = globalThis.localStorage;
+  const originalFetch = globalThis.fetch;
+  globalThis.localStorage = {getItem:()=>null};
+  try {
+    const {rawApi} = await import('../nube-sdk/core.mjs');
+    globalThis.fetch = async()=>{throw new DOMException('detalle privado','TimeoutError');};
+    await assert.rejects(rawApi('/v1/client/poll',{},'falso'), error =>
+      error.code==='deadline-exceeded' && !error.message.includes('detalle privado'));
+    globalThis.fetch = async()=>{throw new TypeError('detalle privado');};
+    await assert.rejects(rawApi('/v1/client/poll',{},'falso'), error =>
+      error.code==='network-request-failed' && !error.message.includes('detalle privado'));
+  } finally {
+    globalThis.fetch=originalFetch;
+    globalThis.localStorage=originalStorage;
+  }
+});

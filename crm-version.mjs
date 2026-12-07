@@ -11,7 +11,8 @@ export function installVersionUpdater({button, loaded, page = location, request 
     button.className = available ? 'version hay' : 'version';
     button.disabled = busy;
     button.textContent = busy ? 'Actualizando…' : available
-      ? 'Hay una versión nueva · pulsa para actualizar' : 'v ' + loaded;
+      ? 'Nueva versión · actualizar' : 'v' + loadedNumber;
+    button.title = available ? 'Actualizar a ' + available : 'Versión ' + loaded;
   }
 
   async function refresh() {

@@ -11,7 +11,7 @@
 <!-- Instalable como aplicacion (Chrome/Edge: «Instalar D' Carela CRM»; iPhone: Compartir > Agregar a inicio). Sin service worker a proposito: el panel no debe
      guardar copias de si mismo, porque una version vieja en cache es justo lo que ya costo caro. -->
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="stylesheet" href="./crm-diagnostics.css?v=509">
+<link rel="stylesheet" href="./crm-diagnostics.css?v=512">
 <link rel="apple-touch-icon" href="./icono-192.png">
 <meta name="theme-color" content="#4a86e8">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1898,6 +1898,9 @@ a.ayuda{color:var(--enlace)}
   background:rgba(178,26,26,.1);color:var(--bad);display:none}
 .error.on{display:block}
 .crm-solo-lector{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}
+.wa-revision{flex:0 0 auto;width:30px;height:30px;padding:0;border-radius:50%;background:var(--hover);color:var(--warn);font-size:18px;line-height:1;cursor:pointer}
+.wa-revision:hover{background:var(--line);color:var(--fg)}
+.wa-revision[hidden]{display:none!important}
 .crm-red{display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;height:24px}
 .crm-red .punto{margin:0}
 .wa-web-recuperado [data-sin-respaldo]:disabled{opacity:.48;cursor:not-allowed}
@@ -3089,8 +3092,11 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 .marca .plega:hover{background:var(--hover);color:var(--fg)}
 .marca .plega svg{width:16px;height:16px;transition:transform .25s}
 .lateral{transition:width .22s var(--curva)}
-/* «Salir»: una pastilla, no una barra de lado a lado. */
-.pie #btnSalir{width:auto;padding:6px 12px;font-size:12px;font-weight:600;gap:6px;border-radius:999px}
+/* El cierre de sesión vuelve al pie del menú y se mantiene discreto. */
+.pie #btnSalir{width:auto;padding:5px 9px;font-size:11px;font-weight:500;gap:5px;border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--mut)}
+.pie #btnSalir:hover{background:var(--hover);color:var(--fg)}
+.pie .version{width:100%;min-height:0;padding:1px 0 0;font-size:9px;line-height:1.15;opacity:.58;letter-spacing:0;box-shadow:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pie .version.hay{font-size:10px;line-height:1.3;white-space:normal;opacity:1}
 .pie .pie-fila{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .pie .pie-fila .estado{margin:0;min-width:0}
 @media(min-width:761px){
@@ -3939,8 +3945,8 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 </style>
-<link rel="stylesheet" href="./crm-copy-view.css?v=502">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=511","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=511","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=511"}}</script>
+<link rel="stylesheet" href="./crm-copy-view.css?v=512">
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=512","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=512","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=512"}}</script>
 </head>
 <body>
 
@@ -3973,6 +3979,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg>
       </button>
     </div>
+    <nav class="nav" id="nav"></nav>
     <div class="pie">
       <div class="pie-fila">
         <button id="btnSalir" title="Cerrar sesión" aria-label="Salir">
@@ -3982,7 +3989,6 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
       </div>
       <button class="version" id="version" hidden></button>
     </div>
-    <nav class="nav" id="nav"></nav>
   </aside>
 
   <!-- Sin hamburguesa y sin buscador aqui. Habia dos buscadores en pantalla, y el menu
@@ -4026,8 +4032,8 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc, getDoc, getDocs, limit, orderBy, select }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-import { installCrmCopy } from './crm-copy-view.mjs?v=501';
-import { installVersionUpdater } from './crm-version.mjs?v=507';
+import { installCrmCopy } from './crm-copy-view.mjs?v=512';
+import { installVersionUpdater } from './crm-version.mjs?v=512';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=509';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=488';
 
@@ -4500,7 +4506,7 @@ const ULTIMA_IMPORTACION = {};
 // trae y desde ahi se deshace.
 let CONVS = [], CONVS_TODAS = [], CONVS_OCULTAS = [], CONVS_IGNORADAS = [], MSGS = [], sel = null;
 let citaHistorial = null, turnoCita = 0, citasLeidas = new Map();
-let paraConvs = null, paraPendientesCrm = null, sondeoConvs = null, reintentoConvs = null;
+let paraConvs = null, paraPendientesCrm = null, paraAgendaManualCrm = null, sondeoConvs = null, reintentoConvs = null;
 let paraMsgs = null, sondeoMsgs = null, reintentoMsgs = null, escuchaMsgId = '';
 let sondeoConvsEnCurso = false, revisionConvs = 0, revisionMsgs = 0;
 const sondeoMsgsEnCurso = new Set();
@@ -4709,7 +4715,7 @@ function aplicaConversaciones(s, modo = 'en vivo'){
 }
 const CAMPOS_CRM_WEB = ['id','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad'];
 let rosterCrmWeb = null;
-const FUENTES_WHATSAPP_CRM = ['whatsapp_qr','whatsapp_cloud'];
+const FUENTES_WHATSAPP_CRM = ['whatsapp_qr','whatsapp_cloud','whatsapp'];
 const CAMPOS_PENDIENTES_CRM = ['unread','unread_count','last_message_at','last_message_preview',
   'last_inbound_at','last_inbound_preview','last_customer_reply_at'];
 function consultaConversaciones(recientes = true){
@@ -4722,7 +4728,7 @@ function consultaConversaciones(recientes = true){
 function padronCrmWeb(){
   const uid = auth.currentUser?.uid;
   if (rosterCrmWeb?.uid !== uid || !rosterCrmWeb) {
-    rosterCrmWeb = {uid, rows:new Map(), recientes:new Set(), pendientes:null, leyendo:false, completo:false};
+    rosterCrmWeb = {uid, rows:new Map(), recientes:new Set(), pendientes:null, agendaManual:null, leyendo:false, completo:false};
   }
   return rosterCrmWeb;
 }
@@ -4747,6 +4753,26 @@ function aplicaPendientesCrmWeb(s){
 function detienePendientesCrmWeb(){
   if (paraPendientesCrm) { paraPendientesCrm(); paraPendientesCrm = null; }
 }
+function detieneAgendaManualCrmWeb(){
+  if (paraAgendaManualCrm) { paraAgendaManualCrm(); paraAgendaManualCrm = null; }
+}
+function escuchaAgendaManualCrmWeb(){
+  if (!CRM_WEB_RECUPERADO || paraAgendaManualCrm) return;
+  const uid = auth.currentUser?.uid;
+  const q = query(collection(db,'crm_conversations'), where('business_id','==',NEGOCIO),
+    where('source','==','agenda_manual'), select(...CAMPOS_CRM_WEB));
+  paraAgendaManualCrm = onSnapshot(q, s => {
+    if (auth.currentUser?.uid !== uid || s?.metadata?.fromCache === true) return;
+    const actual = padronCrmWeb();
+    const ids = new Set(s.docs.map(doc => doc.id));
+    actual.agendaManual = ids;
+    for (const [id, doc] of actual.rows) {
+      if (doc.data().source === 'agenda_manual' && !ids.has(id)) actual.rows.delete(id);
+    }
+    for (const doc of s.docs) actual.rows.set(doc.id, doc);
+    if (actual.rows.size) aplicaPadronCrmWeb(actual, s.metadata, 'agenda en vivo');
+  });
+}
 function escuchaPendientesCrmWeb(){
   if (!CRM_WEB_RECUPERADO || paraPendientesCrm) return;
   const uid = auth.currentUser?.uid;
@@ -4766,7 +4792,10 @@ function aplicaConvsCrmWeb(s, modo){
   actual.leyendo = true;
   getDocs(consultaConversaciones(false)).then(todo => {
     if (rosterCrmWeb !== actual || auth.currentUser?.uid !== actual.uid) return;
-    for (const doc of todo.docs) if (!actual.rows.has(doc.id)) actual.rows.set(doc.id, doc);
+    for (const doc of todo.docs) {
+      if (doc.data().source === 'agenda_manual' && actual.agendaManual && !actual.agendaManual.has(doc.id)) continue;
+      if (!actual.rows.has(doc.id)) actual.rows.set(doc.id, doc);
+    }
     actual.completo = true;
     aplicaPadronCrmWeb(actual, {fromCache:!convsDesdeServidor}, modo);
   }).catch(()=>{}).finally(()=>{actual.leyendo = false;});
@@ -4823,6 +4852,7 @@ function escuchaConversaciones(){
     activaRespaldoConvs();
   });
   escuchaPendientesCrmWeb();
+  escuchaAgendaManualCrmWeb();
 }
 function detieneRespaldoMsgs(){
   if (sondeoMsgs) { clearInterval(sondeoMsgs); sondeoMsgs = null; }
@@ -4955,7 +4985,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-05-crm-v511-relay-reason';
+const VERSION_CARGADA = '2026-12-06-crm-v512-sincronizacion';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5106,7 +5136,7 @@ function pintaCuentas(){
    (p. ej. de 10 pm a 7 am, pasando la medianoche) o «silenciar 1 hora». Dentro del «No molestar» no suena nada ni sale la notificacion del sistema; el globito dentro del
    CRM y el contador siguen. Las llamadas NO se silencian. Se guarda en este navegador (localStorage): es una comodidad de quien lo usa, no un dato del negocio. */
 const AVISOS_CLAVE = 'dcarela-avisos-v1';
-const AVISOS_BASE = { sonido:{ whatsapp_cloud:'whatsapp', whatsapp_qr:'whatsapp', instagram:'doble', facebook:'doble' }, noMolestar:{ activo:false, desde:'22:00', hasta:'07:00' }, hasta:0 };
+const AVISOS_BASE = { sonido:{ whatsapp_cloud:'whatsapp', whatsapp_qr:'whatsapp', whatsapp:'whatsapp', instagram:'doble', facebook:'doble' }, noMolestar:{ activo:false, desde:'22:00', hasta:'07:00' }, hasta:0 };
 // v332: el dueño lo oía muy bajo (seno a 0,18). Ahora la ganancia es 0,5 con forma triangular, que se oye más en altavoces de
 // portátil, y el tono «WhatsApp» (dos notas cortas que suben) es el predeterminado de los dos números.
 const TONOS_AVISO = { whatsapp:[[1046, .07], [1568, .12]], suave:[[880, .14]], doble:[[880, .1], [1175, .14]], campana:[[1319, .18], [988, .3]], ninguno:[] };
@@ -7974,6 +8004,7 @@ function abre(c){
     +     '<button id="recCancelar" class="btn-linea" style="padding:6px 12px">Cancelar</button>'
     +   '</div>'
     +   '<textarea id="texto" rows="1" placeholder="Escribe tu respuesta…"></textarea>'
+    +   (CRM_WEB_RECUPERADO && canalDe(c) === 'whatsapp_qr' ? '<button type="button" class="wa-revision" id="waRevision" title="Revisar envío sin confirmación" aria-label="Revisar envío sin confirmación" hidden>?</button>' : '')
     +   '<button class="enviar" id="btnEnviar" aria-label="Enviar">'
     +   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5.500M5.800 11.500L12 5.300l6.200 6.200"/></svg>'
     +   '</button></div>'
@@ -8022,6 +8053,7 @@ function pintaBotonesMediosWeb(){
 
 function cableaEnvioManualWeb(c){
   const input=$('texto'),button=$('btnEnviar'),status=$('waManualEstado');
+  const reviewButton=$('waRevision');
   const uid=auth.currentUser?.uid,conversation=c._id||c.id;
   if(!input||!button||!status||!uid||!conversation)return;
   input.maxLength=4000;
@@ -8049,8 +8081,10 @@ function cableaEnvioManualWeb(c){
   let envio=null;
   const setPending=(id,text='')=>{
     pendiente=id;
+    textoPendiente=id?text:'';
     try{if(id)sessionStorage.setItem(key,JSON.stringify({id,text}));else sessionStorage.removeItem(key);}catch{}
     button.disabled=Boolean(id);
+    if(reviewButton)reviewButton.hidden=true;
   };
   const show=(value,alerta=false)=>{
     if(!input.isConnected||status.textContent===value)return;
@@ -8064,6 +8098,8 @@ function cableaEnvioManualWeb(c){
       setPending('');show('Enviado a WhatsApp.');return true;
     }
     if(res.status==='review'){
+      if(reviewButton)reviewButton.hidden=false;
+      if(envio){ENVIANDO=ENVIANDO.filter(o=>o!==envio);envio=null;pintaMensajes();}
       show('Envío sin confirmación. Revisa el chat en WhatsApp Web antes de repetirlo.',true);return true;
     }
     if(res.status==='expired'||res.status==='canceled'){
@@ -8082,8 +8118,9 @@ function cableaEnvioManualWeb(c){
         if(!input.isConnected||id!==pendiente)return;
         const res=await llama({action:'status',request_id:id},{endpoint});
         if(res.ok&&acepta(res))return;
+        if(Number(res.status)===404){restauraEnvio();setPending('');show('El servidor no recibió el envío. El texto volvió al cuadro.',true);return;}
       }
-      if(id===pendiente)show('Aún no hay confirmación. Vuelve a abrir el chat para revisar.',true);
+      if(id===pendiente){if(reviewButton)reviewButton.hidden=false;show('Aún no hay confirmación. Pulsa ? para comprobar el envío.',true);}
     }finally{revisando=false;}
   }
   if(pendiente){
@@ -8091,6 +8128,19 @@ function cableaEnvioManualWeb(c){
     if(textoPendiente)envio=apuntaEnviando({conv:conversation,tipo:'text',body:textoPendiente,requestId:pendiente});
     show('Verificando el último envío…');void confirma();
   }
+  if(reviewButton)reviewButton.onclick=async()=>{
+    if(!pendiente)return;
+    reviewButton.disabled=true;
+    try{
+      const res=await llama({action:'status',request_id:pendiente},{endpoint});
+      if(res.ok){acepta(res);if(res.status!=='review')return;}
+      else if(Number(res.status)===404){restauraEnvio();setPending('');show('El servidor no recibió el envío. El texto volvió al cuadro.',true);return;}
+      else{show('No se pudo comprobar el envío. Inténtalo de nuevo.',true);return;}
+      if(confirm('¿Confirmaste en WhatsApp que este mensaje sí salió? Solo entonces se desbloqueará el chat; el CRM no lo enviará de nuevo.')){
+        setPending('');show('Envío confirmado en WhatsApp. Ya puedes escribir otro mensaje.');
+      }
+    }finally{reviewButton.disabled=false;}
+  };
 
   // Archivos que el servidor ya aceptó: se sigue su estado real hasta que salgan o conste que no.
   const claveArchivos=key+':archivos';
@@ -8200,7 +8250,7 @@ function cableaEnvioManualWeb(c){
     if(!acepta(res))void confirma();
   }
   function restauraEnvio(){
-    if(!envio)return;
+    if(!envio){if(input.isConnected&&!input.value&&textoPendiente)input.value=textoPendiente;return;}
     if(input.isConnected&&!input.value)input.value=envio.body;
     ENVIANDO=ENVIANDO.filter(o=>o!==envio);
     envio=null;
@@ -8631,7 +8681,7 @@ function estadoLecturaCrm(c){
     return Number.isFinite(t) ? Math.trunc(t) : null;
   };
   const ultimaEntrada = Math.max(fecha(c.last_customer_reply_at) || 0, fecha(c.last_inbound_at) || 0);
-  return [Number(c.unread || 0), fecha(c.last_message_at), ultimaEntrada || null];
+  return [Number(c.unread || 0) || Number(c.unread_count || 0), fecha(c.last_message_at), ultimaEntrada || null];
 }
 
 async function marcaLeidoCrm(){
@@ -8671,7 +8721,7 @@ async function marcaLeidoCrm(){
     pintaChats();
   } finally {
     lecturasCrmEnCurso.delete(id);
-    if (auth.currentUser === usuario && (sel?._id || sel?.id) === id && Number(sel.unread) > 0) {
+    if (auth.currentUser === usuario && (sel?._id || sel?.id) === id && estadoLecturaCrm(sel)[0] > 0) {
       // Una consulta sin cambios no avisa de nuevo. Reintenta un fallo temporal o evalúa el
       // mensaje nuevo que llegó mientras se esperaba el acuse, con el mismo control server-side.
       if (reintentar) {
@@ -32639,6 +32689,7 @@ onAuthStateChanged(auth, async u => {
   for (const url of STQ.urls.values()) URL.revokeObjectURL(url);
   STQ.urls.clear();
   detienePendientesCrmWeb();
+  detieneAgendaManualCrmWeb();
   if (!u) {
     copiaDeConversaciones?.clear();
     rosterCrmWeb = null;
@@ -32675,6 +32726,7 @@ onAuthStateChanged(auth, async u => {
   $('errorAcceso').classList.remove('on');
   $('acceso').classList.add('oculto');
   $('app').classList.add('on');
+  $('app').dataset.crmOwner = u.uid;
   $('quien').textContent = u.email || '';
   ROL_ACTUAL = String(identidad.rol_efectivo || '');
   if (ROL_ACTUAL === 'admin') void stqInicia().catch(e => console.warn('cola de estados', e?.message || e));
