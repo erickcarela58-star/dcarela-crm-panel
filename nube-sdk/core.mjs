@@ -37,7 +37,17 @@ export async function idToken(force=false){
     return navigator.locks? navigator.locks.request('dcarela_nube_refresh',refresh):refresh();
   })().finally(()=>{pendingRefresh=null;});return pendingRefresh;
 }
-export async function api(path,body,signal){await ready();return rawApi(path,body,await idToken(),signal);}
+export async function api(path,body,signal){
+  await ready();const token=await idToken();
+  try{return await rawApi(path,body,token,signal);}
+  catch(error){
+    if(error.status!==401||!session)throw error;
+    // El servidor no admite un token que aquí parece vigente (su reloj cambió o la sesión se cerró): se renueva una vez y,
+    // si tampoco vale, se vuelve a la pantalla de acceso en lugar de quedarse sin datos y sin decir nada.
+    const nuevo=await idToken(true).catch(e=>{if(e.status===401)save(null);throw e;});
+    return rawApi(path,body,nuevo,signal);
+  }
+}
 export function onAuth(callback,error){listeners.add(callback);ready().then(()=>callback(auth.currentUser)).catch(e=>error?.(e));return()=>listeners.delete(callback);}
 export async function login(email,password){save(await rawApi('/v1/auth/login',{email,password,deviceKey:device()}));authReady=Promise.resolve(auth.currentUser);return {user:auth.currentUser};}
 export async function logout(){

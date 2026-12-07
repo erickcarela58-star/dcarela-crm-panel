@@ -468,3 +468,19 @@ test('un aviso vivo recupera la lista de chats aunque el sondeo anterior fallara
     assert.equal(updates.length,1);
   }finally{unwatch();}
 });
+
+test('un token que el servidor ya no admite se renueva una vez; si la sesión murió, se pide entrar de nuevo', async () => {
+  const raw=readFileSync(new URL('../nube-sdk/core.mjs', import.meta.url),'utf8');
+  const api=raw.slice(raw.indexOf('export async function api('),raw.indexOf('export function onAuth')).replace('export async function api','async function api');
+  const caso=async(renovacionVive)=>{
+    const rechazo=()=>Object.assign(new Error('no'),{status:401}),usados=[];let cerrada=false;
+    const context=createContext({session:{},ready:async()=>{},save:v=>{cerrada=v===null;},
+      idToken:async force=>{if(!force)return 'viejo';if(!renovacionVive)throw rechazo();return 'nuevo';},
+      rawApi:async(_p,_b,token)=>{usados.push(token);if(token==='viejo')throw rechazo();return 'ok';}});
+    runInContext(api,context);
+    const r=await context.api('/v1/client/poll',{}).catch(e=>e.status);
+    return {r,usados,cerrada};
+  };
+  assert.deepEqual(await caso(true),{r:'ok',usados:['viejo','nuevo'],cerrada:false});
+  assert.deepEqual(await caso(false),{r:401,usados:['viejo'],cerrada:true});
+});

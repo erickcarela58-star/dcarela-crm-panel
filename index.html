@@ -3767,7 +3767,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 <link rel="stylesheet" href="./crm-rediseno.css?v=513">
 <link rel="stylesheet" href="./crm-chat.css?v=513">
 <link rel="stylesheet" href="./config-view.css?v=513">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=513","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=513","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=513"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=516","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=516","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=516"}}</script>
 </head>
 <body>
 
@@ -3865,7 +3865,7 @@ import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos,
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
-import { creaCanales } from './canales-view.mjs?v=515';
+import { creaCanales } from './canales-view.mjs?v=516';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=513';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=513';
@@ -4900,7 +4900,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-07-crm-v515-sin-responder';
+const VERSION_CARGADA = '2026-12-07-crm-v516-sesion-y-sin-numero';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -7622,7 +7622,7 @@ function subtituloChat(c){
       : ['restringido_meta', 'error_meta', 'error_crm'].includes(String(c.social_perfil_estado || '')) ? 'Perfil no disponible' : 'Sin usuario';
     return '<span title="' + esc(c.social_username ? '' : perfilSocialMotivo(c)) + '">' + esc(quien) + ' · ' + esc(CANALES[canalDe(c)].corto) + insigniaAnuncio(c) + '</span>';
   }
-  return '<span>+' + esc(c.wa_phone || '') + ' · ' + esc(CANALES[canalDe(c)].corto) + insigniaAnuncio(c) + '</span>';
+  return '<span>' + (c.wa_phone ? '+' + esc(c.wa_phone) : 'Sin número') + ' · ' + esc(CANALES[canalDe(c)].corto) + insigniaAnuncio(c) + '</span>';
 }
 
 // Lo que se dejó a medio escribir en cada chat. Vive en esta pestaña y se borra al salir.
