@@ -1,0 +1,113 @@
+// Empleado digital. «Trabajo» son sus propuestas (empleado-view); «Atención» es el bot: una tarjeta por
+// línea, quién espera a una persona y qué contestó.
+import { createEmpleado } from './empleado-view.mjs?v=513';
+const LINEAS = Object.freeze({
+  oficial: { titulo:'WhatsApp oficial', vive:'Vive en Cloudflare: atiende aunque las PC estén apagadas.' },
+  web: { titulo:'WhatsApp Web', vive:'Necesita la PC SERVICIOS y la PC ERICK encendidas.' },
+});
+const MODOS = Object.freeze([['off','Apagado'],['prueba','Prueba'],['active','Encendido']]);
+const CHIP = Object.freeze({ off:['mal','apagado'], prueba:['medio','solo su chat'], active:['ok','encendido'] });
+const ENVIO = Object.freeze({
+  sent:['ok','enviado'], submitted:['ok','enviado'], queued:['medio','en cola'], sending:['medio','saliendo'], nota:['medio','sin respuesta automática'],
+  review:['medio','sin confirmar'], rejected:['mal','rechazado'], expired:['mal','no salió'], canceled:['mal','cancelado'],
+});
+const NUBE_AL_DIA_MS = 15 * 60_000;
+
+const telefono = n => String(n || '').replace(/^1?(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
+const cuando = v => v ? new Date(v).toLocaleString('es-DO', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }) : '';
+const chip = ([clase, texto]) => '<i class="chip ' + clase + '">' + texto + '</i>';
+
+function medidor(nombre, usado, tope, formato) {
+  const parte = tope > 0 ? Math.min(100, Math.round(usado / tope * 100)) : 0;
+  return '<div class="bot-medidor"><span>' + nombre + '</span><b>' + formato(usado) + ' de ' + formato(tope) + '</b>'
+    + '<div role="img" aria-label="' + parte + ' % usado"><i class="' + (parte >= 90 ? 'alto' : '') + '" style="width:' + parte + '%"></i></div></div>';
+}
+
+// Por qué una línea no está contestando como dice su interruptor. Vacío si todo está en orden.
+export function avisoDeLinea(clave, linea, datos, ahora = Date.now()) {
+  if (linea.modo === 'off') return '';
+  const sinClaude = 'Sin Claude: solo da respuestas fijas y pasa lo demás a una persona.';
+  if (clave === 'web') return datos.conClaude ? '' : sinClaude;
+  const nube = datos.nube;
+  if (!nube) return 'Cloudflare todavía no ha confirmado el cambio.';
+  if (nube.apagadoPorDueno) return 'Se apagó desde WhatsApp. Pulse el modo que quiera para reactivarlo.';
+  if (nube.modo !== linea.modo) return 'Cloudflare todavía no ha aplicado el cambio.';
+  if (!nube.combos) return 'Todavía no tiene precios: pasará esas consultas a una persona.';
+  if (!nube.conClaude) return sinClaude;
+  if (ahora - nube.visto > NUBE_AL_DIA_MS) return 'Último dato de Cloudflare: ' + cuando(nube.visto) + '.';
+  return '';
+}
+
+export function pintaBot(datos, esperan, esc, ahora = Date.now()) {
+  const dolares = n => 'US$' + Number(n || 0).toFixed(2), entero = n => String(Number(n || 0));
+  const tarjeta = ([clave, info]) => {
+    const linea = datos.lineas[clave], nube = clave === 'oficial' ? datos.nube : null;
+    const aviso = avisoDeLinea(clave, linea, datos, ahora);
+    return '<section class="bot-linea"><header><div><h2>' + info.titulo + '</h2><span>' + esc(telefono(linea.numero)) + '</span></div>' + chip(CHIP[linea.modo]) + '</header>'
+      + '<div class="segmento" role="group" aria-label="Bot en ' + info.titulo + '">'
+      + MODOS.map(([modo, nombre]) => '<button type="button" data-bot-linea="' + clave + '" data-bot-modo="' + modo + '" aria-pressed="' + (modo === linea.modo) + '"'
+        + (modo === linea.modo ? ' class="on"' : '') + (datos.puedeCambiar ? '' : ' disabled') + '>' + nombre + '</button>').join('') + '</div>'
+      + '<p>' + info.vive + '</p>' + (aviso ? '<p class="bot-aviso">' + esc(aviso) + '</p>' : '')
+      + medidor('Claude este mes', nube?.usdMes ?? linea.usd, nube?.topeUsd ?? linea.topeUsd, dolares)
+      + (nube ? medidor('Mensajes gratis de WhatsApp', nube.mensajesMes, nube.topeMensajes, entero) : '') + '</section>';
+  };
+  const filaEspera = c => '<li><button type="button" data-bot-chat="' + esc(c.id) + '"><b>' + esc(c.nombre) + '</b><span>' + esc(c.motivo) + '</span><time>' + esc(cuando(c.desde)) + '</time></button></li>';
+  const filaHecha = a => '<li><button type="button"' + (a.conversation_id ? ' data-bot-chat="' + esc(a.conversation_id) + '"' : ' disabled') + '><b>' + esc(a.nombre || 'Contacto') + '</b>'
+    + '<span>' + esc(a.texto || a.motivo) + '</span>' + chip(a.persona && a.estado === 'nota' ? ['medio', 'pasó a una persona'] : ENVIO[a.estado] || ['medio', esc(a.estado)])
+    + '<time>' + esc(cuando(a.at)) + '</time></button></li>';
+  const lista = (titulo, filas, vacio) => '<section class="bot-lista"><h2>' + titulo + '</h2>' + (filas ? '<ul>' + filas + '</ul>' : '<p class="bot-vacio">' + vacio + '</p>') + '</section>';
+  return '<p class="bot-regla">' + (datos.enHorario ? 'En horario de atención: si nadie contesta en 1 minuto, responde el bot.' : 'Fuera de horario: el bot responde a los pocos segundos.')
+    + ' Pagos, reclamos, descuentos y citas pasan siempre a una persona.</p>'
+    + '<div class="bot-lineas">' + Object.entries(LINEAS).map(tarjeta).join('') + '</div>'
+    + '<div class="bot-listas">' + lista('Esperan a una persona' + (esperan.length ? ' · ' + esperan.length : ''), esperan.map(filaEspera).join(''), 'Nadie está esperando.')
+    + lista('Qué hizo el bot', datos.actividad.map(filaHecha).join(''), 'Todavía no ha contestado ningún chat.') + '</div>';
+}
+
+export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abreChat, visible }) {
+  let raiz = null, datos = null, turno = 0, parte = 'trabajo', conTrabajo = true;
+  const empleado = createEmpleado({ esc, llama, avisa, confirma, abreChat, visible: () => visible() && parte === 'trabajo', sinPermiso: () => { conTrabajo = false; muestra('atencion'); } });
+  function muestra(cual) {
+    parte = conTrabajo ? cual : 'atencion';
+    raiz.querySelector('[data-emp-partes]').hidden = !conTrabajo;
+    raiz.querySelectorAll('[data-emp-parte]').forEach(b => { const on = b.dataset.empParte === parte; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    raiz.querySelector('[data-emp-cuerpo]').hidden = parte !== 'trabajo';
+    raiz.querySelector('[data-bot-cuerpo]').hidden = parte !== 'atencion';
+    void (parte === 'trabajo' ? empleado.carga() : carga());
+  }
+  const pinta = () => { raiz.querySelector('[data-bot-cuerpo]').innerHTML = pintaBot(datos, esperan(), esc); };
+  async function carga() {
+    const mio = ++turno, r = await llama({ action:'crmBot', operation:'status' });
+    if (mio !== turno) return;
+    if (r?.ok) { datos = r; pinta(); return; }
+    if (datos) { pinta(); avisa('No se actualizó el bot', r?.error || 'Se muestra el último estado conocido.'); return; }
+    raiz.querySelector('[data-bot-cuerpo]').innerHTML = '<div class="bot-vacio" role="alert"><p>No se pudo consultar el bot. ' + esc(r?.error || 'Sin respuesta del servidor.')
+      + '</p><button type="button" class="btn-linea" data-bot-reintenta>Reintentar</button></div>';
+  }
+  async function cambia(linea, modo) {
+    const reactiva = linea === 'oficial' && datos.nube?.apagadoPorDueno;
+    if (modo === datos.lineas[linea].modo && !reactiva) return;
+    if (modo === 'active' && !await confirma('El bot contestará a clientes reales por ' + LINEAS[linea].titulo + ' ' + telefono(datos.lineas[linea].numero) + '.\n\n¿Encenderlo?', { si:'Encender' })) return;
+    raiz.querySelectorAll('[data-bot-modo]').forEach(b => { b.disabled = true; });
+    const r = await llama({ action:'crmBot', operation:'set', linea, modo });
+    await carga();
+    avisa(r?.ok ? 'Cambio guardado' : 'No se pudo cambiar', r?.ok ? LINEAS[linea].titulo + ': ' + CHIP[modo][1] + '.' : r?.error || 'Sin respuesta del servidor.');
+  }
+  return function montaBot() {
+    if (!raiz) {
+      raiz = hueco('bot', '<div class="hoja bot-hoja"><h1>Empleado digital</h1><div class="segmento emp-partes" data-emp-partes role="group" aria-label="Parte">'
+        + '<button type="button" data-emp-parte="trabajo">Trabajo</button><button type="button" data-emp-parte="atencion">Atención por WhatsApp</button></div>'
+        + '<div data-emp-cuerpo><p class="bajada"><span class="cargando"></span> Consultando…</p></div><div data-bot-cuerpo hidden><p class="bajada"><span class="cargando"></span> Consultando…</p></div></div>');
+      empleado.monta(raiz.querySelector('[data-emp-cuerpo]'));
+      raiz.addEventListener('click', ev => {
+        const boton = ev.target.closest('button');
+        if (!boton) return;
+        if (boton.dataset.empParte) return muestra(boton.dataset.empParte);
+        if (boton.dataset.botChat) return abreChat(boton.dataset.botChat);
+        if (boton.dataset.botModo) return void cambia(boton.dataset.botLinea, boton.dataset.botModo);
+        if ('botReintenta' in boton.dataset) void carga();
+      });
+      setInterval(() => { if (visible() && datos && parte === 'atencion') void carga(); }, 60_000);
+    }
+    muestra(parte);
+  };
+}

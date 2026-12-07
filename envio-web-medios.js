@@ -40,7 +40,7 @@ const esRechazo = r => Number(r.status) >= 400 && Number(r.status) < 500;
 //   no_salio       consta que no salió; volver a pulsar crea un intento nuevo
 //   rechazado      no se guardó
 //   sin_confirmar  no se sabe si se guardó; volver a pulsar usa el mismo identificador
-export async function enviaAdjuntoWeb({ adjunto, conversacion, pie = '', llama, endpoint, endpointSubida,
+export async function enviaAdjuntoWeb({ adjunto, conversacion, pie = '', responde = '', llama, endpoint, endpointSubida,
   crypto = globalThis.crypto, uuid = () => globalThis.crypto.randomUUID(),
   espera = ms => new Promise(r => setTimeout(r, ms)), progreso = () => {} }) {
   if (adjunto.solicitud?.conversacion !== conversacion) adjunto.solicitud = { id: uuid(), conversacion, pedida: false };
@@ -93,6 +93,7 @@ export async function enviaAdjuntoWeb({ adjunto, conversacion, pie = '', llama, 
     mime: adjunto.mime || 'application/octet-stream', filename: String(adjunto.nombre || 'archivo').slice(-255), size: bytes.length, sha256: huella,
     caption: tipo === 'voice' || tipo === 'audio' ? '' : pie,
     ...(adjunto.thumb && adjunto.thumb.length <= 16384 ? { thumb: adjunto.thumb } : {}),
+    ...(responde ? { reply_to: responde } : {}),
     ...(adjunto.gif && tipo === 'video' ? { gif: true } : {}) }, { endpoint });
   if (r.ok) return segunEstado(r);
   // El identificador ya está en el servidor con otros datos: lo primero que se guardó es lo que vale.

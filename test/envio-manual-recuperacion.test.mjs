@@ -28,7 +28,7 @@ for(const file of ['index.html','v2.html']){
       setTimeout:callback=>callback(),
       apuntaEnviando:()=>({body:'Mensaje anterior'}),
       llama:async body=>{calls.push(body);return reply;},
-      confirm:()=>true,
+      confirmaAqui:async()=>true,
     });
     runInContext(source,context);
     context.cableaEnvioManualWeb({_id:'chat-propio',mode:'bot'});

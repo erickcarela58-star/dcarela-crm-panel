@@ -36,6 +36,6 @@ for (const page of ['index.html', 'v2.html']) {
       assert.deepEqual([...cont.innerHTML.matchAll(new RegExp(`data-${action}="([^"]*)"`, 'g'))].map(match => match[1]), ['fixture_agent']);
     }
     assert.match(html, /id="uNuevaClave" type="password" minlength="10"/);
-    assert.match(html, /id="uClave" type="password" minlength="10"/);
+    assert.match(readFileSync(new URL('../config-view.mjs', import.meta.url), 'utf8'), /id="uClave" type="password" minlength="10"/);
   });
 }

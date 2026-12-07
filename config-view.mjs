@@ -1,0 +1,199 @@
+// Configuración: filas, y solo ajustes que el servidor guarda y aplica. Los valores del negocio van por
+// «crmAjustes»; el modo del bot por «crmBot»; los límites de WhatsApp Web por «bridgeLimits».
+const SECCIONES = Object.freeze([
+  ['atencion', 'Bot y horario'], ['automatico', 'Automatizaciones'], ['avisos', 'Avisos y sonidos'], ['chats', 'Chats y envíos'],
+  ['equipo', 'Equipo'], ['ignorados', 'Contactos ignorados'], ['negocio', 'Negocio'],
+]);
+const DIAS = Object.freeze([['lv', 'Lunes a viernes'], ['sab', 'Sábados y feriados'], ['dom', 'Domingos']]);
+const LINEAS = Object.freeze({ oficial:'WhatsApp oficial', web:'WhatsApp Web' });
+const MODOS = Object.freeze([['off', 'Apagado'], ['prueba', 'Prueba'], ['active', 'Encendido']]);
+const LIMITES = Object.freeze([
+  ['send_min_sec', 'Espera mínima entre envíos', 'segundos'], ['send_max_sec', 'Espera máxima entre envíos', 'segundos'],
+  ['long_pause_every', 'Pausa larga cada', 'envíos'], ['long_pause_sec', 'Duración de la pausa larga', 'segundos'],
+  ['daily_cap', 'Tope de envíos por día', 'mensajes'], ['resume_hour', 'Hora a la que se reanuda', '0 a 23'],
+  ['quality_cutoff', 'Fallos seguidos que pausan la línea', 'de 1 a 20'], ['avatar_daily_cap', 'Fotos de perfil consultadas por día', '0 las apaga'],
+]);
+
+export function horaTexto(minutos) {
+  const h = Math.floor(minutos / 60) % 24;
+  return (h % 12 || 12) + ':' + String(minutos % 60).padStart(2, '0') + (h < 12 ? ' a. m.' : ' p. m.');
+}
+export function sinAcentos(texto) { return String(texto || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+// El horario nuevo tras tocar un control. null = cerrado; entre semana no se puede cerrar.
+export function horarioCon(horario, dia, cambio) {
+  if (cambio.abierto === false) return { ...horario, [dia]: null };
+  const [abre, cierra] = horario[dia] || [480, 1020];
+  return { ...horario, [dia]: [cambio.abre ?? abre, cambio.cierra ?? cierra] };
+}
+
+export function createConfigView(d) {
+  const { esc, llama, avisa, confirma } = d;
+  let raiz = null, seccion = 'atencion', busca = '', datos = null, turno = 0;
+  try { seccion = localStorage.getItem('crm_cfg_cat') || seccion; } catch (e) {}
+
+  const fila = (nombre, nota, control, extra = '') => '<div class="cf-fila' + extra + '"><div class="cf-que"><b>' + esc(nombre) + '</b>'
+    + (nota ? '<span>' + esc(nota) + '</span>' : '') + '</div><div class="cf-control">' + control + '</div></div>';
+  const bloque = (id, titulo, cuerpo) => '<section class="cf-sec" data-sec="' + id + '"><h2>' + esc(titulo) + '</h2>' + cuerpo + '</section>';
+  const no = () => datos.ajustes?.puedeCambiar ? '' : ' disabled';
+  const numero = (clave, rango, unidad) => '<input type="number" inputmode="numeric" data-aj="' + clave + '" min="' + rango[0] + '" max="' + rango[1]
+    + '" value="' + esc(datos.ajustes.valores[clave]) + '" aria-label="' + esc(unidad) + '"' + no() + '><i>' + esc(unidad) + '</i>';
+  const texto = (clave, largo) => '<input type="text" class="cf-largo" data-aj="' + clave + '" maxlength="' + largo + '" value="' + esc(datos.ajustes.valores[clave]) + '"' + no() + '>';
+  const interruptor = (clave) => '<input type="checkbox" role="switch" class="cf-sw" data-aj="' + clave + '"' + (datos.ajustes.valores[clave] ? ' checked' : '') + no() + '>';
+  const horas = (dia, campo, elegido) => '<select data-dia="' + dia + '" data-campo="' + campo + '" aria-label="' + (campo === 'abre' ? 'Abre' : 'Cierra') + '"' + no() + '>'
+    + Array.from({ length: 48 }, (_, i) => (i + 1) * 30).concat([elegido]).filter((m, i, a) => a.indexOf(m) === i).sort((a, b) => a - b)
+      .map(m => '<option value="' + m + '"' + (m === elegido ? ' selected' : '') + '>' + horaTexto(m) + '</option>').join('') + '</select>';
+  const sinDatos = (que) => '<p class="cf-aviso" role="alert">No se pudo leer ' + esc(que) + '. <button type="button" class="btn-linea" data-cf-reintenta>Reintentar</button></p>';
+
+  function atencion() {
+    const bot = datos.bot, a = datos.ajustes;
+    const modos = !bot ? sinDatos('el estado del bot') : Object.entries(LINEAS).map(([clave, nombre]) => fila('Bot en ' + nombre,
+      clave === 'oficial' ? 'Atiende aunque las PC estén apagadas.' : 'Necesita las PC SERVICIOS y ERICK encendidas.',
+      '<div class="segmento" role="group" aria-label="Bot en ' + nombre + '">' + MODOS.map(([modo, t]) => '<button type="button" data-linea="' + clave + '" data-modo="' + modo + '"'
+        + ' aria-pressed="' + (bot.lineas[clave].modo === modo) + '"' + (bot.lineas[clave].modo === modo ? ' class="on"' : '') + (bot.puedeCambiar ? '' : ' disabled') + '>' + t + '</button>').join('') + '</div>')).join('');
+    if (!a) return modos + sinDatos('el horario y las reglas');
+    const h = a.valores.horario, l = a.limites;
+    return modos
+      + DIAS.map(([dia, nombre]) => fila(nombre, '', (dia === 'lv' ? '' : '<label class="cf-abierto"><input type="checkbox" data-dia="' + dia + '" data-campo="abierto"' + (h[dia] ? ' checked' : '') + no() + '> Abierto</label>')
+        + (h[dia] ? horas(dia, 'abre', h[dia][0]) + '<i>a</i>' + horas(dia, 'cierra', h[dia][1]) : '<i>Cerrado</i>'))).join('')
+      + fila('Dirección que da el bot', '', texto('direccion', 160))
+      + fila('Enlace del mapa', 'De Google Maps.', texto('mapa', 200))
+      + fila('Espera antes de contestar en horario', 'Si una persona responde antes, el bot no escribe.', numero('espera_s', l.espera_s, 'segundos'))
+      + fila('Espera fuera de horario', '', numero('espera_cerrado_s', l.espera_cerrado_s, 'segundos'))
+      + fila('Vuelve a atender un chat', 'Después del último mensaje del equipo.', numero('retoma_min', l.retoma_min, 'minutos'))
+      + fila('Respuestas por chat al día', '', numero('max_dia', l.max_dia, 'como máximo'))
+      + fila('Tope de Claude en el oficial', 'Al llegar, solo da respuestas fijas.', numero('tope_oficial', l.tope, 'US$ al mes'))
+      + fila('Tope de Claude en WhatsApp Web', '', numero('tope_web', l.tope, 'US$ al mes'));
+  }
+  function automatico() {
+    const a = datos.ajustes;
+    if (!a) return sinDatos('las automatizaciones');
+    return fila('Empleado digital', 'Qué hace solo, qué pide permiso y sus instrucciones.', '<button type="button" class="btn-linea" data-cf-ir="bot">Abrir</button>')
+      + fila('Tope de Claude del empleado', '', numero('tope_empleado', a.limites.tope, 'US$ al mes'))
+      + fila('Chats de Marketplace en la bandeja', 'La PC los lee cada 3 minutos; al leerlos quedan como vistos en Facebook.', interruptor('marketplace_chats'))
+      + fila('Avisar a Meta de las ventas de anuncios', 'Envía el identificador del clic, el evento y el monto. Sin nombres ni mensajes.', interruptor('conversiones_meta'));
+  }
+  function chats() {
+    const elegidas = d.etiquetasElegidas();
+    const etiquetas = d.etiquetasContadas().map(([e, n]) => '<label class="cf-etq"><input type="checkbox" data-etq="' + esc(e) + '"' + (elegidas.includes(e) ? ' checked' : '') + no() + '> ' + esc(e) + ' <small>' + n + '</small></label>').join('');
+    return fila('Respuestas rápidas', 'Se crean y borran dentro del chat, en el botón «+».', '<button type="button" class="btn-linea" data-cf-ir="conversations">Ir al chat</button>')
+      + fila('Etiquetas en la barra de Conversaciones', 'Sin ninguna marcada salen las etapas del embudo.', '<div class="cf-etqs">' + (etiquetas || '<i>Todavía no hay etiquetas.</i>') + '</div>', ' cf-alta')
+      + (datos.limites ? '<h3>Protección de la línea de WhatsApp Web</h3><p class="cf-nota">Si WhatsApp ve envíos en ráfaga puede bloquear el número. El servidor mantiene cada valor dentro de un rango seguro.</p>'
+        + LIMITES.map(([clave, nombre, unidad]) => fila(nombre, '', '<input type="number" data-lim="' + clave + '" value="' + esc(datos.limites[clave] ?? '') + '" aria-label="' + esc(nombre) + '"><i>' + esc(unidad) + '</i>')).join('') : '');
+  }
+  function equipo() {
+    return '<div id="cfgUsuarios"></div>'
+      + '<div id="cfgUsuarioAlta" hidden><h3>Crear una cuenta</h3><div class="cf-alta-usuario">'
+      + '<label>Correo<input id="uEmail" type="email"></label><label>Nombre<input id="uNombre"></label>'
+      + '<label>Rol<select id="uRol"><option value="agent">Agente: atiende chats</option><option value="supervisor">Supervisor: además difunde</option><option value="admin">Administrador: todo</option></select></label>'
+      + '<label>Contraseña inicial<input id="uClave" type="password" minlength="10" autocomplete="new-password"></label>'
+      + '<button type="button" class="btn-solido" id="uAdd">Crear cuenta</button></div></div>'
+      + '<details class="cf-mas"><summary>Últimos movimientos</summary><div id="cfgAuditoria"></div></details>';
+  }
+  function negocio() {
+    const n = d.negocio();
+    return fila('Marca', '', '<i>' + esc(n.marca) + '</i>') + fila('WhatsApp oficial', '', '<i>' + esc(n.numero) + '</i>')
+      + fila('Catálogo público', 'De aquí salen los combos y precios que se envían.', '<a class="btn-linea" href="' + esc(n.catalogo) + '" target="_blank" rel="noopener">Abrir</a>')
+      + fila('Fotos de la web', 'Subir u ocultar fotos del portafolio.', '<button type="button" class="btn-linea" data-cf-ir="fototeca">Abrir fototeca</button>')
+      + fila('Canales y conexiones', '', '<button type="button" class="btn-linea" data-cf-ir="canales">Abrir</button>')
+      + fila('Registro de errores', 'Qué falló, desde cuándo y qué hacer.', '<button type="button" class="btn-linea" data-cf-ir="diagnostics">Abrir</button>')
+      + fila('Su cuenta', n.rol ? 'Rol: ' + n.rol : '', '<i>' + esc(n.correo || '—') + '</i>');
+  }
+
+  function filtra() {
+    const q = sinAcentos(busca).trim();
+    raiz.querySelectorAll('.cf-sec').forEach(s => {
+      let hay = false;
+      s.querySelectorAll('.cf-fila').forEach(f => { const ver = !q || sinAcentos(f.textContent).includes(q); f.hidden = !ver; hay = hay || ver; });
+      s.querySelectorAll(':scope > h3, :scope > .cf-nota').forEach(x => { x.hidden = !!q; });
+      s.hidden = q ? !(hay || sinAcentos(s.querySelector('h2').textContent).includes(q)) : s.dataset.sec !== seccion;
+    });
+    raiz.querySelectorAll('[data-cf-sec]').forEach(b => { const on = !q && b.dataset.cfSec === seccion; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+    raiz.querySelector('[data-cf-nada]').hidden = [...raiz.querySelectorAll('.cf-sec')].some(s => !s.hidden);
+  }
+  function pinta() {
+    const cuerpo = raiz.querySelector('[data-cf-cuerpo]');
+    const partes = { atencion, automatico, avisos:() => '<div id="avisosLocal"></div>', chats, equipo, ignorados:d.ignoradosHtml, negocio };
+    cuerpo.innerHTML = SECCIONES.map(([id, titulo]) => bloque(id, titulo, partes[id]())).join('') + '<p class="cf-aviso" data-cf-nada hidden>Ningún ajuste coincide.</p>';
+    d.pintaAvisos();
+    d.cableaIgnorados();
+    d.pintaUsuarios(!!datos.ajustes?.puedeCambiar);
+    filtra();
+  }
+  // Guardar un ajuste no repinta equipo ni ignorados: solo las secciones que dependen del valor.
+  function repinta(...ids) {
+    const partes = { atencion, automatico, chats };
+    for (const id of ids) {
+      const s = raiz.querySelector('.cf-sec[data-sec="' + id + '"]');
+      s.innerHTML = '<h2>' + esc(SECCIONES.find(x => x[0] === id)[1]) + '</h2>' + partes[id]();
+    }
+    filtra();
+  }
+  async function carga() {
+    const mio = ++turno;
+    const [ajustes, bot, limites] = await Promise.all([
+      llama({ action:'crmAjustes', operation:'lee' }), llama({ action:'crmBot', operation:'status' }), llama({ action:'bridgeLimits', operation:'get' }),
+    ]);
+    if (mio !== turno) return;
+    datos = { ajustes:ajustes?.ok ? ajustes : null, bot:bot?.ok ? bot : null, limites:limites?.ok ? limites.limites : null };
+    if (ajustes?.ok) d.aplica(ajustes.valores);
+    pinta();
+  }
+  async function guarda(cambios, secciones) {
+    const r = await llama({ action:'crmAjustes', operation:'guarda', cambios });
+    if (r?.ok) { datos.ajustes = r; d.aplica(r.valores); }
+    repinta(...secciones);
+    avisa(r?.ok ? 'Guardado' : 'No se pudo guardar', r?.ok ? '' : r?.error || 'Sin respuesta del servidor.');
+  }
+  async function cambia(ev) {
+    const el = ev.target, v = datos.ajustes?.valores;
+    if (el.dataset.dia) {
+      const campo = el.dataset.campo;
+      return guarda({ horario:horarioCon(v.horario, el.dataset.dia, { [campo]: campo === 'abierto' ? el.checked : Number(el.value) }) }, ['atencion']);
+    }
+    if (el.dataset.aj) {
+      const valor = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value.trim();
+      return guarda({ [el.dataset.aj]:valor }, ['atencion', 'automatico']);
+    }
+    if (el.dataset.etq) return guarda({ etiquetas_filtro:[...raiz.querySelectorAll('[data-etq]:checked')].map(x => x.dataset.etq) }, ['chats']);
+    if (el.dataset.lim) {
+      const r = await llama({ action:'bridgeLimits', operation:'save', limites:Object.fromEntries([...raiz.querySelectorAll('[data-lim]')].map(x => [x.dataset.lim, Number(x.value)])) });
+      if (r?.ok) datos.limites = r.limites;
+      repinta('chats');
+      avisa(r?.ok ? 'Límites guardados' : 'No se pudieron guardar', r?.ok ? '' : r?.error || 'Sin respuesta del servidor.');
+    }
+  }
+  async function modo(boton) {
+    const linea = boton.dataset.linea, nuevo = boton.dataset.modo;
+    if (datos.bot.lineas[linea].modo === nuevo) return;
+    if (nuevo === 'active' && !await confirma('El bot contestará a clientes reales por ' + LINEAS[linea] + '.\n\n¿Encenderlo?', { si:'Encender' })) return;
+    const r = await llama({ action:'crmBot', operation:'set', linea, modo:nuevo });
+    const estado = await llama({ action:'crmBot', operation:'status' });
+    if (estado?.ok) datos.bot = estado;
+    repinta('atencion');
+    avisa(r?.ok ? 'Cambio guardado' : 'No se pudo cambiar', r?.ok ? '' : r?.error || 'Sin respuesta del servidor.');
+  }
+
+  return function montaConfig() {
+    if (!raiz) {
+      raiz = d.hueco('config', '<div class="hoja cf-hoja"><header class="cf-cab"><h1>Configuración</h1><input type="search" data-cf-busca placeholder="Buscar un ajuste" autocomplete="off" aria-label="Buscar un ajuste"></header>'
+        + '<div class="cf-marco"><nav class="cf-nav" aria-label="Apartados">' + SECCIONES.map(([id, t]) => '<button type="button" data-cf-sec="' + id + '">' + t + '</button>').join('') + '</nav>'
+        + '<div data-cf-cuerpo><p class="cf-aviso"><span class="cargando"></span> Cargando…</p></div></div></div>');
+      raiz.addEventListener('click', ev => {
+        const b = ev.target.closest('button'); if (!b) return;
+        if (b.dataset.cfSec) {
+          seccion = b.dataset.cfSec; busca = ''; raiz.querySelector('[data-cf-busca]').value = '';
+          try { localStorage.setItem('crm_cfg_cat', seccion); } catch (e) {}
+          if (datos) filtra();
+          return;
+        }
+        if (b.dataset.cfIr) return d.ir(b.dataset.cfIr);
+        if (b.dataset.modo) return void modo(b);
+        if ('cfReintenta' in b.dataset) void carga();
+      });
+      raiz.addEventListener('change', ev => { if (datos) void cambia(ev); });
+      raiz.querySelector('[data-cf-busca]').addEventListener('input', ev => { busca = ev.target.value; if (datos) filtra(); });
+    }
+    if (!SECCIONES.some(x => x[0] === seccion)) seccion = 'atencion';
+    void carga();
+  };
+}

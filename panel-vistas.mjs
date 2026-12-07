@@ -1,0 +1,84 @@
+// Piezas de pantalla sin estado: el menú por grupos, las citas dentro de cada día y el uso con teclado.
+// Cada entrada del menú reúne las pantallas del mismo trabajo: se despliegan en el menú y se cambian también con las pestañas de arriba.
+// [nombre de la entrada, [[pantalla, nombre de la pestaña], …]]
+export const GRUPOS_MENU = [
+  ['Atender', [
+    ['Conversaciones', [['conversations']]],
+    ['Estados', [['estados']]],
+    ['Hoy', [['hoy', 'Pendientes'], ['reminders', 'Tareas']]],
+    ['Agenda', [['agenda']]],
+  ]],
+  ['Vender', [
+    ['Ventas', [['cotizaciones', 'Cotizaciones'], ['funnel', 'Funnel'], ['combos', 'Combos']]],
+    ['Clientes', [['poscustomers', 'Clientes de caja'], ['satisfaccion', 'Satisfacción'], ['prospecting', 'Prospección']]],
+    ['Dashboard', [['dashboard']]],
+  ]],
+  ['Promocionar', [
+    ['Contenido', [['contenido', 'Planificador'], ['galeria', 'Galería de flyers']]],
+    ['Campañas', [['campanas', 'Campañas'], ['plantillas', 'Plantillas']]],
+    ['Anuncios', [['anuncios']]],
+  ]],
+  ['Ajustes', [
+    ['Empleado digital', [['bot']]],
+    ['Canales', [['canales']]],
+    ['Configuración', [['config', 'Ajustes'], ['diagnostics', 'Registro de errores']]],
+  ]],
+];
+
+// Una vista que no esté en ningún grupo sale en Ajustes: nunca desaparece del menú.
+export function agrupaMenu(vistas) {
+  const agrupadas = new Set(GRUPOS_MENU.flatMap(([, entradas]) => entradas.flatMap(([, pantallas]) => pantallas.map(([id]) => id))));
+  return GRUPOS_MENU.map(([nombre, entradas], i) => ({
+    nombre,
+    entradas: [...entradas.map(([entrada, pantallas]) => ({
+      nombre: entrada,
+      vistas: pantallas.map(([id, pestana]) => { const v = vistas.find(x => x.id === id); return v && { ...v, pestana: pestana || v.nombre }; }).filter(Boolean),
+    })).filter(e => e.vistas.length),
+    ...(i === GRUPOS_MENU.length - 1 ? vistas.filter(v => !agrupadas.has(v.id)).map(v => ({ nombre: v.nombre, vistas: [{ ...v, pestana: v.nombre }] })) : [])],
+  })).filter(g => g.entradas.length);
+}
+export const entradaDe = (grupos, id) => grupos.flatMap(g => g.entradas).find(e => e.vistas.some(v => v.id === id)) || null;
+
+// Los colores de la Agenda los fijó el dueño: verde, sesión hecha; amarillo, confirmada; gris, falta confirmar.
+export function estadoCita(x, { pasada = () => false } = {}) {
+  if (x.tipo === 'google') return { clase: 'gcal', texto: 'Google' };
+  if (x.tipo === 'recordatorio') return { clase: 'tarea', texto: 'Seguimiento' };
+  const s = String(x.c?.session_status || '').toLowerCase();
+  if (['asistio', 'realizada', 'hecha', 'completada'].includes(s)) return { clase: 'hecha', texto: 'Realizada' };
+  if (s === 'cancelada') return { clase: 'fuera', texto: 'Cancelada' };
+  if (s === 'no_asistio') return { clase: 'fuera', texto: 'No asistió' };
+  if (!x.firme || s === 'por_confirmar') return { clase: 'espera', texto: 'Por confirmar' };
+  return { clase: 'firme', texto: 'Confirmada', sinMarcar: pasada(x.iso) };
+}
+export const LEYENDA_AGENDA = [['hecha', 'Realizada'], ['firme', 'Confirmada'], ['espera', 'Por confirmar']];
+
+const PUNTOS_POR_DIA = 12;
+export function puntosDelDia(citas, { esc, hora, nombre }) {
+  const dibujo = citas.slice(0, PUNTOS_POR_DIA).map(x => {
+    const cuando = x.tipo === 'google' && x.todoElDia ? 'todo el día' : hora(x.iso) || 'sin hora', e = estadoCita(x);
+    return '<i class="' + e.clase + '" title="' + esc(cuando + ' · ' + (x.tipo === 'google' ? x.g?.titulo || 'Google' : nombre(x.c)) + ' · ' + e.texto) + '"></i>';
+  }).join('');
+  return '<span class="agpuntos">' + dibujo + (citas.length > PUNTOS_POR_DIA ? '<em>+' + (citas.length - PUNTOS_POR_DIA) + '</em>' : '') + '</span>';
+}
+
+// Flechas para moverse entre chats, Enter o espacio para abrir. Los botones de dentro conservan su propia tecla.
+export function teclaEnChats(ev, abre) {
+  const fila = ev.target;
+  if (!fila?.matches?.('[data-conv]')) return false;
+  if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abre(fila.dataset.conv); return true; }
+  const paso = ev.key === 'ArrowDown' ? 'nextElementSibling' : ev.key === 'ArrowUp' ? 'previousElementSibling' : '';
+  if (!paso || !fila[paso]) return false;
+  ev.preventDefault(); fila[paso].focus(); return true;
+}
+
+// El tabulador da la vuelta dentro del cuadro abierto en vez de irse a la pantalla de atrás.
+export function encierraFoco(ev, caja) {
+  if (ev.key !== 'Tab' || !caja) return;
+  const items = [...caja.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex="0"]')]
+    .filter(x => !x.disabled && x.offsetParent !== null);
+  if (!items.length) return;
+  const activo = caja.ownerDocument.activeElement, ultimo = items[items.length - 1];
+  if (!caja.contains(activo)) { ev.preventDefault(); items[0].focus(); }
+  else if (ev.shiftKey && (activo === items[0] || activo === caja)) { ev.preventDefault(); ultimo.focus(); }
+  else if (!ev.shiftKey && activo === ultimo) { ev.preventDefault(); items[0].focus(); }
+}

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createContext, runInContext } from 'node:vm';
+import { memoriaReciente, mismasFilas } from '../panel-fluidez.mjs';
 
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const original = page.slice(page.indexOf('function instante(v)'), page.indexOf('// Un mensaje sin fecha legible'));
@@ -116,6 +117,7 @@ function fixture({historical=false} = {}) {
     NEGOCIO:'dcarela', escuchaMsgId:chat.id, msgsDesdeServidor:false, auth:{ currentUser:{} },
     rosterCrmWeb:{ rows }, sucursalEnConsulta:branch=>branch!=='dcarela',
     buscaConv:id=>id===documentId?chat:null, pintaCuentas(){}, pintaChats(){}, pintaMensajes(){}, pintaComboCatalogo(){},
+    mismasFilas, MSGS_RECIENTES:memoriaReciente(5),
     citaHistorial:null, actualizaEstadoSincronizacion(){}, instanteMsg:m=>Date.parse(m.created_at),
     setTimeout(fn, ms){const id = Symbol(); reintentos.set(id, {fn, ms}); return id;},
     clearTimeout:id=>reintentos.delete(id),
@@ -196,7 +198,7 @@ test('la escucha y su respaldo consultan el alias y el ID de la ficha con el mis
   const {context, chat, documentId} = fixture({historical:true});
   const constraint = type => (...args) => ({type, args});
   Object.assign(context, {
-    db:{}, collection:(_db,name)=>name, query:(name,...constraints)=>({name,constraints}),
+    memoriaReciente, db:{}, collection:(_db,name)=>name, query:(name,...constraints)=>({name,constraints}),
     where:constraint('where'), select:constraint('select'), orderBy:constraint('orderBy'), limit:constraint('limit')
   });
   const start = page.indexOf('const CAMPOS_MENSAJE_CRM_WEB');

@@ -143,7 +143,7 @@
       if (worker) throw Error('Espera a que termine la subida actual.');
       const j = jobs.find(j => j.id === id && !j.server_id);
       if (!j) return;
-      await store.del(id); jobs = jobs.filter(j => j !== id); avisar();
+      await store.del(id); jobs = jobs.filter(x => x.id !== id); avisar();
     }
     return { init, add, run, sync, retry, remove, snapshot: () => jobs.slice() };
   }

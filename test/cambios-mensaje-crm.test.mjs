@@ -67,7 +67,7 @@ for (const page of ['index.html', 'v2.html']) {
         document: {createElement: () => menu},
         m: {wamid: 'msg-ficticio', direction, msg_type: 'text', created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString()},
         canalDe: () => 'whatsapp_qr', sel: {},
-        infoEliminado: () => false, redSocial: () => false,
+        infoEliminado: () => false, redSocial: () => false, seReacciona: () => available,
         CRM_WEB_RECUPERADO: true,
         ACCIONES_MENSAJE_WEB: {reactions: available, own_messages: available},
       });
@@ -76,7 +76,9 @@ for (const page of ['index.html', 'v2.html']) {
 
     const own = shown(true);
     for (const name of ['reaccionar', 'editar', 'retirar']) assert.equal(own.get(name)?.disabled, false);
-    for (const name of ['reenviar', 'borrar', 'citar']) assert.equal(own.get(name)?.disabled, true);
+    for (const name of ['reenviar', 'citar']) assert.equal(own.get(name)?.disabled, false);
+    // Eliminar solo en el CRM no existe en el servidor nuevo: no se ofrece.
+    assert.equal(own.has('borrar'), false);
     for (const name of ['reaccionar', 'editar', 'retirar']) assert.equal(shown(false).has(name), false);
     assert.equal(shown(true, 'in').has('editar'), false);
     assert.equal(shown(true, 'out', 20).has('editar'), false);

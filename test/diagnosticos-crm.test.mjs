@@ -68,3 +68,14 @@ test('compacta conexiones normales ya guardadas sin borrar fallos', () => {
   assert.deepEqual(Array.from(page.api.entries(),row=>row.type),
     ['live_ready','api_error','live_error','live_ready']);
 });
+
+test('el registro dice qué hacer y junta lo repetido con su comienzo', async () => {
+  const {agrupa, queHacer}=await import('../crm-diagnostics-view.mjs');
+  assert.match(queHacer({type:'api_error',action:'sendText',status:504}),/si el mensaje salió/);
+  assert.match(queHacer({type:'api_error',action:'data',status:401}),/vuelva a entrar/);
+  assert.match(queHacer({type:'api_error',action:'x',status:503,code:'migration_in_progress'}),/cerrada/);
+  const e={type:'sync_error',lane:'chat',equipo:'A',count:2};
+  const [uno,...resto]=agrupa([{...e,at:'2026-12-06T12:00:00Z'},{...e,at:'2026-12-06T10:00:00Z'}]);
+  assert.equal(resto.length,0);assert.equal(uno.count,4);assert.equal(uno.desde,'2026-12-06T10:00:00.000Z');
+  assert.equal(agrupa([{...e,at:'2026-12-06T12:00:00Z'},{...e,equipo:'B',at:'2026-12-06T12:00:00Z'}]).length,2);
+});

@@ -69,7 +69,8 @@ export function decode(raw){
 export const db={type:'firestore',app:{options:{projectId:'erikccarela'}}};
 export function docRef(path){return {type:'document',path,id:path.split('/').at(-1),firestore:db};}
 export function collectionRef(path){return {type:'collection',path,id:path.split('/').at(-1),firestore:db,constraints:[]};}
-export function snapshot(data){const ref=docRef(data.path),exists=!!data.exists;return {id:ref.id,ref,exists:()=>exists,data:()=>exists?decode({mapValue:{fields:data.fields}}):undefined,get:field=>field.split('.').reduce((v,k)=>v?.[k],exists?decode({mapValue:{fields:data.fields}}):undefined),metadata:{fromCache:false,hasPendingWrites:false},_wire:data};}
+// Descodifica una sola vez por documento; cada data() entrega su propia copia de primer nivel.
+export function snapshot(data){const ref=docRef(data.path),exists=!!data.exists;let leido;const lee=()=>exists?(leido??=decode({mapValue:{fields:data.fields}})):undefined;return {id:ref.id,ref,exists:()=>exists,data:()=>exists?{...lee()}:undefined,get:field=>field.split('.').reduce((v,k)=>v?.[k],lee()),metadata:{fromCache:false,hasPendingWrites:false},_wire:data};}
 export function querySnapshot(data,previous){const docs=(data.documents||[]).map(snapshot),old=new Map((previous?.docs||[]).map((d,i)=>[d.id,{d,i}]));return {docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false,hasPendingWrites:false},forEach:fn=>docs.forEach(fn),docChanges:()=>{
   const changes=[];docs.forEach((d,i)=>{const was=old.get(d.id);if(!was)changes.push({type:'added',doc:d,oldIndex:-1,newIndex:i});else if(JSON.stringify(was.d._wire)!==JSON.stringify(d._wire))changes.push({type:'modified',doc:d,oldIndex:was.i,newIndex:i});old.delete(d.id);});for(const {d,i} of old.values())changes.push({type:'removed',doc:d,oldIndex:i,newIndex:-1});return changes;
 }};}

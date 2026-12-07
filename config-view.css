@@ -1,0 +1,39 @@
+/* Configuración: una columna de filas separadas por líneas; los apartados a la izquierda. */
+.cf-hoja{max-width:1040px}
+.cf-cab{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+.cf-cab h1{margin:0}
+.cf-cab input{width:260px}
+.cf-marco{display:grid;grid-template-columns:200px minmax(0,1fr);gap:32px;align-items:start}
+.cf-nav{position:sticky;top:0;display:flex;flex-direction:column;gap:2px}
+.cf-nav button{text-align:left;border:0;background:none;color:var(--mut);padding:7px 10px;border-radius:6px;font:inherit;cursor:pointer}
+.cf-nav button:hover{background:var(--hover)}
+.cf-nav button.on{background:var(--hover);color:var(--ink);font-weight:600}
+.cf-sec[hidden],.cf-fila[hidden]{display:none}
+.cf-sec h2{margin:0 0 4px;font-size:16px;font-weight:600}
+.cf-sec h3{margin:24px 0 4px;font-size:14px;font-weight:600}
+.cf-sec+.cf-sec:not([hidden]){margin-top:28px}
+.cf-fila{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:12px 0;border-bottom:1px solid var(--line)}
+.cf-fila.cf-alta{align-items:flex-start;flex-direction:column;gap:10px}
+.cf-que{min-width:0;display:flex;flex-direction:column;gap:2px}
+.cf-que b{font-weight:600;font-size:14px}
+.cf-que span,.cf-nota,.cf-control i{font-style:normal;font-size:13px;color:var(--mut)}
+.cf-control{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.cf-control input[type=number]{width:84px;text-align:right;font-variant-numeric:tabular-nums}
+.cf-control input.cf-largo{width:min(380px,40vw)}
+.cf-control a.btn-linea{text-decoration:none}
+.cf-abierto{display:flex;align-items:center;gap:6px;font-size:13px}
+.cf-sw{appearance:none;width:36px;height:20px;margin:0;border-radius:999px;background:var(--line);position:relative;cursor:pointer}
+.cf-sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--panel);transition:transform .15s ease}
+.cf-sw:checked{background:var(--ink)}
+.cf-sw:checked::after{transform:translateX(16px)}
+.cf-sw:disabled{opacity:.5;cursor:default}
+.cf-etqs{display:flex;flex-wrap:wrap;gap:8px 16px}
+.cf-etq{display:flex;align-items:center;gap:6px;font-size:13px}
+.cf-etq small{color:var(--mut)}
+.cf-alta-usuario{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:560px}
+.cf-alta-usuario label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+.cf-alta-usuario button{justify-self:start}
+.cf-mas{margin-top:20px}
+.cf-mas summary{cursor:pointer;font-weight:600;font-size:14px}
+.cf-aviso{font-size:13px;color:var(--mut)}
+@media (max-width:900px){.cf-marco{grid-template-columns:minmax(0,1fr)}.cf-nav{position:static;flex-direction:row;flex-wrap:wrap}}

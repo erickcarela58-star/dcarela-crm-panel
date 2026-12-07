@@ -1,0 +1,145 @@
+/* v513: chat y ficha. Usa solo las fichas de color de la hoja principal; el modo oscuro sale solo. */
+
+/* --- Cabecera: una sola fila; el nombre abre la ficha --- */
+.conversacion .cabecera{flex-wrap:nowrap;gap:4px;min-height:58px;padding:8px 10px 8px 16px}
+.conversacion .cabecera .avwrap{margin-right:6px}
+.conversacion .cabecera .quien-chat{flex:1 1 0;min-width:90px;padding:3px 6px;border-radius:8px;text-align:left}
+.conversacion .cabecera .quien-chat:hover{background:var(--hover)}
+.conversacion .cabecera :is(.modo,.etapa-cab){margin-right:6px}
+.conversacion .cabecera .modo,.etapa-cab select{order:0;height:34px;padding:0 14px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);box-shadow:none;color:var(--fg);font:400 13px var(--tipo)}
+.conversacion .cabecera .modo:hover,.etapa-cab select:hover{background:var(--hover)}
+.conversacion .cabecera #btnModo{color:var(--fg)}
+.conversacion .cabecera .modo.atendido{border-color:currentColor;color:var(--ok)}
+.etapa-cab{flex:0 0 auto}
+.etapa-cab select{cursor:pointer;max-width:176px}
+.cabecera .mas .menu{min-width:216px}
+.cabecera .mas .menu hr,.adj-menu hr{height:1px;margin:4px 8px;border:0;background:var(--line)}
+.cabecera .mas .menu button:disabled{color:var(--mut);cursor:default}
+/* Con poco ancho se esconde el texto de quién atiende: queda el punto de color. */
+@container chat (max-width:640px){
+  .conversacion .cabecera #btnModo{font-size:0;gap:0;padding:0 12px}
+  .etapa-cab select{max-width:124px;padding:0 10px}
+}
+
+/* --- Sesión por confirmar o entrega abierta --- */
+.chat-flujo{gap:12px;padding:8px 16px;font-size:13px}
+.chat-flujo[hidden],.chat-flujo [hidden]{display:none}
+.chat-flujo .sesion-realizada{margin-left:auto}
+
+/* --- Caja de mensaje: el texto usa todo el ancho y los iconos se quedan abajo --- */
+.escribir{display:block;padding:8px 16px 12px;border:0;box-shadow:none;background:var(--wall)}
+.caja-msg{position:relative;display:flex;align-items:flex-end;gap:2px;padding:5px;border-radius:24px;background:var(--panel);box-shadow:0 0 0 1px var(--line)}
+.caja-msg:focus-within{box-shadow:0 0 0 1px var(--line2)}
+.caja-msg .adjuntos{gap:0;padding:0}
+.caja-msg .adj{width:38px;height:38px;flex:0 0 auto}
+.caja-msg .adj svg{width:22px;height:22px}
+#adjMas svg{transition:transform .15s var(--curva)}
+#adjMas[aria-expanded="true"]{background:var(--hover);color:var(--fg)}
+#adjMas[aria-expanded="true"] svg{transform:rotate(45deg)}
+.escribir .caja-msg textarea,.escribir .caja-msg textarea:focus{flex:1 1 0;min-width:0;height:38px;min-height:38px;max-height:160px;padding:9px 8px;
+  border:0;border-radius:0;background:transparent;box-shadow:none;outline:0;font-size:15px;line-height:20px}
+.caja-msg .enviar{width:38px;height:38px;background:var(--ink);color:var(--on-ink)}
+.caja-msg .enviar:hover:not(:disabled){background:var(--ink);opacity:.88}
+/* Vacío: micrófono. Con texto o archivos: enviar. */
+.caja-msg:has(textarea:placeholder-shown):not(.con-cola) #btnEnviar{display:none}
+.caja-msg.con-cola .mic,.caja-msg:has(textarea:not(:placeholder-shown)) .mic{display:none}
+.caja-msg:has(.grabando:not([hidden])) :is(.mic,#btnEnviar,.adjuntos,textarea){display:none}
+.escribir:has(.grabando:not([hidden])) .grabando .enviar{display:flex}
+.caja-msg .grabando{gap:8px;padding:0}
+.adj-menu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:40;width:250px;padding:6px;border-radius:10px;background:var(--panel);box-shadow:var(--sombra),0 0 0 1px var(--line)}
+.adj-menu[hidden]{display:none}
+.adj-menu button{display:flex;align-items:center;gap:12px;width:100%;height:38px;padding:0 10px;border-radius:6px;font-size:14px;text-align:left;color:var(--fg)}
+.adj-menu button:hover:not(:disabled),.adj-menu button:focus-visible{background:var(--hover);outline:0}
+.adj-menu button:disabled{color:var(--mut);opacity:.55;cursor:default}
+.adj-menu svg,.adj-menu .hd>i{flex:0 0 20px;width:20px;height:20px;color:var(--mut)}
+.adj-menu .hd>i{font:700 11px/20px var(--tipo);text-align:center}
+.adj-menu .hd>em{margin-left:auto;width:30px;height:18px;border-radius:9px;background:var(--line2);position:relative;transition:background .15s}
+.adj-menu .hd>em::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s var(--curva)}
+.adj-menu .hd.on>em{background:var(--ok)}
+.adj-menu .hd.on>em::after{transform:translateX(12px)}
+.caja-msg .emoji-pop{left:0;bottom:calc(100% + 8px);width:330px;border:0;border-radius:10px;box-shadow:var(--sombra),0 0 0 1px var(--line)}
+.emoji-grupo{text-transform:none;letter-spacing:0;font-weight:600;font-size:12px}
+.cola{padding:10px 16px 2px;background:var(--wall)}
+.pieza{border:0;background:var(--panel);box-shadow:0 0 0 1px var(--line);border-radius:8px}
+
+/* --- Respuesta citada, encima de la caja --- */
+.barra-cita{margin:0 16px;padding:8px 10px;border:0;border-radius:10px;background:var(--panel);box-shadow:0 0 0 1px var(--line)}
+.barra-cita .ctexto{display:grid;gap:1px;white-space:normal}
+.barra-cita .ctexto b{font-size:12.5px;font-weight:600;color:var(--ok)}
+.barra-cita .ctexto span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.barra-cita img{width:38px;height:38px;border-radius:6px;object-fit:cover;flex:none}
+.barra-cita img[hidden]{display:none}
+
+/* --- Los mensajes usan el ancho que haya: con la ficha cerrada se ensanchan --- */
+.mensajes{padding-inline:clamp(16px,4cqi,64px)}
+.globo{max-width:min(74%,980px)}
+
+/* --- Mensajes: responder y reaccionar junto a la burbuja --- */
+.gq{position:absolute;top:50%;display:flex;gap:2px;padding:0 6px;transform:translateY(-50%);opacity:0;pointer-events:none;transition:opacity .1s}
+.globo.entra .gq{left:100%}
+.globo.sale .gq{right:100%;flex-direction:row-reverse}
+.globo:hover .gq,.globo:focus-within .gq{opacity:1;pointer-events:auto}
+.gq button{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--panel);color:var(--mut);box-shadow:0 0 0 1px var(--line)}
+.gq button:hover{color:var(--fg)}
+.gq svg{width:17px;height:17px}
+.modo-seleccion .gq{display:none}
+.reac-tira{position:absolute;bottom:calc(100% + 6px);z-index:25;display:flex;gap:2px;padding:5px;border-radius:24px;background:var(--panel);box-shadow:var(--sombra),0 0 0 1px var(--line)}
+.reac-tira.abajo{bottom:auto;top:calc(100% + 6px)}
+.globo.entra .reac-tira{left:0}
+.globo.sale .reac-tira{right:0}
+.reac-tira button{width:38px;height:38px;border-radius:50%;font-size:23px;line-height:1}
+.reac-tira button:hover,.reac-tira button.puesta{background:var(--hover)}
+.globo .mreacciones{position:absolute;bottom:-14px;right:8px;gap:0;padding:2px 5px;border-radius:12px;background:var(--panel);box-shadow:0 0 0 1px var(--line);z-index:1}
+.globo .mreacciones span{min-height:0;padding:1px 2px;border:0;background:none;font-size:14px}
+.globo:has(.mreacciones){margin-bottom:16px}
+.globo .reenviado{display:flex;align-items:center;gap:4px;font-size:12px;font-style:italic;color:var(--meta)}
+.globo .reenviado svg{width:13px;height:13px}
+
+/* --- Ficha --- */
+.ficha{width:min(340px,27vw)}
+.ficha .cabeza{min-height:58px;padding:0 10px 0 18px;border-bottom:1px solid var(--line)}
+#cerrarFicha{width:32px;height:32px;border-radius:50%;color:var(--mut);font-size:18px}
+#cerrarFicha:hover{background:var(--hover);color:var(--fg)}
+.ficha .cuerpo{padding:0 0 26px}
+.fc-cliente{gap:16px;padding:18px}
+.fc-cab .avwrap,.fc-cab .avwrap>*{width:52px;height:52px}
+.fc-cab .avwrap>*{font-size:18px}
+.fc-nombre{justify-items:start}
+.fc-nombre b{max-width:100%;font-weight:600}
+.fc-copia{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--mut);text-align:left}
+.fc-copia:hover{color:var(--fg);text-decoration:underline;text-underline-offset:3px}
+.fc-acciones{display:grid;grid-template-columns:repeat(4,1fr);margin:0 -6px}
+.fc-acciones button{display:grid;justify-items:center;gap:5px;padding:9px 2px;border-radius:8px;font-size:12px;color:var(--fg)}
+.fc-acciones button:hover{background:var(--hover)}
+.fc-acciones svg{width:21px;height:21px}
+.fc-pasos{display:grid;grid-template-columns:repeat(6,1fr);gap:3px}
+.fc-pasos button{height:22px;padding:9px 0;background-clip:content-box;background-color:var(--line2);border-radius:0}
+.fc-pasos button:is(.hecho,.aqui){background-color:var(--ink)}
+.fc-pasos button:hover{padding:7px 0}
+.fc-pie{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;font-size:13px}
+.fc-pie b{font-weight:600}
+.fc-pie button{color:var(--accent);font-size:13px}
+.fc-pie button:hover{text-decoration:underline;text-underline-offset:3px}
+.fc-trato{display:grid;gap:7px;margin:0;font-size:13px}
+.fc-trato div{display:grid;grid-template-columns:92px 1fr;gap:8px}
+.fc-trato dt{color:var(--mut)}
+.fc-trato dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.fc-datos{display:grid;gap:8px}
+.fc-catalogo{margin:0 18px 16px}
+#ficha .grupo{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;background:none;overflow:visible}
+#ficha .grupo>summary{padding:13px 18px;font-size:13.5px;font-weight:600;letter-spacing:0}
+#ficha .grupo .dentro{padding:0 18px 16px}
+#ficha .ficha-pers{margin:0;padding:14px 18px;border-top:1px solid var(--line)}
+
+/* Cabecera estrecha (ficha abierta en pantallas medianas): buscar pasa al menú, agendar queda en la ficha y «Atendido» en un icono. */
+.conversacion .cabecera{container-type:inline-size;position:relative;z-index:6}
+#masBuscar{display:none}
+@container (max-width:600px){
+  .cabecera>*{margin-left:0;margin-right:0}
+  .cabecera #btnBuscaChat,.cabecera #btnAgendar{display:none}
+  .cabecera #masBuscar{display:block}
+  .cabecera #btnAtendido{width:34px;padding:0;font-size:0;flex:0 0 34px}
+  .cabecera #btnAtendido::before{content:"✓";font-size:15px}
+  .cabecera{gap:6px}
+}
+@container (max-width:430px){ .cabecera .etapa-cab{display:none} }

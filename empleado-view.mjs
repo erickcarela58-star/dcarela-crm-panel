@@ -1,0 +1,151 @@
+// Trabajo del empleado digital: informe del turno, encargos, autonomía y tarjetas que un administrador aprueba.
+const TIPOS = Object.freeze({
+  mensaje: { grupo:'Mensajes a clientes', aprobar:'Enviar', solo:'Le escribirá a clientes de uno en uno, en horario laboral.' },
+  campana: { grupo:'Campañas', aprobar:'Iniciar campaña', solo:'Enviará un mismo mensaje a un grupo, de uno en uno y en horario laboral.' },
+  estado: { grupo:'Estados de WhatsApp', aprobar:'Publicar Estado', solo:'Publicará flyers que usted ya aprobó, para todos los clientes.' },
+  marketplace: { grupo:'Marketplace', aprobar:'Publicar en Marketplace', solo:'Publicará productos de la Caja con flyers que usted ya aprobó.' },
+  pausa: { grupo:'Anuncios', aprobar:'Pausar anuncio', siempre:'Revisa las cifras cada turno. Pausar un anuncio le pide permiso siempre; presupuestos y campañas nuevas los maneja usted.' },
+  publicacion: { grupo:'Ideas para el Planificador', aprobar:'Pasar al Planificador', solo:'Guardará ideas en el Planificador, sin publicarlas.' },
+  segmento: { grupo:'Segmentos', aprobar:'Poner etiqueta', solo:'Pondrá etiquetas a grupos de clientes.' },
+  tarea: { grupo:'Tareas del equipo', aprobar:'Crear tarea', solo:'Creará tareas para el equipo.' },
+});
+const A_LA_CALLE = new Set(['mensaje', 'campana', 'estado', 'marketplace']);
+const cuantos = n => Number(n) + (Number(n) === 1 ? ' cliente' : ' clientes');
+const CANAL = Object.freeze({ instagram:'Instagram', facebook:'Facebook', whatsapp_estado:'Estado de WhatsApp', tiktok:'TikTok' });
+const LINEA = Object.freeze({ web:'WhatsApp Web', oficial:'WhatsApp oficial' });
+const LARGO_ENCARGO = 600, LARGO_INDICACIONES = 1500;
+const cuando = v => v ? new Date(v).toLocaleString('es-DO', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }) : '';
+const dinero = (n, moneda) => String(moneda || '').replace(/[^A-Z]/g, '') + ' ' + Number(n || 0).toFixed(2);
+const dolares = n => 'US$' + Number(n || 0).toFixed(2);
+
+function detalle(p, esc) {
+  const d = p.datos;
+  if (p.tipo === 'mensaje') return (d.dijo ? '<p class="emp-dijo">Último mensaje: «' + esc(d.dijo) + '»</p>' : '')
+    + '<textarea data-emp-texto rows="4" maxlength="2000" aria-label="Mensaje para revisar">' + esc(d.texto) + '</textarea>'
+    + '<p class="emp-dato">Sale por ' + LINEA[d.linea] + ' · <button type="button" class="emp-enlace" data-emp-chat="' + esc(d.conversacion) + '">Abrir chat</button></p>';
+  if (p.tipo === 'publicacion') return '<p class="emp-texto">' + esc(d.texto) + '</p><p class="emp-dato">' + esc(CANAL[d.canal] || d.canal) + ' · ' + esc(d.fecha) + ' ' + esc(d.hora) + '</p>'
+    + '<p class="emp-dato">Foto o video: ' + esc(d.idea_visual) + '</p>';
+  if (p.tipo === 'campana') return '<p class="emp-texto">' + esc(d.ejemplo) + '</p><p class="emp-dato">Cada quien la recibe con su nombre · ' + cuantos(d.personas) + '</p>';
+  if (p.tipo === 'estado') return '<p class="emp-texto">' + esc(d.texto) + '</p><p class="emp-dato">Para todos los clientes · <button type="button" class="emp-enlace" data-emp-flyer>Ver flyer</button></p>';
+  if (p.tipo === 'marketplace') return '<p class="emp-texto">' + esc(d.descripcion) + '</p><p class="emp-dato">' + esc(d.nombre) + ' · RD$' + Number(d.precio).toLocaleString('es-DO') + ' · <button type="button" class="emp-enlace" data-emp-flyer>Ver flyer</button></p>';
+  if (p.tipo === 'pausa') return '<p class="emp-dato">' + esc(d.campana) + ' · 7 días: ' + dinero(d.gasto, d.moneda) + ' y ' + Number(d.conversaciones) + (Number(d.conversaciones) === 1 ? ' conversación' : ' conversaciones') + '</p>';
+  if (p.tipo === 'segmento') return '<p class="emp-dato">' + cuantos(d.personas) + ' con la etiqueta «' + esc(d.etiqueta) + '»</p>';
+  return (d.detalle ? '<p class="emp-texto">' + esc(d.detalle) + '</p>' : '') + '<p class="emp-dato">Para el ' + esc(d.fecha) + '</p>';
+}
+
+const avanceDe = a => a.enviados + ' de ' + a.total + ' enviados' + (a.omitidos ? ' · ' + a.omitidos + ' sin enviar' : '') + (a.faltan ? ' · faltan ' + a.faltan : '');
+function pintaHecha(p, esc) {
+  const a = p.datos.avance;
+  return '<li class="emp-hecha"><b>' + esc(p.titulo) + '</b><span>' + (p.solo ? '<i class="chip medio">decidió solo</i> ' : '') + esc(a ? avanceDe(a) : p.resultado || 'Haciéndose…') + '</span><time>' + esc(cuando(p.decidida_at)) + '</time>'
+    + (a?.faltan ? '<button type="button" class="btn-linea" data-emp-detiene="' + esc(p.id) + '">Detener</button>' : '') + '</li>';
+}
+function pintaAutonomia(datos, esc) {
+  return '<section class="bot-linea emp-grupo emp-autonomia"><header><div><h2>Qué puede decidir solo</h2></div></header><ul>'
+    + Object.entries(TIPOS).map(([tipo, info]) => info.siempre ? '<li><div><b>' + info.grupo + '</b><span>' + info.siempre + '</span></div><i class="chip medio">siempre pide permiso</i></li>' : '<li><div><b>' + info.grupo + '</b><span>' + info.solo + ' Máximo ' + (tipo === 'campana' ? datos.campanaDia + ' mensajes' : Number(datos.soloDia[tipo])) + ' al día.</span></div>'
+      + '<div class="segmento" role="group" aria-label="' + info.grupo + '">' + [[false, 'Pide permiso'], [true, 'Decide solo']].map(([solo, nombre]) => '<button type="button" data-emp-solo="' + tipo + '" data-emp-valor="' + solo + '" aria-pressed="' + (datos.solo[tipo] === solo) + '"' + (datos.solo[tipo] === solo ? ' class="on"' : '') + '>' + nombre + '</button>').join('') + '</div></li>').join('')
+    + '</ul><form data-emp-indicaciones><label for="emp-indicaciones"><b>Indicaciones fijas</b></label><textarea id="emp-indicaciones" name="indicaciones" rows="3" maxlength="' + LARGO_INDICACIONES + '" placeholder="Ej.: publique todos los días un producto en Marketplace y un Estado; escriba primero a quienes piden XV años">' + esc(datos.indicaciones) + '</textarea>'
+    + '<div class="emp-pie"><span class="emp-dato">Las lee en cada turno.</span><button class="btn-linea">Guardar indicaciones</button></div></form></section>';
+}
+
+export function pintaEmpleado(datos, esc) {
+  const turno = datos.turnos[0], abiertas = datos.propuestas.filter(p => p.estado === 'propuesta'), hechas = datos.propuestas.filter(p => p.estado !== 'propuesta');
+  const parado = datos.trabajando || !datos.conClaude || datos.usdMes >= datos.topeUsd;
+  const aviso = !datos.conClaude ? 'Falta la clave de Claude: todavía no puede trabajar.' : datos.usdMes >= datos.topeUsd ? 'Llegó al tope de créditos del mes.' : '';
+  const informe = datos.trabajando ? '<p role="status"><span class="cargando"></span> Está revisando el CRM. Puede tardar varios minutos.</p>'
+    : turno ? '<p class="emp-informe">' + esc(turno.informe) + '</p><p class="emp-dato">' + (turno.estado === 'fallido' ? 'Turno incompleto · ' : '') + esc(cuando(turno.fin || turno.inicio)) + ' · ' + dolares(turno.usd) + '</p>'
+    : '<p class="bot-vacio">Todavía no ha trabajado ningún turno.</p>';
+  const tarjeta = p => '<article class="emp-tarjeta" data-emp-id="' + esc(p.id) + '"><h3>' + esc(p.titulo) + '</h3>' + (p.motivo ? '<p class="emp-motivo">' + esc(p.motivo) + '</p>' : '') + detalle(p, esc)
+    + '<footer><button type="button" class="btn-linea" data-emp-decide="no">Descartar</button><button type="button" class="btn-solido" data-emp-decide="si">' + TIPOS[p.tipo].aprobar + '</button></footer></article>';
+  const grupos = Object.entries(TIPOS).map(([tipo, info]) => {
+    const lista = abiertas.filter(p => p.tipo === tipo);
+    return lista.length ? '<section class="emp-grupo"><h2>' + info.grupo + ' · ' + lista.length + '</h2><div class="emp-tarjetas">' + lista.map(tarjeta).join('') + '</div></section>' : '';
+  }).join('');
+  return '<div class="bot-lineas"><section class="bot-linea"><header><div><h2>Último turno</h2></div></header>' + informe + '</section>'
+    + '<section class="bot-linea"><header><div><h2>Darle un encargo</h2></div></header><form data-emp-encargo><textarea name="encargo" rows="3" maxlength="' + LARGO_ENCARGO + '" aria-label="Encargo" placeholder="Ej.: busque a quienes preguntaron por XV años y no reservaron"' + (parado ? ' disabled' : '') + '></textarea>'
+    + '<div class="emp-pie"><label class="emp-diario"><input type="checkbox" data-emp-activo' + (datos.activo ? ' checked' : '') + '> Turno diario, de lunes a sábado a las 8:30</label><button class="btn-solido"' + (parado ? ' disabled' : '') + '>Ponerlo a trabajar</button></div></form>'
+    + (aviso ? '<p class="bot-aviso">' + aviso + '</p>' : '') + '<p>Claude este mes: <b>' + dolares(datos.usdMes) + '</b> de ' + dolares(datos.topeUsd) + '</p></section></div>'
+    + (grupos || '<section class="bot-lista emp-grupo"><h2>Por aprobar</h2><p class="bot-vacio">No hay propuestas pendientes.</p></section>')
+    + (hechas.length ? '<section class="bot-lista emp-grupo"><h2>Hechas</h2><ul>' + hechas.map(p => pintaHecha(p, esc)).join('') + '</ul></section>' : '')
+    + pintaAutonomia(datos, esc);
+}
+
+export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible, sinPermiso }) {
+  let raiz = null, datos = null, turno = 0, ocupado = false;
+  // Lo que se está escribiendo no se pierde cuando la pantalla se actualiza sola.
+  function pinta() {
+    const textos = new Map([...raiz.querySelectorAll('[data-emp-id]')].map(t => [t.dataset.empId, t.querySelector('[data-emp-texto]')]).filter(([, t]) => t && t.value !== t.defaultValue).map(([id, t]) => [id, t.value]));
+    const encargo = raiz.querySelector('[name=encargo]')?.value || '', previas = raiz.querySelector('[name=indicaciones]'), indicaciones = previas && previas.value !== previas.defaultValue ? previas.value : null;
+    raiz.innerHTML = pintaEmpleado(datos, esc);
+    raiz.querySelectorAll('[data-emp-id]').forEach(t => { if (textos.has(t.dataset.empId)) t.querySelector('[data-emp-texto]').value = textos.get(t.dataset.empId); });
+    raiz.querySelector('[name=encargo]').value = encargo;
+    if (indicaciones !== null) raiz.querySelector('[name=indicaciones]').value = indicaciones;
+  }
+  async function pide(cuerpo, hecho) {
+    if (ocupado) return;
+    ocupado = true; turno++;
+    raiz.querySelectorAll('button,input').forEach(b => { b.disabled = true; });
+    const r = await llama({ action:'crmEmpleado', ...cuerpo });
+    ocupado = false;
+    if (r?.ok) { datos = r; if (cuerpo.operation === 'trabaja') raiz.querySelector('[name=encargo]').value = ''; if (cuerpo.operation === 'indicaciones') raiz.querySelector('[name=indicaciones]').value = raiz.querySelector('[name=indicaciones]').defaultValue; pinta(); avisa('Listo', hecho); return; }
+    await carga(); avisa('No se pudo completar', r?.error || 'Sin respuesta del servidor.');
+  }
+  async function carga() {
+    if (ocupado) return;
+    const mio = ++turno, r = await llama({ action:'crmEmpleado', operation:'status' });
+    if (mio !== turno) return;
+    if (r?.ok) { datos = r; if (!raiz.contains(document.activeElement) || document.activeElement.tagName !== 'TEXTAREA') pinta(); return; }
+    if (r?.status === 403) return sinPermiso();
+    if (datos) return pinta();
+    raiz.innerHTML = '<div class="bot-vacio" role="alert"><p>No se pudo consultar al empleado digital. ' + esc(r?.error || 'Sin respuesta del servidor.') + '</p><button type="button" class="btn-linea" data-emp-reintenta>Reintentar</button></div>';
+  }
+  async function decide(boton) {
+    const tarjeta = boton.closest('[data-emp-id]'), id = tarjeta.dataset.empId, p = datos.propuestas.find(x => x.id === id), aprobar = boton.dataset.empDecide === 'si';
+    if (!aprobar) return pide({ operation:'decide', id, aprobar }, 'Propuesta descartada.');
+    const texto = tarjeta.querySelector('[data-emp-texto]')?.value.trim();
+    if (p.tipo === 'mensaje') {
+      if (!texto) return avisa('Falta el mensaje', 'Escriba el texto antes de enviarlo.');
+      if (!await confirma('Se enviará por ' + LINEA[p.datos.linea] + ':\n\n' + texto, { si:'Enviar' })) return;
+    }
+    if (p.tipo === 'campana' && !await confirma('Se enviará a ' + cuantos(p.datos.personas) + ', hasta ' + datos.campanaDia + ' al día:\n\n' + p.datos.ejemplo, { si:'Iniciar' })) return;
+    if (p.tipo === 'estado' && !await confirma('El Estado saldrá para todos los clientes:\n\n' + p.datos.texto, { si:'Publicar' })) return;
+    if (p.tipo === 'marketplace' && !await confirma('Se publicará en Marketplace:\n\n' + p.datos.titulo + ' · RD$' + Number(p.datos.precio).toLocaleString('es-DO'), { si:'Publicar' })) return;
+    if (p.tipo === 'pausa' && !await confirma('Se pausará en Meta:\n\n' + p.titulo, { si:'Pausar' })) return;
+    return pide({ operation:'decide', id, aprobar, ...(p.tipo === 'mensaje' ? { texto } : {}) }, TIPOS[p.tipo].aprobar + ': hecho.');
+  }
+  async function verFlyer(boton) {
+    const tarjeta = boton.closest('[data-emp-id]');
+    boton.disabled = true;
+    const r = await llama({ action:'crmEmpleado', operation:'flyer', id: tarjeta.dataset.empId });
+    if (!r?.ok) { boton.disabled = false; return avisa('No se pudo ver el flyer', r?.error || 'Sin respuesta del servidor.'); }
+    const img = document.createElement('img');
+    Object.assign(img, { className:'emp-flyer', alt:'Flyer aprobado', src: r.imagen });
+    boton.closest('p').before(img); boton.remove();
+  }
+  async function autonomia(tipo, solo) {
+    if (datos.solo[tipo] === solo) return;
+    const info = TIPOS[tipo];
+    if (solo && A_LA_CALLE.has(tipo) && !await confirma(info.grupo + ': ' + info.solo + '\n\nNo le pedirá permiso antes. ¿Dejar que decida solo?', { si:'Decide solo' })) return;
+    return pide({ operation:'solo', tipo, solo }, info.grupo + (solo ? ': decide solo.' : ': pide permiso.'));
+  }
+  return {
+    carga,
+    monta(nodo) {
+      raiz = nodo;
+      raiz.addEventListener('click', ev => {
+        const b = ev.target.closest('button');
+        if (!b) return;
+        if (b.dataset.empChat) return abreChat(b.dataset.empChat);
+        if ('empFlyer' in b.dataset) return void verFlyer(b);
+        if (b.dataset.empSolo) return void autonomia(b.dataset.empSolo, b.dataset.empValor === 'true');
+        if (b.dataset.empDetiene) return void pide({ operation:'detiene', id: b.dataset.empDetiene }, 'Campaña detenida.');
+        if (b.dataset.empDecide) return void decide(b);
+        if ('empReintenta' in b.dataset) void carga();
+      });
+      raiz.addEventListener('change', ev => {
+        if ('empActivo' in ev.target.dataset) void pide({ operation:'activo', activo: ev.target.checked }, ev.target.checked ? 'Trabajará cada mañana.' : 'Ya no hará turnos solo.');
+      });
+      raiz.addEventListener('submit', ev => { ev.preventDefault(); if ('empIndicaciones' in ev.target.dataset) return void pide({ operation:'indicaciones', texto: ev.target.indicaciones.value.trim() }, 'Indicaciones guardadas.'); void pide({ operation:'trabaja', encargo: ev.target.encargo.value.trim() }, 'Ya está trabajando.'); });
+      setInterval(() => { if (visible() && datos) void carga(); }, 30_000);
+    },
+  };
+}
