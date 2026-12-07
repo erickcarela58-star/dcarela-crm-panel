@@ -3862,7 +3862,7 @@ import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos,
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
-import { creaCanales } from './canales-view.mjs?v=513';
+import { creaCanales } from './canales-view.mjs?v=514';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=513';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=513';
@@ -4563,6 +4563,7 @@ function dibujaConversaciones(s){
       .sort((a,b) => String(b.last_message_at||'').localeCompare(String(a.last_message_at||'')));
     // Un cambio de conexión o un sondeo idéntico no reconstruye cientos de filas.
     if (siguientes.length && mismasFilas(siguientes, CONVS_TODAS)) { actualizaEstadoSincronizacion(); return; }
+    const primeraCarga = !CONVS_TODAS.length && siguientes.length > 0;
     CONVS_TODAS = siguientes;
     // Un unico punto donde se separa lo vivo de lo oculto. Asi cada vista y cada contador cuenta
     // lo mismo que se ve, sin repetir el filtro en veinte sitios (y olvidarlo en alguno).
@@ -4578,6 +4579,8 @@ function dibujaConversaciones(s){
     if (vistaActual === 'hoy') pintaHoy();
     if (vistaActual === 'agenda') pintaAgenda();
     if (vistaActual === 'reminders') pintaRecordatorios();
+    // Canales abierto al recargar se pintaba sin chats y se quedaba en «0 chats».
+    if (vistaActual === 'canales' && primeraCarga) pintaCanales();
     // Limpieza abierta de golpe (recargar en #limpieza) se pintaba antes de que llegaran los chats y se quedaba en «Nada que limpiar». Se repinta solo si cambio
     // cuantos hay, para no borrar el mensaje que se este escribiendo.
     if (vistaActual === 'limpieza' && $('limpiezaCuerpo') && CONVS.filter(enElOlvido).length !== LIMPIEZA_N) pintaLimpieza();
@@ -4894,7 +4897,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-07-crm-v513-rediseno';
+const VERSION_CARGADA = '2026-12-07-crm-v514-canales';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){

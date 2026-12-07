@@ -93,7 +93,7 @@ export function creaCanales(d) {
     const mio = ++turno;
     if (!cont.firstElementChild) cont.innerHTML = '<p class="bajada">Comprobando los canales…</p>';
     const [oficial, puente, web, audiencia, bot, marketplace] = await Promise.all([llama({ action: 'transportStatus' }), llama({ action: 'bridgeStatus' }),
-      llama({ action: 'waWebStatus', sucursal_de_trabajo: 'dcarela', ...(comprobar ? { probe: true } : {}) }), llama({ action: 'statusAudience', dias: 180 }), llama({ action: 'crmBot', operation: 'estado' }), d.leidoMarketplace()]);
+      llama({ action: 'waWebStatus', sucursal_de_trabajo: 'dcarela', ...(comprobar ? { probe: true } : {}) }), llama({ action: 'statusAudience', dias: 180 }), llama({ action: 'crmBot', operation: 'status' }), d.leidoMarketplace()]);
     if (mio !== turno || !$('canalesLista')) return;
     let p = puente.ok ? puente.bridge || puente : {};
     if (!puente.ok && web.ok) p = { status: web.state === 'connected' ? 'connected' : 'disconnected', connected_phone: web.line, last_linked_phone: web.line, host_online: web.verified === true, host_last_seen_at: web.observedAt || null, paused: web.paused === true };

@@ -43,3 +43,12 @@ test('la tabla escapa los textos y deja los chats guardados a mano', () => {
   assert.match(html, /data-ver-bandeja="instagram">Ver 4 guardados/);
   for (const id of ['bridgePairBtn', 'bridgePauseBtn', 'bridgeActivateBtn', 'bridgeHistoryBtn', 'bridgeRebuildBtn', 'bridgeLogoutBtn', 'bridgeCancelPair']) assert.equal(html.split('id="' + id + '"').length, 2, id);
 });
+
+test('pide el estado del bot con la operación que el servidor admite', async () => {
+  const { creaCanales } = await import('../canales-view.mjs');
+  const pedidas = [], caja = { firstElementChild: null, innerHTML: '' };
+  const vista = creaCanales({ $: () => caja, esc: String, llama: async c => { pedidas.push(c); return { ok: false }; }, chats: () => [], canalDe: () => '', telefono: String,
+    logos: {}, accesos: {}, numeroOficial: '', numeroWeb: '', redesActivas: () => false, leidoMarketplace: async () => '', motivoPausa: () => '', linea: { pon() {} } });
+  await vista.pinta();
+  assert.equal(pedidas.find(c => c.action === 'crmBot').operation, 'status');
+});
