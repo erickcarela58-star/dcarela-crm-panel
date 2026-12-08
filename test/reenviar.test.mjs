@@ -22,6 +22,15 @@ test('WhatsApp Web y las demás redes salen como antes', () => {
   assert.deepEqual(reenviaMensaje({ id: 'm1', body: 'Hola' }, 'ig').cuerpo, { action: 'sendText', conversation_id: 'ig', body: 'Hola' });
 });
 
+test('un mensaje guardado sin «id» dentro conserva el de su documento', () => {
+  const filas = new Function('instanteMsg', trozo(/function filasDeMensajes\(s\)\{[\s\S]*?\n}\n/) + 'return filasDeMensajes;')(() => 0);
+  const doc = (id, data) => ({ id, data: () => data });
+  const [sin, con] = filas({ docs: [doc('d1', { wamid: 'w1' }), doc('d2', { id: 'm2' })] });
+  assert.equal(reenviaMensaje(sin, 'oficial').cuerpo.message_id, 'd1');
+  assert.equal(reenviaMensaje(sin, 'web').cuerpo.message_id, 'd1');
+  assert.equal(con.id, 'm2');
+});
+
 test('al reenviar un archivo aparecen los chats de las dos líneas de WhatsApp', () => {
   const filtro = trozo(/\.filter\(c => !conArchivo \|\| [^\n]*\)\n/).trim().replace(/^\.filter\(/, '').replace(/\)$/, '');
   const pasa = new Function('conArchivo', 'canalDe', 'return ' + filtro)(true, canalDe);
