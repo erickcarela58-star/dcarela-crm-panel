@@ -3768,7 +3768,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 <link rel="stylesheet" href="./crm-rediseno.css?v=513">
 <link rel="stylesheet" href="./crm-chat.css?v=513">
 <link rel="stylesheet" href="./config-view.css?v=513">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=520","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=520","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=520"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=521","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=521","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=521"}}</script>
 </head>
 <body>
 
@@ -3866,7 +3866,7 @@ import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos,
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
-import { creaCanales } from './canales-view.mjs?v=520';
+import { creaCanales } from './canales-view.mjs?v=521';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=513';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=513';
@@ -4902,7 +4902,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-08-crm-v520-reenviar';
+const VERSION_CARGADA = '2026-12-08-crm-v521-avisos';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5058,7 +5058,8 @@ const AVISOS_CLAVE = 'dcarela-avisos-v1';
 const AVISOS_BASE = { sonido:{ whatsapp_cloud:'whatsapp', whatsapp_qr:'whatsapp', whatsapp:'whatsapp', instagram:'doble', facebook:'doble' }, noMolestar:{ activo:false, desde:'22:00', hasta:'07:00' }, hasta:0 };
 // v332: el dueño lo oía muy bajo (seno a 0,18). Ahora la ganancia es 0,5 con forma triangular, que se oye más en altavoces de
 // portátil, y el tono «WhatsApp» (dos notas cortas que suben) es el predeterminado de los dos números.
-const TONOS_AVISO = { whatsapp:[[1046, .07], [1568, .12]], suave:[[880, .14]], doble:[[880, .1], [1175, .14]], campana:[[1319, .18], [988, .3]], ninguno:[] };
+// 8/12/2026: el predeterminado («whatsapp») pasa a campanitas: tres notas de campana que se solapan (tono propio, no el de Apple).
+const TONOS_AVISO = { whatsapp:[[1175, .35], [1568, .35], [2349, .6]], suave:[[880, .14]], doble:[[880, .1], [1175, .14]], campana:[[1319, .18], [988, .3]], ninguno:[] };
 const VOLUMEN_AVISO = .5;
 function leeAvisos(){
   let v = null;
@@ -5082,20 +5083,24 @@ function suenaTono(nombre){
   try {
     const ac = (audioAviso ||= new (window.AudioContext || window.webkitAudioContext)());
     if (ac.state === 'suspended') void ac.resume();
+    const campanitas = nombre === 'whatsapp';
     let t = ac.currentTime + .02;
     for (const [hz, dur] of notas) {
-      const o = ac.createOscillator(), g = ac.createGain();
-      o.type = 'triangle'; o.frequency.value = hz;
-      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(VOLUMEN_AVISO, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-      o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + .02);
-      t += dur + .03;
+      // El timbre de campana es la nota más un armónico desafinado que se apaga antes.
+      for (const [veces, fuerza, largo] of campanitas ? [[1, 1, 1], [2.76, .22, .4]] : [[1, 1, 1]]) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = campanitas ? 'sine' : 'triangle'; o.frequency.value = hz * veces;
+        g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(VOLUMEN_AVISO * fuerza, t + (campanitas ? .005 : .015)); g.gain.exponentialRampToValueAtTime(.0001, t + dur * largo);
+        o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur * largo + .02);
+      }
+      t += campanitas ? .11 : dur + .03;
     }
   } catch (e) { /* sin audio: queda el aviso visual */ }
 }
 function pintaAvisosLocal(){
   const cont = $('avisosLocal'); if (!cont) return;
   const a = leeAvisos();
-  const opciones = (actual) => [['whatsapp', 'WhatsApp'], ['suave', 'Suave'], ['doble', 'Doble'], ['campana', 'Campana'], ['ninguno', 'Sin sonido']]
+  const opciones = (actual) => [['whatsapp', 'Campanitas'], ['suave', 'Suave'], ['doble', 'Doble'], ['campana', 'Campana'], ['ninguno', 'Sin sonido']]
     .map(([id, t]) => '<option value="' + id + '"' + (id === actual ? ' selected' : '') + '>' + t + '</option>').join('');
   const silencio = avisosSilenciados();
   const fila = (nombre, control) => '<div class="cf-fila"><div class="cf-que"><b>' + nombre + '</b></div><div class="cf-control">' + control + '</div></div>';
@@ -5210,14 +5215,8 @@ function burbujaAtencion({ clave, titulo, nombre, detalle, conv, cuando }){
   if (!clave || ATN.vistos.has(clave)) return;
   ATN.vistos.add(clave);
   ATN.avisos.set(clave, { titulo, nombre, detalle, conv, cuando: Date.parse(cuando || '') || Date.now() });
+  // Dueño 8/12/2026: estas ventanas de Windows se amontonaban. Queda solo el contador del CRM; el mensaje nuevo avisa aparte.
   pintaAtencion();
-  if (avisosSilenciados()) return;
-  suenaTono('campana');
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-  try {
-    const n = new Notification(titulo + ' · ' + (nombre || 'Cliente'), { body: String(detalle || '').slice(0, 160), tag: 'atn-' + clave, requireInteraction: true });
-    n.onclick = () => { window.focus(); abreAtencion(clave); n.close(); };
-  } catch (e) {}
 }
 // Un chat que acaba de pasar a una persona (el bot lo derivó: foto, pago, queja, precio de algo que no es sesión…). Al abrir el panel solo
 // salen los de los últimos 30 minutos; los demás ya están en «Hoy».
