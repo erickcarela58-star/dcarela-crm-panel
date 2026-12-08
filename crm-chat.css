@@ -108,7 +108,7 @@
 .fc-nombre b{max-width:100%;font-weight:600}
 .fc-copia{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--mut);text-align:left}
 .fc-copia:hover{color:var(--fg);text-decoration:underline;text-underline-offset:3px}
-.fc-acciones{display:grid;grid-template-columns:repeat(4,1fr);margin:0 -6px}
+.fc-acciones{display:grid;grid-template-columns:repeat(5,1fr);margin:0 -6px}
 .fc-acciones button{display:grid;justify-items:center;gap:5px;padding:9px 2px;border-radius:8px;font-size:12px;color:var(--fg)}
 .fc-acciones button:hover{background:var(--hover)}
 .fc-acciones svg{width:21px;height:21px}
@@ -130,6 +130,15 @@
 #ficha .grupo>summary{padding:13px 18px;font-size:13.5px;font-weight:600;letter-spacing:0}
 #ficha .grupo .dentro{padding:0 18px 16px}
 #ficha .ficha-pers{margin:0;padding:14px 18px;border-top:1px solid var(--line)}
+/* Las casillas heredaban el ancho de los campos de texto y salían como barras con la etiqueta debajo. */
+#ficha label.campo:has(>input[type=checkbox]){display:flex;align-items:center;gap:9px;margin:0 0 10px;font-size:13px;cursor:pointer}
+#ficha .campo input[type=checkbox]{width:16px;height:16px;flex:0 0 16px;margin:0;padding:0}
+/* Dos columnas que no desbordan; fecha con hora ocupa la fila entera. */
+#ficha .par{grid-template-columns:repeat(2,minmax(0,1fr))}
+#ficha .par:has(input[type=datetime-local]){grid-template-columns:minmax(0,1fr);gap:0}
+#ficha .campo :is(input,select,textarea){min-width:0}
+.ign-rapido{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.ign-rapido button{min-height:42px;font-size:14px}
 
 /* Cabecera estrecha (ficha abierta en pantallas medianas): buscar pasa al menú, agendar queda en la ficha y «Atendido» en un icono. */
 .conversacion .cabecera{container-type:inline-size;position:relative;z-index:6}
@@ -140,6 +149,14 @@
   .cabecera #masBuscar{display:block}
   .cabecera #btnAtendido{width:34px;padding:0;font-size:0;flex:0 0 34px}
   .cabecera #btnAtendido::before{content:"✓";font-size:15px}
+  .cabecera #btnIgnorar{width:34px;padding:0;font-size:0;flex:0 0 34px}
+  .cabecera #btnIgnorar::before{content:"⊘";font-size:18px}
+  .cabecera #btnIgnorar.ignorada::before{content:"↺"}
   .cabecera{gap:6px}
 }
-@container (max-width:430px){ .cabecera .etapa-cab{display:none} }
+@container (max-width:430px){
+  .cabecera .etapa-cab{display:none}
+  /* Con la ficha abierta la columna es estrecha: botones más juntos para no cortar el nombre. */
+  .conversacion .cabecera{gap:2px;padding-left:10px;padding-right:6px}
+  .conversacion .cabecera #btnModo,.conversacion .cabecera #btnAtendido,.conversacion .cabecera #btnIgnorar,.conversacion .cabecera #btnLlamar5644{width:30px;min-width:0;padding:0;flex:0 0 30px;display:inline-flex;align-items:center;justify-content:center}
+}

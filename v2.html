@@ -3766,9 +3766,9 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
 <link rel="stylesheet" href="./crm-rediseno.css?v=513">
-<link rel="stylesheet" href="./crm-chat.css?v=513">
+<link rel="stylesheet" href="./crm-chat.css?v=523">
 <link rel="stylesheet" href="./config-view.css?v=513">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=522","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=522","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=522"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=523","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=523","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=523"}}</script>
 </head>
 <body>
 
@@ -3866,7 +3866,7 @@ import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos,
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
-import { creaCanales } from './canales-view.mjs?v=522';
+import { creaCanales } from './canales-view.mjs?v=523';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=513';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=513';
@@ -4902,7 +4902,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-08-crm-v522-archivos';
+const VERSION_CARGADA = '2026-12-08-crm-v523-ficha';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -7726,6 +7726,7 @@ function abre(c){
     // «Bot atiende» que no responde parece roto y la causa estaba repartida entre Canales, el
     // chat y el contexto. El texto lo decide el servidor con la misma puerta que usa el puente.
     + '<button class="modo" id="btnAtendido" title="Ya lo atendiste: se quita de «Sin responder» y de «Se enfrían», se baja el aviso de atención humana y la satisfacción lo cuenta como cliente atendido.">Atendido</button>'
+    + '<button class="modo" id="btnIgnorar" type="button">Ignorar</button>'
     + '<button class="adj" id="btnBuscaChat" title="Buscar en esta conversación (Ctrl+F)" aria-label="Buscar en la conversación">'
     +   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/></svg></button>'
     // Llamar por WhatsApp: solo el número oficial (WhatsApp Web no deja llamar desde un panel). El servidor dice si están activadas y si el cliente dio permiso.
@@ -8403,6 +8404,14 @@ function pintaModoChat(){
     at.title = atendido && auto ? 'Atendido automáticamente: ' + (MOTIVOS_AUTO[sel.atendido_auto.motivo] || 'no esperaba respuesta') + '. Si vuelve a escribir, reaparece solo.'
       : 'Ya lo atendiste: se quita de «Sin responder» y de «Se enfrían», se baja el aviso de atención humana y la satisfacción lo cuenta como cliente atendido.';
   }
+  const ig = $('btnIgnorar');
+  if (ig) {
+    const si = !!sel.ignored_at;
+    ig.textContent = si ? 'Restaurar' : 'Ignorar';
+    ig.classList.toggle('ignorada', si);
+    ig.title = si ? 'Está ignorado. Pulse para devolverlo a la bandeja.' : 'Ignorar: sale de los pendientes y el bot no le contesta. No se borra nada.';
+    ig.setAttribute('aria-label', si ? 'Restaurar este chat' : 'Ignorar este chat');
+  }
   const tr = $('btnTransferir');
   if (tr) {
     const destino = sucursalDestinoTransferencia(sel);
@@ -8654,6 +8663,8 @@ function cableaChat(c){
   // a escribir, reaparece sola. No toca el modo (bot/humano) ni envía nada.
   const atendido = $('btnAtendido');
   if (atendido) atendido.onclick = () => marcaConversacionAtendida(sel, atendido);
+  const ignorarCab = $('btnIgnorar');
+  if (ignorarCab) ignorarCab.onclick = () => ignorarRapido(sel);
   const transferir = $('btnTransferir');
   if (transferir) transferir.onclick = async () => {
     if (transferir.disabled || !sel) return;
@@ -13192,6 +13203,7 @@ function tarjetaClienteFicha(c){
     + accion('cotizar', '<rect x="5" y="3" width="14" height="18" rx="2.600"/><path d="M8.500 7.500h7M8.500 11.500h2M13 11.500h2.500M8.500 15h2M13 15h2.500"/>', 'Cotizar')
     + accion('combos', '<path d="M12 3.500l8.500 4.300-8.500 4.300-8.500-4.300z"/><path d="M3.500 12l8.500 4.300 8.500-4.300"/><path d="M3.500 16.200L12 20.500l8.500-4.300"/>', 'Combos')
     + accion('recordar', '<circle cx="12" cy="13" r="7.500"/><path d="M12 9v4.300l2.800 1.700M4.500 5.500L7 3.500M19.500 5.500L17 3.500"/>', 'Recordar')
+    + accion('ignorar', '<circle cx="12" cy="12" r="8.500"/><path d="M6 6l12 12"/>', ignorada(c) ? 'Restaurar' : 'Ignorar')
     + '</div>' + caminoEtapa(c) + resumenTratoFicha(c) + (filas.length ? '<div class="fc-datos">' + filas.join('') + '</div>' : '') + '</section>';
 }
 // Actividad reciente: las fechas que la ficha ya guarda, de la más nueva a la más vieja. Sale de la conversación (no de los mensajes cargados,
@@ -13219,7 +13231,7 @@ function pintaFicha(c){
   const categorias = '<option value="">—</option>' + CATEGORIAS.map(v =>
     '<option value="' + esc(v) + '"' + (c.interested_category === v ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
   const prioridades = PRIORIDADES.map(v =>
-    '<option value="' + v + '"' + ((c.priority || 'media') === v ? ' selected' : '') + '>' + v + '</option>').join('');
+    '<option value="' + v + '"' + ((c.priority || 'media') === v ? ' selected' : '') + '>' + inicialMayuscula(v) + '</option>').join('');
   $('ficha').innerHTML =
     '<div class="cabeza"><b>Ficha</b>'
     + '<button id="cerrarFicha" aria-label="Cerrar la ficha">×</button></div>'
@@ -13348,6 +13360,7 @@ function pintaFicha(c){
     else if (accion === 'recordar') abreRecordatorio(sel);
     else if (accion === 'cotizar') $('adjCotiza')?.click();
     else if (accion === 'combos') $('adjCombo')?.click();
+    else if (accion === 'ignorar') ignorarRapido(sel);
   };
   resuelveAvatares();
   // Copiar el número o el correo de la tarjeta del cliente.
@@ -27652,10 +27665,44 @@ const FUENTE_IGNORAR = { manual:'a mano', lote:'en lote', lista:'por la lista de
   contexto:'automático, por lo que dice la conversación' };
 const TOPE_ANALISIS_LOTE = 20;
 
+function inicialMayuscula(t){ return String(t).charAt(0).toUpperCase() + String(t).slice(1); }
 function opcionesTipoIgnorar(actual){
   return Object.entries(TIPOS_IGNORAR).map(([k, v]) => '<option value="' + k + '"'
-    + (k === actual ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
+    + (k === actual ? ' selected' : '') + '>' + esc(inicialMayuscula(v)) + '</option>').join('');
 }
+// Ignorar en dos clics (dueño 08/12/2026: «el botón de ignorar debe estar más presente»): botón a la vista en la cabecera
+// del chat y en la ficha, y clic derecho sobre el chat en la lista. Se elige el motivo y listo; no se borra nada.
+const MOTIVOS_RAPIDOS = ['personal', 'familia', 'proveedor', 'fotografo', 'delivery', 'otro'];
+async function guardaIgnorar(c, cuerpo, hecho){
+  const r = await llama({ action:'ignore', conversation_id:c.id || c._id, alcance:'numero', ...cuerpo }).catch(() => null);
+  if (!r?.ok || ((r.fallos || []).length && !r.hechas)) return avisa('No se pudo', r?.fallos?.[0]?.error || r?.error || 'Inténtelo otra vez.');
+  c.ignored_at = cuerpo.operation === 'mark' ? new Date().toISOString() : null;
+  c.ignored_kind = cuerpo.kind || c.ignored_kind;
+  recalculaVisibles(); // sale de la lista ya, sin esperar a que el servidor repita la bandeja
+  pintaChats();
+  if (sel && sel._id === c._id) { sel.ignored_at = c.ignored_at; sel.ignored_kind = c.ignored_kind; pintaModoChat(); pintaFichaActual(sel); }
+  avisa(hecho);
+}
+function ignorarRapido(c){
+  if (!c) return;
+  if (c.ignored_at) return guardaIgnorar(c, { operation:'unmark' }, 'Ya no está ignorado');
+  abreModal('<div class="mtapa"><b>Ignorar a ' + esc(nombreDe(c)) + '</b><button class="cerrarm" data-cerrar>×</button></div>'
+    + '<div class="mcuerpo"><div class="ign-rapido">' + MOTIVOS_RAPIDOS.map(k => '<button type="button" class="btn-linea" data-ignora="' + k + '">'
+      + esc(inicialMayuscula(TIPOS_IGNORAR[k])) + '</button>').join('') + '</div>'
+    + '<p class="aviso">Sale de los pendientes y el bot no le contesta. Sigue en «Todos», marcado. No se borra nada.</p></div>');
+  $('modal').querySelectorAll('[data-cerrar]').forEach(b => { b.onclick = cierraModal; });
+  $('modal').querySelectorAll('[data-ignora]').forEach(b => { b.onclick = () => {
+    cierraModal();
+    guardaIgnorar(c, { operation:'mark', kind:b.dataset.ignora, reason:'' }, 'Ignorado');
+  }; });
+}
+document.addEventListener('contextmenu', ev => {
+  const fila = ev.target.closest('.chat[data-conv]');
+  const c = fila && buscaConv(fila.dataset.conv);
+  if (!c) return;
+  ev.preventDefault();
+  ignorarRapido(c);
+});
 function fechaCorta(v){
   const t = instante(v);
   return Number.isFinite(t) ? new Date(t).toLocaleDateString('es-DO', { day:'numeric', month:'short', year:'numeric' }) : '';
@@ -27764,7 +27811,7 @@ function grupoIgnorarFicha(c){
     + '<label class="cfgsw"><input type="checkbox" id="ignSoloFicha"><span><b>Solo esta ficha</b>'
     +   '<i>Sin marcar, se ignoran todas las fichas de ese número (oficial y WhatsApp Web).</i></span></label>'
     + '<button class="btn-linea" id="ignMarcar" style="margin-top:6px">Ignorar esta conversación</button>'
-    + '<p class="aviso" style="margin:7px 0 0">Para familia, números propios y colegas. Se oculta de la bandeja, las cifras, '
+    + '<p class="aviso" style="margin:7px 0 0">Para familia, números propios y colegas. Sale de los pendientes, las cifras,'
     +   'el bot, los seguimientos, las difusiones, la limpieza, la prospección y la agenda. No se borra nada: el filtro '
     +   '«Ignorados» la trae y se deshace desde aquí.</p>'
     + '</div></details>';
@@ -29138,10 +29185,16 @@ async function cableaHistorial(c){
   // siempre "sin enlace", porque ahi los archivos son bajo demanda y nunca tuvieron media_url.
   // Documento y nota de voz se quedan en la lista de texto, que para eso les basta.
   const esVisual = m => ['image', 'video', 'sticker'].includes(tipoRealMedio(m, adjuntoDe(m)));
-  const visuales = archivos === null ? [] : archivos.filter(esVisual);
+  // Lo borrado a la semana no se pinta como cuadros vacios: se cuenta en una linea.
+  const vivos = (archivos || []).filter(m => !m.media_borrado_at);
+  const borrados = (archivos || []).length - vivos.length;
+  const visuales = vivos.filter(esVisual);
   // Las llamadas tienen su propia seccion: antes caian en «Documentos y notas de voz» como «call · sin enlace».
-  const llamadas = archivos === null ? [] : archivos.filter(m => m.msg_type === 'call');
-  const otros = archivos === null ? [] : archivos.filter(m => !esVisual(m) && m.msg_type !== 'call');
+  const llamadas = vivos.filter(m => m.msg_type === 'call');
+  // Solo archivos de verdad: las reacciones y otros avisos de WhatsApp salian como «reaction · sin enlace».
+  const NOMBRES_ARCHIVO = { audio:'Nota de voz', voice:'Nota de voz', ptt:'Nota de voz', file:'Documento', document:'Documento' };
+  const otros = vivos.filter(m => !esVisual(m) && m.msg_type !== 'call' && (NOMBRES_ARCHIVO[m.msg_type] || m.media_url));
+  const nombreArchivo = m => NOMBRES_ARCHIVO[m.msg_type] || 'Archivo';
   const celdaGaleria = m => {
     const a = adjuntoDe(m);
     if (esBajoDemanda(m)) return tarjetaBajoDemanda(m, a, 'Archivo');
@@ -29160,14 +29213,14 @@ async function cableaHistorial(c){
     ? '<p class="quien">No se pudieron consultar los archivos.</p>'
     : visuales.length
       ? '<div class="ficha-galeria">' + visuales.slice(0, 30).map(celdaGaleria).join('') + '</div>'
-      : '<p class="quien">No ha mandado fotos ni videos.</p>';
+      : '<p class="quien">' + (borrados ? 'No quedan fotos ni videos en el CRM.' : 'No ha mandado fotos ni videos.') + '</p>';
   const bloqueOtros = archivos === null ? '' : otros.length
       ? otros.slice(0, 40).map(m => '<div class="dato"><div class="k">' + esc(hora(m.created_at)) + '</div>'
           + '<div class="v">' + (m.media_url
               ? '<a href="' + esc(m.media_url) + '" target="_blank" rel="noopener">'
-                + esc(m.msg_type || 'archivo') + '</a>'
-              : esBajoDemanda(m) ? esc(m.msg_type || 'archivo') + ' · pedir «Ver» en el chat'
-              : esc(m.msg_type || 'archivo') + ' · sin enlace') + '</div></div>').join('')
+                + esc(nombreArchivo(m)) + '</a>'
+              : esBajoDemanda(m) ? esc(nombreArchivo(m)) + ' · pedir «Ver» en el chat'
+              : esc(nombreArchivo(m)) + ' · sin archivo') + '</div></div>').join('')
       : '<p class="quien">Sin documentos ni notas de voz.</p>';
   const bloqueLlamadas = archivos === null ? '' : llamadas.length
     ? llamadas.slice(0, 40).map(m => {
@@ -29182,7 +29235,8 @@ async function cableaHistorial(c){
     ? eventos.slice(0, 40).map(e => '<div class="dato"><div class="k">' + esc(hora(e.created_at)) + '</div>'
         + '<div class="v">' + esc(e.title || e.event_type || 'movimiento') + '</div></div>').join('')
     : '<p class="quien">Sin movimientos registrados.</p>';
-  caja.innerHTML = '<div class="seccion" style="margin:0 0 6px">Fotos y videos</div>' + bloqueGaleria
+  caja.innerHTML = (borrados ? '<p class="quien">' + borrados + (borrados === 1 ? ' archivo borrado' : ' archivos borrados') + ' a los 7 días; véalos en WhatsApp.</p>' : '')
+    + '<div class="seccion" style="margin:0 0 6px">Fotos y videos</div>' + bloqueGaleria
     + '<div class="seccion" style="margin:14px 0 6px">Documentos y notas de voz</div>' + bloqueOtros
     + '<div class="seccion" style="margin:14px 0 6px">Llamadas</div>' + bloqueLlamadas
     + '<div class="seccion" style="margin:14px 0 6px">Movimientos</div>' + bloqueEventos;
