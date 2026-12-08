@@ -3767,7 +3767,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 <link rel="stylesheet" href="./crm-rediseno.css?v=513">
 <link rel="stylesheet" href="./crm-chat.css?v=513">
 <link rel="stylesheet" href="./config-view.css?v=513">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=516","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=516","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=516"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=517","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=517","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=517"}}</script>
 </head>
 <body>
 
@@ -3865,7 +3865,7 @@ import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos,
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
-import { creaCanales } from './canales-view.mjs?v=516';
+import { creaCanales } from './canales-view.mjs?v=517';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=513';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=513';
@@ -4900,7 +4900,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-07-crm-v516-sesion-y-sin-numero';
+const VERSION_CARGADA = '2026-12-07-crm-v517-descarga-varias';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -10888,6 +10888,17 @@ function zipArchivosChat(archivos){
   return new Blob([...bloques,...central,fin.b],{type:'application/zip'});
 }
 
+// Varios archivos a la vez sin ahogar la conexión: el resultado sale en el orden de la lista.
+async function porTandas(lista, aLaVez, tarea){
+  const salida = new Array(lista.length);
+  let siguiente = 0;
+  const obrero = async () => { while (siguiente < lista.length) { const i = siguiente++; salida[i] = await tarea(lista[i], i); } };
+  await Promise.all(Array.from({ length: Math.min(aLaVez, lista.length) }, obrero));
+  return salida;
+}
+const DESCARGAS_A_LA_VEZ = 5;
+const DESCARGA_TOPE_ARCHIVOS = 100;
+
 function entraSeleccion(idInicial){
   modoSeleccion = true;
   SEL_MSGS.clear();
@@ -10963,10 +10974,10 @@ async function accionSeleccion(op){
   }
   if (op === 'descargar') {
     if(descargandoSeleccion||!a.conArchivo.length)return;
-    if(a.conArchivo.length>50)return avisa('Selecciona hasta 50 archivos por descarga');
-    descargandoSeleccion=true;pintaBarraSeleccion();const chat=sel,archivos=[],fallos=[];let total=0;
+    if(a.conArchivo.length>DESCARGA_TOPE_ARCHIVOS)return avisa('Selecciona hasta '+DESCARGA_TOPE_ARCHIVOS+' archivos por descarga');
+    descargandoSeleccion=true;pintaBarraSeleccion();const chat=sel,fallos=[];let total=0;
     try{
-      for(const m of a.conArchivo){
+      const bajados=await porTandas(a.conArchivo,DESCARGAS_A_LA_VEZ,async m=>{
         try{
           const url=esBajoDemanda(m)?await pideMedioCompleto(m.id||m.wamid):(adjuntoDe(m)?.url||await urlDeMedio(m.media_id,chat,m));
           if(!url)throw Error('Archivo no disponible');
@@ -10975,9 +10986,10 @@ async function accionSeleccion(op){
           if(total+blob.size>100*1024*1024)throw Error('El lote supera 100 MB; descarga menos archivos');
           total+=blob.size;
           let tipo=mimeBase(blob.type);if(!tipo||tipo==='application/octet-stream')tipo=mimeDeBytes(new Uint8Array(await blob.slice(0,16).arrayBuffer()))||tipo;
-          archivos.push({nombre:nombreDeDescarga(m,tipo,fechaDeMensaje(m)),bytes:new Uint8Array(await blob.arrayBuffer()),blob,m});
-        }catch(e){fallos.push(String(e.message||'Archivo no disponible'));}
-      }
+          return {nombre:nombreDeDescarga(m,tipo,fechaDeMensaje(m)),bytes:new Uint8Array(await blob.arrayBuffer()),blob,m};
+        }catch(e){fallos.push(String(e.message||'Archivo no disponible'));return null;}
+      });
+      const archivos=bajados.filter(Boolean);
       if(archivos.length){if(a.conArchivo.length===1)await descargaConNombre(archivos[0].blob,archivos[0].m);else descargaComoArchivo(zipArchivosChat(archivos),'dcarela-archivos-chat.zip');}
       avisa(archivos.length+' de '+a.conArchivo.length+' archivos descargados',fallos.length?fallos.length+' no disponibles. La selección se conserva para reintentar. '+[...new Set(fallos)].join('. '):'');
       if(!fallos.length)saleSeleccion();
