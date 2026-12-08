@@ -3768,7 +3768,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 <link rel="stylesheet" href="./crm-rediseno.css?v=513">
 <link rel="stylesheet" href="./crm-chat.css?v=513">
 <link rel="stylesheet" href="./config-view.css?v=513">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=521","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=521","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=521"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=522","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=522","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=522"}}</script>
 </head>
 <body>
 
@@ -3866,7 +3866,7 @@ import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos,
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
-import { creaCanales } from './canales-view.mjs?v=521';
+import { creaCanales } from './canales-view.mjs?v=522';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=513';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=513';
@@ -4767,7 +4767,7 @@ function filasDeMensajes(s){
   // Muchos mensajes no traen «id» dentro: sin él no se podían reenviar, destacar ni reaccionar.
   return s.docs.map(d => { const x = d.data(); return { ...x, id: x.id || d.id, _id:d.id }; }).sort((a,b) => instanteMsg(a) - instanteMsg(b));
 }
-const CAMPOS_MENSAJE_CRM_WEB = ['id','conversation_id','direction','sender','body','msg_type','created_at','occurred_at','updated_at','delivery_status','wamid','read_at','deleted_at','edited_at','media_id','media_url','media_mime','media_filename','media_size','media_seconds','media_ptt','metadata','attachments','quoted_message_id','normalized_text'];
+const CAMPOS_MENSAJE_CRM_WEB = ['id','conversation_id','direction','sender','body','msg_type','created_at','occurred_at','updated_at','delivery_status','wamid','read_at','deleted_at','edited_at','media_id','media_url','media_mime','media_filename','media_size','media_seconds','media_ptt','media_borrado_at','metadata','attachments','quoted_message_id','normalized_text'];
 // Los últimos chats abiertos se quedan en memoria: al volver se ven al instante y el servidor los pone al día.
 const MSGS_RECIENTES = memoriaReciente(40);
 let preparaReloj = null, preparando = false;
@@ -4902,7 +4902,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-08-crm-v521-avisos';
+const VERSION_CARGADA = '2026-12-08-crm-v522-archivos';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -12330,6 +12330,11 @@ function esDelHistorial(m){
 function tarjetaArchivo(a, etiqueta, m){
   const nombre = a.nombre || etiqueta;
   const detalle = [a.mime, pesoLegible(a.peso)].filter(Boolean).join(' · ');
+  // 08/12/2026: las fotos y documentos de los chats se borran a la semana (regla del dueño).
+  if (!a.url && m?.media_borrado_at) {
+    return '<div class="marchivo"><b>' + esc(nombre) + '</b>'
+      + '<span>' + esc(detalle ? detalle + ' · ' : '') + 'ya no está en el CRM; véalo en WhatsApp</span></div>';
+  }
   if (!a.url && esDelHistorial(m)) {
     return '<div class="marchivo"><b>' + esc(nombre) + '</b>'
       + '<span>' + esc(detalle ? detalle + ' · ' : '') + 'solo se trajo el texto; el archivo sigue en el teléfono'

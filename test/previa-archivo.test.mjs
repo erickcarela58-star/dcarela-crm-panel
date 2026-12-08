@@ -21,3 +21,14 @@ test('un texto se muestra igual que antes', () => {
   assert.equal(previaDeArchivo({ last_message_preview: 'Hola' }), null);
   assert.equal(previaHtml({ last_message_preview: 'Hola' }), 'Hola');
 });
+
+const tarjeta = new Function('esc', html.match(/function pesoLegible\(n\)\{[\s\S]*?\nfunction tarjetaArchivo\(a, etiqueta, m\)\{[\s\S]*?\n}\n/)[0] + 'return tarjetaArchivo;')(s => String(s));
+test('un archivo borrado a la semana dice dónde verlo, no que no se guardó', () => {
+  const html1 = tarjeta({ nombre: 'recibo.pdf · borrado a los 7 días', mime: 'application/pdf' }, 'Documento', { media_borrado_at: '2026-12-08T10:25:00.000Z' });
+  assert.match(html1, /ya no está en el CRM; véalo en WhatsApp/);
+  assert.doesNotMatch(html1, /no se guardó/);
+  assert.match(tarjeta({}, 'Foto', {}), /el archivo no se guardó/);
+});
+test('el panel pide el campo que marca el borrado', () => {
+  assert.match(html, /const CAMPOS_MENSAJE_CRM_WEB = \[[^\]]*'media_borrado_at'/);
+});
