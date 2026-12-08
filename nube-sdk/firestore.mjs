@@ -1,4 +1,4 @@
-import {api,db,docRef,collectionRef,snapshot,querySnapshot,queryBody,watch,encode,Timestamp} from './core.mjs?v=517';
+import {api,db,docRef,collectionRef,snapshot,querySnapshot,queryBody,watch,encode,Timestamp} from './core.mjs?v=518';
 export {Timestamp};
 export const getFirestore=()=>db;
 export const initializeFirestore=()=>db;

@@ -654,6 +654,7 @@ img.av{object-fit:cover}
 .chat .meta .bloqueada{color:var(--bad)}
 .chat .prev .marca-envio{margin-right:4px;font-size:12px;letter-spacing:-.18em;padding-right:.18em}
 .chat .prev .marca-envio.leido{color:#1d8fe1}
+.chat .prev .ico-previa{width:14px;height:14px;margin-right:4px;vertical-align:-2px;fill:currentColor}
 .chat .prev .marca-bot{font-weight:600}
 .borrador{font-weight:600;color:var(--ok)}
 .etiqueta{font-size:11px;font-weight:600;
@@ -3767,7 +3768,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 <link rel="stylesheet" href="./crm-rediseno.css?v=513">
 <link rel="stylesheet" href="./crm-chat.css?v=513">
 <link rel="stylesheet" href="./config-view.css?v=513">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=517","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=517","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=517"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=518","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=518","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=518"}}</script>
 </head>
 <body>
 
@@ -3865,7 +3866,7 @@ import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos,
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
-import { creaCanales } from './canales-view.mjs?v=517';
+import { creaCanales } from './canales-view.mjs?v=518';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=513';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=513';
@@ -4900,7 +4901,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-07-crm-v517-descarga-varias';
+const VERSION_CARGADA = '2026-12-07-crm-v518-notas-de-voz';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -7276,6 +7277,32 @@ function marcaNuestra(c){
   return '<span class="marca-envio' + (c.ultimo_entrega === 'read' ? ' leido' : '') + '" role="img" aria-label="' + titulo + '" title="' + titulo + '">' + signo + '</span>'
     + (c.ultimo_quien === 'bot' ? '<span class="marca-bot">Bot:</span> ' : '');
 }
+// Como en WhatsApp: un archivo se anuncia con su icono, y la nota de voz con su duración.
+const PREVIAS = {
+  voz:['Mensaje de voz','<path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5.3-3a5.3 5.3 0 0 1-10.6 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9Z"/>'],
+  foto:['Foto','<path d="M9 4 7.4 6H5a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3V9a3 3 0 0 0-3-3h-2.4L15 4Zm3 5a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/>'],
+  video:['Video','<path d="M4 6h10a2 2 0 0 1 2 2v1.6L21 7v10l-5-2.6V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/>'],
+  documento:['Documento','<path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm7 2v5h5Z"/>'],
+  sticker:['Sticker','<path d="M5 3h14a2 2 0 0 1 2 2v9l-7 7H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm9 16 5-5h-4a1 1 0 0 0-1 1Z"/>'],
+};
+const CLASE_PREVIA = {audio:'voz', voice:'voz', ptt:'voz', image:'foto', video:'video', document:'documento', file:'documento', sticker:'sticker'};
+// Fichas sin el tipo del último mensaje: se reconoce por el rótulo que quedó guardado.
+const CLASE_POR_ROTULO = {'audio':'voz', 'nota de voz':'voz', 'imagen':'foto', 'foto':'foto', 'video':'video', 'documento':'documento', 'sticker':'sticker'};
+function previaDeArchivo(c){
+  const rotulo = String(c?.last_message_preview || '').trim().match(/^\[([^\]]+)\]$/);
+  const clase = CLASE_PREVIA[c?.ultimo_tipo] || (c?.ultimo_tipo ? '' : CLASE_POR_ROTULO[rotulo?.[1].toLowerCase()]);
+  if (!clase) return null;
+  const pie = String(c.ultimo_tipo ? c.ultimo_pie || '' : '').trim();
+  const segundos = Math.round(Number(c.ultimo_segundos) || 0);
+  const duracion = clase === 'voz' && segundos > 0 ? ' (' + Math.floor(segundos / 60) + ':' + String(segundos % 60).padStart(2, '0') + ')' : '';
+  const texto = clase !== 'voz' && pie && !/^\[[^\]]*\]$/.test(pie) ? pie : PREVIAS[clase][0] + duracion;
+  return { clase, texto };
+}
+function previaHtml(c){
+  const a = previaDeArchivo(c);
+  if (!a) return esc(previaLegible(c));
+  return '<svg class="ico-previa" viewBox="0 0 24 24" aria-hidden="true">' + PREVIAS[a.clase][1] + '</svg>' + esc(a.texto);
+}
 function metaDeChat(c){
   const partes = [];
   const pon = (texto, clase) => partes.push('<span' + (clase ? ' class="' + clase + '"' : '') + '>' + esc(String(texto).replace(/_/g, ' ')) + '</span>');
@@ -7410,7 +7437,7 @@ function pintaChats(){
       +   (escribeAqui
           ? '<div class="prev escribiendo-cliente">' + esc(escribeAqui) + '</div>'
           : borrador ? '<div class="prev"><b class="borrador">Borrador:</b> ' + esc(borrador.slice(0, 120)) + '</div>'
-          : '<div class="prev">' + marcaNuestra(c) + esc(previaLegible(c)) + '</div>')
+          : '<div class="prev">' + marcaNuestra(c) + previaHtml(c) + '</div>')
       +   (sinLeer ? '<span class="globito" aria-label="' + Number(c.unread) + ' mensajes sin leer">' + Number(c.unread) + '</span>' : '')
       +   '<div class="meta">' + metaDeChat(c) + '</div>'
       + '</div><button type="button" class="pin-chat' + (anclado(c) ? ' anclado' : '')
