@@ -3768,7 +3768,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 <link rel="stylesheet" href="./crm-rediseno.css?v=513">
 <link rel="stylesheet" href="./crm-chat.css?v=513">
 <link rel="stylesheet" href="./config-view.css?v=513">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=518","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=518","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=518"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=519","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=519","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=519"}}</script>
 </head>
 <body>
 
@@ -3866,7 +3866,7 @@ import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos,
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
-import { creaCanales } from './canales-view.mjs?v=518';
+import { creaCanales } from './canales-view.mjs?v=519';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=513';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=513';
@@ -4901,7 +4901,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-07-crm-v518-notas-de-voz';
+const VERSION_CARGADA = '2026-12-07-crm-v519-reenviar';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -11386,9 +11386,9 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape') document.q
 // desde el teléfono.
 const TIPOS_CON_ARCHIVO = ['image', 'video', 'audio', 'voice', 'document', 'file', 'sticker'];
 
-// Cuantos chats recientes entran en "Frecuentes" antes de separar el resto. CONVS ya viene
-// ordenada por last_message_at: los primeros de esa lista SON con quien mas se habla.
-const FWD_FRECUENTES_N = 8;
+// Cuantos chats entran en "Recientes" antes de separar el resto en orden alfabetico. CONVS ya viene
+// ordenada por last_message_at. Con 8, la gente nueva del dia quedaba perdida en la lista por letra.
+const FWD_FRECUENTES_N = 30;
 
 // `ids` es un arreglo de ids de mensaje (uno solo, desde "Reenviar" en el menu de un
 // mensaje; varios, desde la barra de seleccion). Los destinos tambien se eligen de a
@@ -11409,10 +11409,9 @@ function abreReenviar(ids){
   const titulo = validos.length > 1 ? 'Reenviar ' + validos.length + ' mensajes a…' : 'Reenviar a…';
   abreModal('<div class="mtapa"><b>' + esc(titulo) + '</b><button class="cerrarm" data-cerrar>×</button></div>'
     + '<div class="mcuerpo">'
-    // Un archivo solo puede salir por la línea de WhatsApp Web. Por la línea oficial haría
-    // falta una dirección pública del archivo, y los archivos ya no se guardan en la nube.
+    // Los archivos salen por las dos líneas de WhatsApp (la gente nueva de los anuncios entra por la oficial); Instagram y Messenger no.
     + (conArchivo ? '<p class="aviso">' + (validos.length > 1 ? 'Los archivos se reenvían tal cual. ' : 'Se reenvía el archivo. ')
-        + 'Solo aparecen los chats de la línea de WhatsApp Web.</p>' : '')
+        + 'Por la línea oficial solo llega a quien escribió en las últimas 24 horas.</p>' : '')
     // Como en WhatsApp: lo primero que ofrece «Reenviar» es subirlo a TU ESTADO (si hay fotos), luego los frecuentes y luego el resto.
     + (imagenesParaEstado.length ? '<div class="fwd-grupo">Estado</div><button class="tpl" data-dest="__estado"><span class="tplcheck" style="border-radius:50%"></span><b>Subir a mi estado</b>'
         + '<span class="tplmeta">' + imagenesParaEstado.length + (imagenesParaEstado.length === 1 ? ' foto' : ' fotos') + ' · eliges a quién le llega</span></button>' : '')
@@ -11434,7 +11433,7 @@ function abreReenviar(ids){
     return [...CONVS, ...CONVS_IGNORADAS.filter(c => !oculta(c)), ...extras.values()]
       .filter(c => { const k = c._id || c.id; if (vistos.has(k)) return false; vistos.add(k); return true; })
       .filter(c => c._id !== (sel?._id))
-      .filter(c => !conArchivo || canalDe(c) === 'whatsapp_qr')
+      .filter(c => !conArchivo || canalDe(c) === 'whatsapp_qr' || canalDe(c) === 'whatsapp_cloud')
       .sort((a, b) => String(b.last_message_at || '').localeCompare(String(a.last_message_at || '')));
   };
   const filaNueva = (tel, nombre, bajada) => '<button class="tpl fwd-fila" data-nuevo="' + esc(tel) + '" data-nombre="' + esc(nombre || '') + '"><span class="ico">💬</span>'
@@ -11462,7 +11461,7 @@ function abreReenviar(ids){
     let resto = todas;
     const agrupa = !q && todas.length > FWD_FRECUENTES_N;
     if (agrupa) {
-      html += '<div class="fwd-grupo">Frecuentes</div>' + todas.slice(0, FWD_FRECUENTES_N).map(fila).join('');
+      html += '<div class="fwd-grupo">Recientes</div>' + todas.slice(0, FWD_FRECUENTES_N).map(fila).join('');
       resto = todas.slice(FWD_FRECUENTES_N).sort((a, b) => nombreDe(a).localeCompare(nombreDe(b), 'es', { sensitivity: 'base' }));
       html += '<div class="fwd-grupo">Todos los contactos (' + resto.length + ')</div>';
     }
@@ -11559,7 +11558,7 @@ function abreReenviar(ids){
     // Un archivo no sale al instante: entra en la cola del puente con su ritmo. Decir
     // «Reenviado» a secas haría buscarlo en el chat del cliente antes de que esté.
     if (!fallos) avisa(total > 1 ? 'Reenviados' : 'Reenviado',
-      conArchivo ? 'Sale por la línea de WhatsApp Web en unos segundos.' : '');
+      conArchivo ? 'Sale en unos segundos por la línea de cada chat.' : '');
     else avisa(fallos === total ? 'No se reenvió' : 'Reenviado con fallos', (total > 1 ? fallos + ' de ' + total + ' no salieron. ' : '') + motivo);
   };
 }
@@ -11567,6 +11566,7 @@ function abreReenviar(ids){
 function reenviaMensaje(m, destId){
   if (!CRM_WEB_RECUPERADO) return llama({ action:'forward', source_message_id: m.id, target_conversation_id: destId });
   const destino = buscaConv(destId);
+  if (destino && canalDe(destino) === 'whatsapp_cloud') return llama({ action:'forwardOficial', request_id: crypto.randomUUID(), conversation_id: destId, message_id: m.id }, { endpoint: endpointWeb('crmWebSend') });
   if (destino && canalDe(destino) !== 'whatsapp_qr') return llama({ action:'sendText', conversation_id: destId, body: String(m.body || '') });
   return llama({ action:'forward', request_id: crypto.randomUUID(), conversation_id: destId, message_id: m.id }, { endpoint: endpointWeb('crmWebSend') });
 }
