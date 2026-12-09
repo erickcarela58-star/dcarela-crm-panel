@@ -1724,6 +1724,7 @@ a.ayuda{color:var(--enlace)}
 .pf-falta{color:var(--warn,#b45309);font-weight:600}.pf-mini figcaption .pf-subir-original{border-color:var(--accent,#2563eb);color:var(--accent,#2563eb);font-weight:600}
 .pf-mini img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:var(--hover)}
 .pf-mini.oculta img{opacity:.35;filter:grayscale(1)}
+.pf-sin-vista{display:grid;place-items:center;aspect-ratio:3/4;padding:12px;background:var(--hover);color:var(--mut);font-size:12px;text-align:center}
 .pf-mini figcaption{display:flex;flex-direction:column;gap:4px;padding:6px;font-size:12px}
 .pf-mini figcaption .btn-linea{padding:4px 8px;font-size:11px}
 /* El interruptor lleva su explicacion al lado: uno suelto no dice que pasa al
@@ -4914,7 +4915,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-09-crm-v526-inyector-fotos';
+const VERSION_CARGADA = '2026-12-09-crm-v527-fotos-inyector';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -16733,7 +16734,8 @@ const montaConfig = createConfigView({
 });
 
 // ---- Portafolio de la web: subir fotos (o una carpeta) desde el CRM. El servidor valida y guarda (portafolio-store.js); la web las pide a crmPortafolio. ----
-const PORTAFOLIO_URL = 'https://crmportafolio-o2uqjp6fra-uc.a.run.app';
+// Fotos del portafolio: las sirve el servidor nuevo (Worker → SERVICIOS); la función vieja de Firebase ya no responde (9/12: «no se ven las imagenes del inyector»).
+const PORTAFOLIO_URL = String(CFG.firebaseFunctionsBase || '').replace(/\/$/, '') + '/crmPortafolio';
 const PF_MAX_LADO = 1800;
 // La original completa (hasta 24 MB) para flyers. Más de 12 MB va en partes de 6 MB: la entrada de la nube acepta 18 MB por envío.
 const PF_TROZO=6*1024*1024,PF_UNA_VEZ=12*1024*1024;
@@ -16754,6 +16756,8 @@ function pfOriginalValida(f,p){
   if(Math.max(p.origW,p.origH)<1600 || Math.min(p.origW,p.origH)<1000)return 'La original necesita al menos 1600 × 1000 px.';
   return '';
 }
+// Miniatura que no carga (foto oculta en la web o sin conexión): un recuadro con texto en vez del ícono roto.
+window.pfSinVista=function pfSinVista(img,oculta){const d=document.createElement('div');d.className='pf-sin-vista';d.textContent=oculta?'Oculta en la web: sin vista previa':'Vista previa no disponible';img.replaceWith(d);};
 function pfLeeBase64(blob){
   return new Promise((ok, mal) => {
     const r = new FileReader();
@@ -16797,7 +16801,7 @@ async function pfPintaGaleria(){
     + (privado && items.some(f => f.original) ? '<form id="pfNavidad" class="cont-form"><p>Elige hasta 12 originales y la plantilla del catálogo. Se conserva esa plantilla en publicación, historia y cuadrado; nada se publica sin aprobación.</p><label>Plantilla del flyer<select name="estilo_id" required>' + opcionesPlantillaNavidad() + '</select></label><label>Mensaje<select name="oferta_navidad"><option value="">Mensajes navideños generales</option><option value="marketplace">Oferta 15 % con depósito antes del 30 (Marketplace)</option><option value="meta">Oferta 15 % con depósito antes del 30 (Meta, otro enfoque)</option></select></label><div class="fila"><label>Mes de campaña <input type="month" name="mes" required value="' + esc(contMesNavidad()) + '"></label><button type="submit" class="btn-solido">Preparar lote navideño</button></div></form>' : '')
     + (items.length ? '<div class="pf-miniaturas">' + items.map(f =>
       '<figure class="pf-mini' + (f.estado === 'oculta' ? ' oculta' : '') + '" data-id="' + esc(f.id) + '">'
-      + (privado ? (miniaturaMensaje({media_thumb_b64:f.miniatura}) ? '<img loading="lazy" alt="Original del set" src="' + esc(f.miniatura) + '">' : '') : '<img loading="lazy" alt="' + esc(nombres[f.categoria] || f.categoria) + '" src="' + PORTAFOLIO_URL + '?img=' + encodeURIComponent(f.id) + '">')
+      + (privado ? (miniaturaMensaje({media_thumb_b64:f.miniatura}) ? '<img loading="lazy" alt="Original del set" src="' + esc(f.miniatura) + '">' : '') : '<img loading="lazy" alt="' + esc(nombres[f.categoria] || f.categoria) + '" src="' + PORTAFOLIO_URL + '?img=' + encodeURIComponent(f.id) + '" onerror="pfSinVista(this,' + (f.estado === 'oculta' ? 1 : 0) + ')">')
       + '<figcaption><span>' + esc(privado ? f.nombre || 'Original navideña' : nombres[f.categoria] || f.categoria) + (f.estado === 'oculta' ? ' · privada' : '') + '<br>' + (f.original ? 'Original: ' + f.original_width + ' × ' + f.original_height : '<b class="pf-falta">Falta la original para flyers</b>') + '<br>' + (f.drive_estado === 'copiada_local' ? 'Copiada en carpeta Drive · nube sin confirmar' : f.original ? 'Copia a Drive pendiente' : '') + '</span>'
       + (privado ? (f.original ? '<label><input form="pfNavidad" type="checkbox" name="foto" value="' + esc(f.id) + '"> Usar esta foto</label>' : '')
         : (f.original ? '' : '<button class="btn-linea pf-subir-original" data-pf-original="' + esc(f.id) + '">Subir original</button>') + '<button class="btn-linea" data-pf-ver="' + esc(f.id) + '" data-estado="' + (f.estado === 'oculta' ? 'publicada' : 'oculta') + '">' + (f.estado === 'oculta' ? 'Mostrar' : 'Ocultar') + '</button>')
