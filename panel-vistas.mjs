@@ -14,7 +14,7 @@ export const GRUPOS_MENU = [
     ['Dashboard', [['dashboard']]],
   ]],
   ['Promocionar', [
-    ['Contenido', [['contenido', 'Planificador'], ['galeria', 'Galería de flyers']]],
+    ['Contenido', [['contenido', 'Planificador'], ['fototeca', 'Inyector de fotos'], ['galeria', 'Galería de flyers']]],
     ['Campañas', [['campanas', 'Campañas'], ['plantillas', 'Plantillas']]],
     ['Anuncios', [['anuncios']]],
   ]],

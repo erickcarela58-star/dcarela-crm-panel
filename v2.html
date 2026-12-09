@@ -252,6 +252,7 @@ body.menu-abierto .velo{display:block}
 @media(max-width:640px){.cont{flex-direction:column}.cont-mini{width:100%;height:220px;flex-basis:auto}}
 .plan-cabecera-titulo{display:flex;align-items:center;gap:10px}.plan-rayo{width:25px;height:25px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;color:var(--accent)}
 .plan-hoja .plan-generador fieldset{gap:14px}.plan-hoja .plan-generador .plan-campos{align-items:start}.plan-hoja .plan-generador .plan-campos>label{min-width:0}.plan-hoja .plan-generador button:not(.plan-pasos button){max-width:100%;align-self:flex-start}.plan-hoja .plan-generador .plan-footer button{align-self:center}.plan-hoja .plan-generador [data-cmodelodefault]{margin-top:10px}.plan-modelo-linea{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.plan-modelo-linea>label{flex:1 1 240px}.plan-modelo-linea>button{flex:0 0 auto}.plan-pedido-anterior{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px;background:var(--panel)}.plan-pedido-anterior summary{cursor:pointer;font-size:12px;font-weight:600}.plan-pedido-anterior p{font-size:12px;line-height:1.6;color:var(--mut);margin:8px 0 0}.plan-error-contexto{padding:10px 12px;margin:12px 0 0;border-radius:8px;background:var(--hover);font-size:12px;line-height:1.6}.plan-original-opcion.rechazada{border-color:var(--bad,#b64242)}.plan-original-opcion.rechazada span{color:var(--bad,#b64242)}.plan-original-opcion .plan-foto-estado{padding-top:0;font-size:11px}.plan-original-cab{align-items:baseline}.plan-hoja .plan-originales-grid{grid-template-columns:repeat(auto-fill,minmax(135px,190px));justify-content:start}.plan-uso-foto{font-size:12px;color:var(--mut);line-height:1.5;margin:0 0 10px}.plan-fototeca-cab{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px}.plan-fototeca-cab>label{flex:0 1 320px;min-width:220px;display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:600}.plan-fototeca-cab select{width:100%;box-sizing:border-box}.plan-fototeca-cab .cont-acc{margin:0}.plan-hoja .pf-zona{margin:0 0 12px;padding:24px 14px;border-radius:8px}.plan-hoja .pf-miniaturas{grid-template-columns:repeat(auto-fill,minmax(150px,210px));justify-content:start}.plan-hoja .pf-mini img{height:210px;object-fit:contain}.plan-hoja .pf-mini figcaption{gap:6px;align-items:start}.plan-upload-check{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:8px}.plan-upload-check summary{cursor:pointer;font-size:12px;font-weight:600}.plan-upload-check p{font-size:12px;color:var(--mut);line-height:1.6;margin:0}.plan-hoja .subir-paso .red-chip{display:inline-flex;flex-direction:row;gap:8px;align-items:center}.plan-hoja .subir-paso .red-chip input{width:15px;height:15px;flex:none;margin:0}.plan-canal-no-apto{opacity:.65}.plan-hoja .plan-fecha-hora{display:flex;flex-wrap:wrap;gap:12px}.plan-hoja .plan-fecha-hora>label{flex:0 1 250px;min-width:180px}.plan-hoja .subir .plan-aprobar{display:flex;flex-direction:row;align-items:center;gap:9px;font-size:13px;line-height:1.5}.plan-hoja .subir .plan-aprobar input{width:16px;height:16px;flex:none;margin:0}
+#vista-contenido.modo-inyector .plan-cabecera,#vista-contenido.modo-inyector .cont-tabs,#vista-contenido.modo-inyector .p239-cabecera{display:none}
 @media(max-width:760px){.plan-hoja .plan-originales-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.plan-hoja .plan-fototeca-cab>label{flex:1 1 100%;min-width:0}.plan-hoja .pf-miniaturas{grid-template-columns:repeat(2,minmax(0,1fr))}.plan-hoja .plan-fecha-hora>label{flex:1 1 100%;min-width:0}.plan-modelo-linea>button{align-self:flex-start}.plan-cabecera-titulo{align-items:flex-start}.plan-rayo{margin-top:2px}}
 /* Planificador de contenido: la tarjeta del agente, el calendario, los estilos y las ideas */
 .agente{border:1px solid var(--line2);border-radius:10px;padding:14px 16px;margin:0 0 14px;background:var(--panel);display:flex;flex-direction:column;gap:10px}
@@ -3863,7 +3864,7 @@ import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadG
 import { installVersionUpdater } from './crm-version.mjs?v=513';
 import { createBotView } from './bot-view.mjs?v=513';
 import { createConfigView } from './config-view.mjs?v=513';
-import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=513';
+import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=526';
 import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos, horaCorta, cuandoEnLista, rotuloDia } from './panel-fluidez.mjs?v=513';
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
@@ -4035,6 +4036,8 @@ const VISTAS = [
   { id:'contenido',     nombre:'Planificador de contenido', fija:true,  icono:ico('<path d="M13.5 2.5 4.5 14h6l-1 7.5L19.5 10h-6V2.5Z"/>') },
   { id:'editorflyers',  nombre:'Editor de flyers',          oculta:true,  icono:ico('<rect x="3.5" y="3.5" width="17" height="17" rx="3.2"/><path d="M7.5 8.5h9M7.5 12h5.5M7.5 15.5h4"/><circle cx="16.5" cy="14.5" r="2.3"/>') },
   // Galería (banco de flyers): todo lo que se ha creado, para descargarlo y repartirlo. Botón propio (dueño, 16/11/2026).
+  // Inyector de fotos: la Fototeca con entrada propia. La foto entra por categoría, se publica en la web y queda lista para flyers (dueño, 9/12: «no veo el inyector de fotos»).
+  { id:'fototeca',      nombre:'Inyector de fotos',         fija:true,  icono:ico('<rect x="3.5" y="6" width="17" height="13.5" rx="3"/><circle cx="12" cy="12.8" r="3.4"/><path d="M8.5 6l1.4-2.2h4.2L15.5 6"/>') },
   { id:'galeria',       nombre:'Galería de flyers',         fija:true,  icono:ico('<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/>') },
   { id:'agenda',        nombre:'Agenda',        fija:true,  icono:ico('<rect x="3.5" y="5" width="17" height="15.5" rx="3.6"/><path d="M3.5 10h17M8 3v3.600M16 3v3.600"/><circle cx="8.500" cy="14" r=".7" fill="currentColor"/><circle cx="12" cy="14" r=".7" fill="currentColor"/><circle cx="15.500" cy="14" r=".7" fill="currentColor"/>') },
   { id:'dashboard',     nombre:'Dashboard',     icono:ico('<rect x="3.500" y="4" width="17" height="16" rx="3.600"/><path d="M8.200 16v-3.400M12 16V8.600M15.800 16v-5.400"/>') },
@@ -4207,6 +4210,11 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape') cierraMenu
 /* ---- Enrutado ------------------------------------------------------------ */
 let vistaActual = null;
 function ve(id){
+  // «Inyector de fotos» abre la Fototeca del Planificador; volver a «Planificador» sale de ella.
+  const marcada = id === 'fototeca' ? 'fototeca' : null;
+  CONT.inyector = !!marcada;
+  if (marcada) { CONT.tab = 'fotos'; id = 'contenido'; }
+  else if (id === 'contenido' && CONT.tab === 'fotos') CONT.tab = null;
   if (!VISTAS.some(v => v.id === id && vistaHabilitada(v.id) && (!v.restringida || ['admin','supervisor'].includes(ROL_ACTUAL))))
     id = VISTAS.some(v => v.id === CFG.defaultView && vistaHabilitada(v.id))
       ? CFG.defaultView : VISTAS.find(v => vistaHabilitada(v.id))?.id || 'conversations';
@@ -4216,22 +4224,23 @@ function ve(id){
   // la primera version -- "solo esta la fachada" -- y no lo vi porque el orden se lee
   // natural.
   monta(id);
+  document.getElementById('vista-contenido')?.classList.toggle('modo-inyector', !!marcada);
   const entrada = entradaDe(MENU, id);
   // Al volver a una entrada del menú se abre la pestaña que se dejó.
   if (entrada?.vistas.length > 1) despliegaMenu(entrada.vistas[0].id, true);
-  document.querySelectorAll('#nav a.sub').forEach(a => { if (a.dataset.vista === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.querySelectorAll('#nav a.sub').forEach(a => { if (a.dataset.vista === (marcada || id)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   document.querySelectorAll('#nav a[data-vista]:not(.sub)').forEach(a => {
     const suya = !!entrada?.vistas.some(v => v.id === a.dataset.vista);
     a.classList.toggle('on', suya);
     if (suya) { a.dataset.vista = id; a.setAttribute('href', '#' + id); a.setAttribute('aria-current', 'page'); } else a.removeAttribute('aria-current');
   });
   document.querySelectorAll('.vista').forEach(v => v.classList.toggle('on', v.id === 'vista-' + id));
-  if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
+  if (location.hash.slice(1) !== (marcada || id)) history.replaceState(null, '', '#' + (marcada || id));
   if (id !== 'conversations') document.body.classList.remove('chat-abierto');
   const c = VISTAS.find(v => v.id === id);
   const rotulo = $('tituloVista');
   if (rotulo) rotulo.innerHTML = entrada && entrada.vistas.length > 1
-    ? '<nav class="pestanas" aria-label="' + esc(entrada.nombre) + '">' + entrada.vistas.map(v => '<a href="#' + v.id + '" data-vista="' + v.id + '"' + (v.id === id ? ' aria-current="page"' : '') + '>' + esc(v.pestana) + '</a>').join('') + '</nav>'
+    ? '<nav class="pestanas" aria-label="' + esc(entrada.nombre) + '">' + entrada.vistas.map(v => '<a href="#' + v.id + '" data-vista="' + v.id + '"' + (v.id === (marcada || id) ? ' aria-current="page"' : '') + '>' + esc(v.pestana) + '</a>').join('') + '</nav>'
     : '<span>' + esc(entrada?.nombre || c?.nombre || '') + '</span>';
 }
 $('tituloVista')?.addEventListener('click', ev => {
@@ -4905,7 +4914,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-09-crm-v525-publicar-fototeca';
+const VERSION_CARGADA = '2026-12-09-crm-v526-inyector-fotos';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -16720,7 +16729,7 @@ const montaConfig = createConfigView({
   aplica: valores => { aplicaAjustes(valores); },
   negocio: () => ({ marca: CFG.brandName, numero: CFG.businessDisplayNumber || CFG.businessNumber, catalogo: CFG.publicCatalogUrl,
     correo: auth.currentUser?.email || '', rol: ROL_ACTUAL }),
-  ir: destino => { if (destino === 'fototeca') { CONT.tab = 'fotos'; return ve('contenido'); } ve(destino); },
+  ir: destino => ve(destino),
 });
 
 // ---- Portafolio de la web: subir fotos (o una carpeta) desde el CRM. El servidor valida y guarda (portafolio-store.js); la web las pide a crmPortafolio. ----
@@ -20459,7 +20468,7 @@ function pintaSubir(cuerpo){
 
 function pintaFotosContenido(cuerpo){
   const categoria=CONT.fototecaCategoria || [...(CONT.crear?.categorias || [])][0] || 'infantil';
-  cuerpo.innerHTML = '<div class="plan-seccion-cab"><div><h2>Fototeca</h2><p class="plan-intro">Originales para crear flyers. Las fotos del set navideño se guardan en privado.</p></div>'+(CONT.crear?'<button type="button" class="btn-linea" data-cvolvercrear="1">Volver a mi flyer</button>':'')+'</div><section class="plan-creador"><div class="plan-fototeca-cab"><label>Categoría de las fotos<select id="pfCategoria">'
+  cuerpo.innerHTML = '<div class="plan-seccion-cab"><div>'+(CONT.inyector?'<h2>Inyector de fotos</h2><p class="plan-intro">Elija la categoría y suba la foto original: se publica en su página web y queda lista para los flyers. Las del set navideño se guardan en privado.</p>':'<h2>Fototeca</h2><p class="plan-intro">Originales para crear flyers. Las fotos del set navideño se guardan en privado.</p>')+'</div>'+(CONT.crear?'<button type="button" class="btn-linea" data-cvolvercrear="1">Volver a mi flyer</button>':'')+'</div><section class="plan-creador"><div class="plan-fototeca-cab"><label>Categoría de las fotos<select id="pfCategoria">'
         + [...CONT_CATEGORIAS,['boda','Bodas'],['navidad','Set navideño privado']].map(([id,t])=>'<option value="'+id+'"'+(categoria===id?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label><div class="cont-acc"><button class="btn-solido" id="pfElegir">Elegir originales</button><button class="btn-linea" id="pfCarpeta">Elegir carpeta</button></div></div>'
         + '<div id="pfZona" class="pf-zona" tabindex="0" role="button" aria-label="Soltar fotos o carpeta aquí">Arrastra aquí tus fotos o una carpeta, o usa los botones.</div>'
         + '<input type="file" id="pfArchivos" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple hidden>'
@@ -22684,7 +22693,7 @@ function estudioV238(m,api){
       else if(rol&&CAMPOS_ROL_V238[rol].giro){ponCampoV238(campo('giro_titulo'),clamp((Number(leer('giro_titulo'))||0)+(d>0?1:-1),-8,8));cambioFormulario(150);}
       else avisaV238('Elige una foto o el titular para girarlo.');return;}
     if(a==='vertodas'){S.verTodas=!S.verTodas;pintaPlantillas();return;}
-    if(a==='subir'){CONT.tab='fotos';CONT.fototecaCategoria=leer('categoria');if(typeof ve==='function')ve('contenido');return;}
+    if(a==='subir'){CONT.fototecaCategoria=leer('categoria');if(typeof ve==='function')ve('fototeca');return;}
     if(a==='crearMosaico'){abreMosaico();return;}
     if(a==='agregarSel'){void agregaFotos([...S.elegidas]);return;}
     if(a==='limpiaSel'){S.elegidas=[];pintaBiblioteca();return;}
