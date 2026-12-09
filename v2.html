@@ -3865,6 +3865,7 @@ import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaE
 import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos, horaCorta, cuandoEnLista, rotuloDia } from './panel-fluidez.mjs?v=513';
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
+import { creaMiniaturas } from './contenido-minis.mjs?v=524';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
 import { creaCanales } from './canales-view.mjs?v=523';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=513';
@@ -4902,7 +4903,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-08-crm-v523-ficha';
+const VERSION_CARGADA = '2026-12-08-crm-v524-planificador';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -19062,21 +19063,23 @@ function montaContenido(){
   restauraTareaContenido();
   void cargaContenido();
 }
+const MINIS_CONTENIDO = creaMiniaturas({ pideDia: dia => llama({ action: 'contenidoLista', desde: dia, hasta: dia }) });
 async function cargaContenido(){
+  if (!CONT.items.length && $('contCuerpo')) $('contCuerpo').innerHTML = '<p class="cfgnota"><span class="cargando"></span> Cargando…</p>';
   if (CONT.cargando) {CONT.recargaPendiente=true;return;}
   guardaMesContenidoV294();
   CONT.cargando = true;
-  if (!CONT.items.length && $('contCuerpo')) $('contCuerpo').innerHTML = '<p class="cfgnota"><span class="cargando"></span> Cargando…</p>';
   const periodo = periodoListaContenido();
   const contexto=claveTareaContenido();let r,g;
-  try{[r,g]=await Promise.all([llama({ action: 'contenidoLista', desde: periodo.desde, hasta: periodo.hasta }), llama({ action: 'contenidoGrupos', operation: 'list' })]);}
+  try{[r,g]=await Promise.all([llama({ action: 'contenidoLista', desde: periodo.desde, hasta: periodo.hasta, sin_miniaturas: true }), llama({ action: 'contenidoGrupos', operation: 'list' })]);}
   catch{r={ok:false,error:'La consulta no terminó. Vuelve a abrir el mes para reintentar.'};}
   CONT.cargando = false;
   const repetir=!!CONT.recargaPendiente;CONT.recargaPendiente=false;
   if(contexto!==claveTareaContenido()) {if(repetir)return cargaContenido();return;}
   if(JSON.stringify(periodo)!==JSON.stringify(periodoListaContenido()))return cargaContenido();
   if (!r?.ok) { if ($('contCuerpo')) $('contCuerpo').innerHTML = '<p class="cfgnota">' + esc(r?.error || 'No se pudo leer el contenido.') + '</p>'; if(repetir)return cargaContenido();return; }
-  Object.assign(CONT, { items: r.items || [], conteo: r.conteo || {}, calendario: r.calendario || [], canales: r.canales || [], activos: r.canales_activos || [],
+  MINIS_CONTENIDO.vigila($('contCuerpo'));
+  Object.assign(CONT, { items: MINIS_CONTENIDO.prepara(r.items || [], contexto), conteo: r.conteo || {}, calendario: r.calendario || [], canales: r.canales || [], activos: r.canales_activos || [],
     activo: r.planificador_activo !== false, propias: r.fechas_propias || [], quitadas: r.plantillas_quitadas || [], hoy: r.hoy, autonomia: r.autonomia || 'manual',
     cantidad: Number(r.cantidad_semanal) || 0, historiasDiarias: Math.min(8, Math.max(6, Number(r.historias_diarias) || 8)),
     igCuentas: Array.isArray(r.ig_cuentas) ? r.ig_cuentas : [], igColaboradores: new Set(r.ig_colaboradores || []),
@@ -19480,12 +19483,10 @@ function estadoHonestoV239(x){
   const destinos = Array.isArray(x?.resultado?.destinos) ? x.resultado.destinos : [];
   if (destinos.some((d) => d.estado === 'publicada') && destinos.some((d) => d.estado === 'fallida')) return { k: 'incierta', t: 'Entrega parcial', d: 'Algún destino salió y otro no: revisa cada red antes de repetir.' };
   switch (x?.estado) {
-    case 'propuesta': return { k: 'pendiente', t: 'Pendiente de revisión', d: x.tiene_imagen ? 'Revísala y apruébala para programarla.' : 'Necesita una foto original en alta antes de poder aprobarse.' };
+    case 'propuesta': return { k: 'pendiente', t: 'Pendiente de revisión', d: x.tiene_imagen ? 'Revísala y apruébala.' : 'Necesita una foto original en alta antes de poder aprobarse.' };
     case 'aprobada': {
       const cuando = contDia(x.fecha) + ' a las ' + contHora12(x.hora);
-      if (x.canal === 'tiktok') return { k: 'programada', t: 'Preparación programada', d: 'El ' + cuando + ' se enviará un borrador a TikTok; completa la publicación en su app.' };
-      if (x.canal === 'paquete_grupos') return { k: 'programada', t: 'Paquete programado', d: 'El ' + cuando + ' se preparará para compartir manualmente en los grupos.' };
-      return { k: 'programada', t: 'Programada', d: 'Sale sola el ' + cuando + '.' };
+      return { k: 'programada', t: 'Aprobada', d: 'Para el ' + cuando + '. ' + A_MANO_V524 };
     }
     case 'lista': return { k: 'manual', t: 'Lista para subir a mano', d: x.aviso_lista || 'Descárgala y súbela desde la app del canal.' };
     case 'publicando': case 'encola': return { k: 'procesando', t: 'Procesándose', d: 'El canal aún no confirma la publicación. Todavía no cuenta como publicada.' };
@@ -19502,11 +19503,10 @@ function estadoHonestoV239(x){
   }
   return { k: 'pendiente', t: CONT_ESTADOS[x?.estado] || String(x?.estado || ''), d: '' };
 }
+// La cola automática no corre en el servidor actual: aprobar deja la pieza lista y nada más.
+const A_MANO_V524 = 'Por ahora no se publica sola: descárgala y súbela a mano.';
 function avisoAprobacionV307(canal){
-  if(canal==='tiktok')return 'A su hora se intentará preparar un borrador en TikTok. Si no está conectado, quedará lista para subir manualmente; comprueba el resultado.';
-  if(canal==='paquete_grupos')return 'A su hora quedará listo para compartir manualmente en los grupos.';
-  if(!canal)return 'Quedó aprobada. Revisa su estado en el planificador.';
-  return 'Quedó programada para procesarse a su hora. Comprueba luego la confirmación del canal.';
+  return canal === 'paquete_grupos' ? 'Quedó aprobada. Por ahora no se publica sola: usa «Publicar en grupos» o compártela a mano.' : 'Quedó aprobada. ' + A_MANO_V524;
 }
 function avisoPublicacionInmediataV308(r){
   if(!r?.ok)return ['No se pudo publicar',r?.error||'Comprueba el estado antes de reintentar.'];
@@ -19768,7 +19768,7 @@ function publicacionV239(g, x){
   const valores=borrador && !conflicto ? borrador : x;
   const acc = [];
   acc.push(accionMarketplace(x,admin),accionGruposHermes(x));
-  if (admin && x.estado === 'propuesta' && x.tiene_imagen) acc.push('<button type="button" class="p239-btn p239-prim" data-caprueba="' + esc(x.id) + '" data-p239programa="1">' + ICO_V239.calChico + 'Aprobar y programar</button>');
+  if (admin && x.estado === 'propuesta' && x.tiene_imagen) acc.push('<button type="button" class="p239-btn p239-prim" data-caprueba="' + esc(x.id) + '" data-p239programa="1">' + ICO_V239.calChico + 'Aprobar</button>');
   if (admin && pendientes.length > 1) acc.push('<button type="button" class="p239-btn" data-p239apruebagrupo="1">Aprobar las ' + pendientes.length + ' redes</button>');
   if (admin && ['aprobada', 'fallida', 'vencida'].includes(x.estado)) acc.push('<button type="button" class="p239-btn" data-cpublica="' + esc(x.id) + '">' + (x.estado === 'aprobada' ? 'Publicar ahora' : 'Reintentar ahora') + '</button>');
   if (admin && ['publicando', 'encola', 'enviada', 'sin_confirmar'].includes(x.estado)) acc.push('<button type="button" class="p239-btn p239-prim" data-ccomprueba="' + esc(x.id) + '" title="Consulta el resultado sin volver a publicar">Comprobar envío</button>');
@@ -19884,7 +19884,7 @@ async function clicTableroV239(ev){
     delete borradoresPublicacionV250()[id];persisteBorradoresPublicacionV250();return pintaSeleccionV239();
   }
   if (d.p239dia) { P.dia = d.p239dia; const g = gruposV239(CONT.items || []).find((y) => y.fecha === d.p239dia && y.k !== 'rechazada') || gruposV239(CONT.items || []).find((y) => y.fecha === d.p239dia); if (g) { P.sel = g.clave; P.canal = null; } return pintaContenido(); }
-  if (d.p239mes !== undefined) { const actual = periodoListaContenido().mes; CONT.filtroMes = d.p239mes === '0' ? contMesHoy() : contSumaMes(actual, Number(d.p239mes)); CONT.mes = CONT.filtroMes; P.dia = d.p239mes === '0' ? (CONT.hoy || null) : null; P.sel = null; return cargaContenido(); }
+  if (d.p239mes !== undefined) { const actual = periodoListaContenido().mes; CONT.filtroMes = d.p239mes === '0' ? contMesHoy() : contSumaMes(actual, Number(d.p239mes)); CONT.mes = CONT.filtroMes; P.dia = d.p239mes === '0' ? (CONT.hoy || null) : null; P.sel = null; CONT.items = []; return cargaContenido(); }
   if (d.p239vista) { P.vista = d.p239vista; return pintaContenido(); }
   if (d.p239sel) { P.sel = d.p239sel; P.canal = null; const g = grupoSelV239(); if (g) P.dia = g.fecha; return pintaContenido(); }
   if (d.p239edita) { P.sel = d.p239edita; P.canal = null; const g = grupoSelV239(); if (g) P.dia = g.fecha; pintaContenido(); document.querySelector('.p239-publicacion textarea:not([readonly])')?.focus(); return; }
@@ -19911,9 +19911,9 @@ async function clicTableroV239(ev){
   if (d.p239apruebagrupo) {
     const g = grupoSelV239(), ids = (g?.piezas || []).filter((x) => x.estado === 'propuesta' && x.tiene_imagen).map((x) => x.id); if (!ids.length) return;
     if(ids.some(tieneBorradorPublicacionV250))return avisa('Hay borradores sin guardar','Guarda o descarta los borradores de estas redes antes de aprobar.');
-    if (!await confirmaAqui('Se aprueban ' + ids.length + ' publicaciones (' + g.piezas.filter((x) => ids.includes(x.id)).map((x) => x.canal_nombre).join(', ') + ') y salen solas el ' + contDia(g.fecha) + ' a las ' + contHora12(g.hora) + '.', { si: 'Aprobar y programar' })) return;
+    if (!await confirmaAqui('Se aprueban ' + ids.length + ' publicaciones (' + g.piezas.filter((x) => ids.includes(x.id)).map((x) => x.canal_nombre).join(', ') + ') para el ' + contDia(g.fecha) + ' a las ' + contHora12(g.hora) + '. Por ahora no se publican solas: hay que subirlas a mano.', { si: 'Aprobar' })) return;
     const r = await llama({ action: 'contenidoAprueba', ids }); if (!r.ok) return avisa('No se pudo aprobar', r.error);
-    avisa('Programadas', r.hechas.length + ' aprobadas' + (r.omitidas?.length ? ' · ' + r.omitidas.length + ' no se pudieron: ' + r.omitidas.map((o) => o.motivo).join('; ') : '')); return cargaContenido();
+    avisa('Aprobadas', r.hechas.length + ' aprobadas' + (r.omitidas?.length ? ' · ' + r.omitidas.length + ' no se pudieron: ' + r.omitidas.map((o) => o.motivo).join('; ') : '')); return cargaContenido();
   }
   if (d.p239masivo) {
     const marcadas = gruposV239(CONT.items || []).filter((g) => P.marcadas.has(g.clave));
@@ -19921,9 +19921,9 @@ async function clicTableroV239(ev){
     if (d.p239masivo === 'aprobar') {
       const ids = marcadas.flatMap((g) => g.piezas.filter((x) => x.estado === 'propuesta' && x.tiene_imagen).map((x) => x.id)); if (!ids.length) return;
       if(ids.some(tieneBorradorPublicacionV250))return avisa('Hay borradores sin guardar','Guarda o descarta los borradores seleccionados antes de aprobar.');
-      if (!await confirmaAqui('Se aprueban ' + ids.length + ' publicaciones y salen solas a su hora. ¿Seguimos?', { si: 'Aprobar' })) return;
+      if (!await confirmaAqui('Se aprueban ' + ids.length + ' publicaciones. Por ahora no se publican solas: hay que subirlas a mano. ¿Seguimos?', { si: 'Aprobar' })) return;
       const r = await llama({ action: 'contenidoAprueba', ids }); if (!r.ok) return avisa('No se pudo aprobar', r.error);
-      P.marcadas.clear(); avisa('Aprobadas', r.hechas.length + ' programadas' + (r.omitidas?.length ? ' · ' + r.omitidas.length + ' omitidas' : '')); return cargaContenido();
+      P.marcadas.clear(); avisa('Aprobadas', r.hechas.length + ' aprobadas' + (r.omitidas?.length ? ' · ' + r.omitidas.length + ' omitidas' : '')); return cargaContenido();
     }
     if (d.p239masivo === 'rechazar') {
       const ids = marcadas.flatMap((g) => g.piezas.filter((x) => ['propuesta', 'aprobada', 'fallida', 'lista'].includes(x.estado)).map((x) => x.id)); if (!ids.length) return;
@@ -20105,7 +20105,7 @@ async function clicContAgente(ev){
   if (d.cirdia) { CONT.tab = 'calendario'; CONT.mes = d.cirdia.slice(0, 7); CONT.mesItems = null; pintaContenido(); return cargaDiaContenido(d.cirdia); }
   if (d.capruebaTodo) {
     if(Object.keys(borradoresPublicacionV250()).length)return avisa('Hay borradores sin guardar','Guarda o descarta tus borradores locales antes de aprobar todo.');
-    if (!await confirmaAqui('Vas a aprobar TODAS las publicaciones pendientes. Instagram, Facebook y Estados se intentarán procesar a su hora; TikTok intentará preparar un borrador si está conectado, o quedará listo para subir a mano. Los grupos requieren compartir manualmente. Revisa luego el estado de cada canal.' + String.fromCharCode(10, 10) + '¿Seguimos?', { si: 'Aprobar todo' })) return;
+    if (!await confirmaAqui('Vas a aprobar TODAS las publicaciones pendientes. Por ahora no se publican solas: hay que subirlas a mano en cada red.' + String.fromCharCode(10, 10) + '¿Seguimos?', { si: 'Aprobar todo' })) return;
     // El servidor aprueba por tandas y dice cuántas faltan: se repite hasta terminar (o si deja de avanzar), y el
     // aviso suma todas. Antes una llamada aprobaba 100 y el aviso parecía decir que ya estaba todo.
     // Las omitidas siguen «propuesta» y vuelven a leerse en cada vuelta: se cuentan una vez por id.
@@ -20410,7 +20410,7 @@ function pintaSubir(cuerpo){
     + (waNoApto?'<p class="cont-aviso" role="status">Este video no cabe en un Estado de WhatsApp. Elige un MP4 de hasta 30 segundos y 16 MB para ese canal.</p>':'')
     + '<label class="subir-campo">Texto de la publicación<textarea name="texto" maxlength="2200" placeholder="En un Estado, invita a responder: «Respóndeme y te cuento…»">' + esc(s.texto || '') + '</textarea></label><small class="cont-sub" data-csubecontador="1">' + (s.texto || '').length + '/2200</small></div>'
     + '<div class="subir-paso"><b>3. Fecha y aprobación</b><div class="plan-fecha-hora"><label class="subir-campo">Día<input type="date" name="fecha" required value="' + esc(s.fecha || '') + '"></label><label class="subir-campo">Hora de La Romana<select name="hora">' + contHoras(s.hora || '18:30') + '</select></label></div>'
-    + (admin ? '<label class="plan-aprobar"><input type="checkbox" name="aprobar"' + (s.aprobar ? ' checked' : '') + '> Aprobar para que salga a su hora</label>' : '') + '</div>'
+    + (admin ? '<label class="plan-aprobar"><input type="checkbox" name="aprobar"' + (s.aprobar ? ' checked' : '') + '> Guardarla ya aprobada</label>' : '') + '</div>'
     + (s.enviando?'<progress class="plan-subida-progreso" max="100" value="'+Number(s.progreso||0)+'" aria-label="Progreso de subida"></progress><p class="plan-ayuda">'+esc(s.info || 'Guardando archivo…')+'</p>':'')
     + '<div class="subir-pie"><small>' + (s.aprobar ? 'Quedará aprobada para su fecha. El canal debe confirmar la publicación.' : 'Quedará por aprobar. Puedes revisarla antes de que salga.') + '</small><button class="btn-solido" type="submit"' + ((!s.imagen && !s.video) || s.preparando || s.enviando ? ' disabled' : '') + '>' + (s.enviando ? 'Guardando…' : 'Guardar en el calendario') + '</button></div></form>';
 }
@@ -24468,10 +24468,10 @@ function pintaRedes(cuerpo){
   const t = CONT.tiktok || {};
   const fila = (titulo, estado, texto, extra = '') => '<div class="red"><div class="cont-cab"><b>' + titulo + '</b>' + estado + '</div><p class="cont-sub" style="margin:4px 0 0">' + texto + '</p>' + extra + '</div>';
   const ok = s => '<span class="cotz-est aprobada">' + s + '</span>', no = s => '<span class="cotz-est">' + s + '</span>';
-  cuerpo.innerHTML = '<p class="cfgnota">Al aprobar (aquí o por WhatsApp), cada pieza sale a su hora por su red. Esto es lo que se puede hacer en cada una:</p>'
-    + fila('Instagram', ok('Sale sola'), 'Publica a su hora con la cola de Instagram del CRM. La clave está en Canales → Conexiones («Instagram · publicar fotos»).')
-    + fila('Página de Facebook', ok('Sale sola'), 'Publica en la Página a su hora. Necesita que la Página esté conectada con el permiso de <b>publicar</b> (pages_manage_posts). Si una publicación dice que falta el permiso: Canales → Facebook → volver a conectar y aceptar «Administrar publicaciones de la Página».')
-    + fila('Estados de WhatsApp', ok('Sale solo'), 'Salen por la PC del negocio (el puente de WhatsApp), con la audiencia que elegiste. La PC tiene que estar encendida a esa hora.')
+  cuerpo.innerHTML = '<p class="cfgnota">Por ahora nada se publica solo: al aprobar, la pieza queda lista y se sube a mano. Esto es lo que necesita cada red para cuando se active:</p>'
+    + fila('Instagram', no('A mano por ahora'), 'Publicará a su hora con la cola de Instagram del CRM. La clave está en Canales → Conexiones («Instagram · publicar fotos»).')
+    + fila('Página de Facebook', no('A mano por ahora'), 'Publicará en la Página a su hora. Necesita que la Página esté conectada con el permiso de <b>publicar</b> (pages_manage_posts). Si una publicación dice que falta el permiso: Canales → Facebook → volver a conectar y aceptar «Administrar publicaciones de la Página».')
+    + fila('Estados de WhatsApp', no('A mano por ahora'), 'Saldrán por la PC del negocio (el puente de WhatsApp), con la audiencia que elegiste. La PC tiene que estar encendida a esa hora.')
     + fila('TikTok', t.conectado ? ok('Conectado') : no(t.app_configurada ? 'Falta conectar' : 'Sin conectar'),
       'El flyer se convierte en un video corto (8 s, 1080×1920) y llega como <b>borrador</b> a la bandeja de TikTok: lo abres, le pones la música del momento y lo publicas. '
       + 'TikTok no deja publicar directo a una app sin su auditoría. Sin conexión, la pieza queda «Lista para subir»: la descargas y la subes tú.',
@@ -24811,7 +24811,7 @@ async function guardaFormContenido(f){
       if (!r.ok) throw new Error(r.error || 'La subida no terminó');
     } catch (e) { if(s.finalizando)s.upload=null;s.error = e.message; avisa('No se pudo programar', s.error); return; }
     finally { s.finalizando=false;s.enviando = false; suelta(); if (CONT.tab === 'subir') pintaContenido(); }
-    avisa(r.estado === 'aprobada' ? 'Programado' : 'Guardado para revisión', r.ids.length + (r.ids.length === 1 ? ' publicación ' : ' publicaciones ') + (r.estado === 'aprobada' ? 'aprobadas: salen a su hora' : 'por aprobar'));
+    avisa(r.estado === 'aprobada' ? 'Programado' : 'Guardado para revisión', r.ids.length + (r.ids.length === 1 ? ' publicación ' : ' publicaciones ') + (r.estado === 'aprobada' ? 'aprobadas: se suben a mano por ahora' : 'por aprobar'));
     if(s.video?.vista)URL.revokeObjectURL(s.video.vista);
     CONT.subida = null; CONT.tab = 'calendario'; CONT.mes = String(s.fecha || v.fecha || '').slice(0, 7) || CONT.mes; CONT.filtroMes = CONT.mes; CONT.dia = s.fecha || v.fecha || null;
     return cargaContenido();
