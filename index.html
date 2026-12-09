@@ -1719,6 +1719,8 @@ a.ayuda{color:var(--enlace)}
 .pf-botones{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .pf-miniaturas{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px;margin-top:8px}
 .pf-mini{margin:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--panel)}
+.pf-candidatas{margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);line-height:1.5}.pf-candidatas .btn-linea{margin-left:6px}
+.pf-falta{color:var(--warn,#b45309);font-weight:600}.pf-mini figcaption .pf-subir-original{border-color:var(--accent,#2563eb);color:var(--accent,#2563eb);font-weight:600}
 .pf-mini img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:var(--hover)}
 .pf-mini.oculta img{opacity:.35;filter:grayscale(1)}
 .pf-mini figcaption{display:flex;flex-direction:column;gap:4px;padding:6px;font-size:12px}
@@ -4903,7 +4905,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-08-crm-v524-planificador';
+const VERSION_CARGADA = '2026-12-09-crm-v525-publicar-fototeca';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -16724,6 +16726,25 @@ const montaConfig = createConfigView({
 // ---- Portafolio de la web: subir fotos (o una carpeta) desde el CRM. El servidor valida y guarda (portafolio-store.js); la web las pide a crmPortafolio. ----
 const PORTAFOLIO_URL = 'https://crmportafolio-o2uqjp6fra-uc.a.run.app';
 const PF_MAX_LADO = 1800;
+// La original completa (hasta 24 MB) para flyers. Más de 12 MB va en partes de 6 MB: la entrada de la nube acepta 18 MB por envío.
+const PF_TROZO=6*1024*1024,PF_UNA_VEZ=12*1024*1024;
+async function pfSubeOriginal(id,f,p,avance){
+  if(f.size<=PF_UNA_VEZ)return llamaCont({ action:'portfolio', operation:'original', id, base64:await pfLeeBase64(f), width:p.origW || null, height:p.origH || null });
+  const total=Math.ceil(f.size/PF_TROZO);let r={ok:false,error:'No se pudo subir la original.'};
+  for(let i=0;i<total;i++){
+    avance?.(i+1,total);
+    const base64=await pfLeeBase64(f.slice(i*PF_TROZO,Math.min(f.size,(i+1)*PF_TROZO)));
+    r=await llamaCont({ action:'portfolio', operation:'original_trozo', id, index:i, total, base64, width:p.origW || null, height:p.origH || null });
+    if(!r.ok)return r;
+  }
+  return r;
+}
+function pfOriginalValida(f,p){
+  if(!/\.(jpe?g|png)$/i.test(f.name||''))return 'Elige la original JPG o PNG (no WebP ni capturas).';
+  if(f.size>24*1024*1024)return 'La original pesa más de 24 MB.';
+  if(Math.max(p.origW,p.origH)<1600 || Math.min(p.origW,p.origH)<1000)return 'La original necesita al menos 1600 × 1000 px.';
+  return '';
+}
 function pfLeeBase64(blob){
   return new Promise((ok, mal) => {
     const r = new FileReader();
@@ -16756,16 +16777,21 @@ async function pfPintaGaleria(){
   const nombres = r.categorias || {};
   const categoria=$('pfCategoria')?.value || '',items=(r.items || []).filter(f=>!categoria || f.categoria===categoria);
   const privado = categoria === 'navidad';
+  const sinOriginal=items.filter(x=>!x.original),candidatas=items.filter(x=>x.original&&x.estado!=='oculta').length;
+  if(CONT.fototecaFaltan&&!privado&&sinOriginal.length)items.splice(0,items.length,...sinOriginal);
+  const avisoCandidatas=privado||!items.length&&!sinOriginal.length?'':'<p class="pf-candidatas"><b>'+candidatas+'</b> lista(s) para flyers'
+    +(sinOriginal.length?' · <b>'+sinOriginal.length+'</b> sin original <button type="button" class="btn-linea" data-pf-faltan="1">'+(CONT.fototecaFaltan?'Ver todas':'Ver solo esas')+'</button>':'')
+    +'<br><span class="cont-sub">Una foto entra en los flyers del agente solo si está publicada y tiene su original JPG o PNG.</span></p>';
   const resumen = Object.keys(nombres).map(c => esc(nombres[c]) + ': <b>' + Number((r.conteo || {})[c] || 0) + '</b>').join(' · ');
-  g.innerHTML = '<div class="plan-seccion-cab"><h3>Fotos subidas'+(categoria?' · '+esc(nombres[categoria] || categoria):'')+'</h3><span class="cont-sub">'+items.length+' archivos</span></div><details class="plan-upload-check"><summary>Ver todas las categorías</summary><p>' + resumen + '</p></details>'
+  g.innerHTML = avisoCandidatas + '<div class="plan-seccion-cab"><h3>Fotos subidas'+(categoria?' · '+esc(nombres[categoria] || categoria):'')+'</h3><span class="cont-sub">'+items.length+' archivos</span></div><details class="plan-upload-check"><summary>Ver todas las categorías</summary><p>' + resumen + '</p></details>'
     + (privado ? '<p><a class="btn-sec" href="https://dcarelacompufoto.com/navidad/" target="_blank" rel="noopener noreferrer">Ver los 22 combos navideños</a> <a class="btn-linea" href="./catalogos/navidad-2026.pdf" target="_blank" rel="noopener noreferrer">Abrir PDF de Navidad</a> <button type="button" class="btn-linea" id="pfSolicitudesNavidad">Ver solicitudes web</button></p><div id="pfSolicitudesNavidadLista" aria-live="polite"></div>' : '')
     + (privado && items.some(f => f.original) ? '<form id="pfNavidad" class="cont-form"><p>Elige hasta 12 originales y la plantilla del catálogo. Se conserva esa plantilla en publicación, historia y cuadrado; nada se publica sin aprobación.</p><label>Plantilla del flyer<select name="estilo_id" required>' + opcionesPlantillaNavidad() + '</select></label><label>Mensaje<select name="oferta_navidad"><option value="">Mensajes navideños generales</option><option value="marketplace">Oferta 15 % con depósito antes del 30 (Marketplace)</option><option value="meta">Oferta 15 % con depósito antes del 30 (Meta, otro enfoque)</option></select></label><div class="fila"><label>Mes de campaña <input type="month" name="mes" required value="' + esc(contMesNavidad()) + '"></label><button type="submit" class="btn-solido">Preparar lote navideño</button></div></form>' : '')
     + (items.length ? '<div class="pf-miniaturas">' + items.map(f =>
       '<figure class="pf-mini' + (f.estado === 'oculta' ? ' oculta' : '') + '" data-id="' + esc(f.id) + '">'
       + (privado ? (miniaturaMensaje({media_thumb_b64:f.miniatura}) ? '<img loading="lazy" alt="Original del set" src="' + esc(f.miniatura) + '">' : '') : '<img loading="lazy" alt="' + esc(nombres[f.categoria] || f.categoria) + '" src="' + PORTAFOLIO_URL + '?img=' + encodeURIComponent(f.id) + '">')
-      + '<figcaption><span>' + esc(privado ? f.nombre || 'Original navideña' : nombres[f.categoria] || f.categoria) + (f.estado === 'oculta' ? ' · privada' : '') + '<br>' + (f.original ? 'Original: ' + f.original_width + ' × ' + f.original_height : 'Falta la original para flyers') + '<br>' + (f.drive_estado === 'copiada_local' ? 'Copiada en carpeta Drive · nube sin confirmar' : f.original ? 'Copia a Drive pendiente' : '') + '</span>'
+      + '<figcaption><span>' + esc(privado ? f.nombre || 'Original navideña' : nombres[f.categoria] || f.categoria) + (f.estado === 'oculta' ? ' · privada' : '') + '<br>' + (f.original ? 'Original: ' + f.original_width + ' × ' + f.original_height : '<b class="pf-falta">Falta la original para flyers</b>') + '<br>' + (f.drive_estado === 'copiada_local' ? 'Copiada en carpeta Drive · nube sin confirmar' : f.original ? 'Copia a Drive pendiente' : '') + '</span>'
       + (privado ? (f.original ? '<label><input form="pfNavidad" type="checkbox" name="foto" value="' + esc(f.id) + '"> Usar esta foto</label>' : '')
-        : '<button class="btn-linea" data-pf-ver="' + esc(f.id) + '" data-estado="' + (f.estado === 'oculta' ? 'publicada' : 'oculta') + '">' + (f.estado === 'oculta' ? 'Mostrar' : 'Ocultar') + '</button>')
+        : (f.original ? '' : '<button class="btn-linea pf-subir-original" data-pf-original="' + esc(f.id) + '">Subir original</button>') + '<button class="btn-linea" data-pf-ver="' + esc(f.id) + '" data-estado="' + (f.estado === 'oculta' ? 'publicada' : 'oculta') + '">' + (f.estado === 'oculta' ? 'Mostrar' : 'Ocultar') + '</button>')
       + (ROL_ACTUAL === 'admin' ? '<button class="btn-linea" data-pf-quita="' + esc(f.id) + '">Quitar</button>' : '') + '</figcaption></figure>').join('') + '</div>'
       : '<p class="cfgnota">No hay fotos subidas desde el CRM para esta categoría. Las fotos anteriores de la web no se cambian.</p>');
   if ($('pfSolicitudesNavidad')) $('pfSolicitudesNavidad').onclick=async ev=>{
@@ -16775,6 +16801,22 @@ async function pfPintaGaleria(){
     finally { boton.disabled = false; }
   };
   if ($('pfNavidad')) $('pfNavidad').onsubmit = ev => { ev.preventDefault(); ev.stopPropagation(); void generaLoteNavidad(ev.currentTarget); };
+  g.querySelector('[data-pf-faltan]')?.addEventListener('click',()=>{CONT.fototecaFaltan=!CONT.fototecaFaltan;pfPintaGaleria();});
+  g.querySelectorAll('[data-pf-original]').forEach(b => b.onclick = () => {
+    const entrada=document.createElement('input');entrada.type='file';entrada.accept='image/jpeg,image/png,.jpg,.jpeg,.png';
+    entrada.onchange=async()=>{
+      const archivo=entrada.files?.[0];if(!archivo)return;
+      b.disabled=true;const texto=b.textContent;b.textContent='Revisando…';
+      try{
+        const p=await pfPreparaFoto(archivo),motivo=pfOriginalValida(archivo,p);
+        if(motivo)throw new Error(motivo);
+        const r=await pfSubeOriginal(b.dataset.pfOriginal,archivo,p,(i,n)=>{b.textContent='Subiendo '+i+' de '+n+'…';});
+        if(!r.ok)throw new Error(r.error||'El servidor no la aceptó.');
+        CONT.modelos=null;CONT.modelosError=null;pfPintaGaleria();
+      }catch(e){b.disabled=false;b.textContent=texto;avisa('No se pudo subir la original',e.message||String(e));}
+    };
+    entrada.click();
+  });
   g.querySelectorAll('[data-pf-ver]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     const x = await llama({ action:'portfolio', operation:'visibility', id:b.dataset.pfVer, estado:b.dataset.estado });
@@ -16814,7 +16856,7 @@ async function pfSube(archivos){
       // Además de la copia de 1800 px para la web, se guarda el ORIGINAL completo (privado) para flyers y pauta. Si falla, la foto de la web ya salió: no se cuenta como error.
       if (!r.id || !/\.(jpe?g|png)$/i.test(f.name || '') || f.size > 24 * 1024 * 1024) throw new Error('La web recibió su copia, pero falta una original JPG o PNG de hasta 24 MB para flyers y Drive.');
       subida.mensaje='Guardando original completa · '+prefijo;pintaEstadoSubidaPortafolio();
-      const original = await llamaCont({ action:'portfolio', operation:'original', id:r.id, base64:await pfLeeBase64(f), width:p.origW || null, height:p.origH || null });
+      const original = await pfSubeOriginal(r.id, f, p, (i,n)=>{subida.mensaje='Guardando original completa (parte '+i+' de '+n+') · '+prefijo;pintaEstadoSubidaPortafolio();});
       if(!original.ok)throw new Error('La vista previa quedó guardada. Falta la original. '+(original.error||'Vuelve a subir la misma foto.'));
       CONT.modelos=null;CONT.modelosError=null;
       if (r.duplicada) repetidas++; else hechas++;
@@ -24674,12 +24716,12 @@ async function clicContenido(ev){
     const pieza=(CONT.items||[]).concat(CONT.diaItems||[],CONT.mesItems||[]).find(x=>x.id===d.cpublica);
     const pregunta=pieza?.canal==='tiktok'?'Ahora se intentará preparar un borrador en TikTok; la publicación final se completa en su app. ¿Seguimos?'
       :pieza?.canal==='paquete_grupos'?'Ahora quedará listo un paquete para compartir manualmente en los grupos. ¿Seguimos?'
-      :'Se intentará publicar ahora, sin esperar su hora. El resultado requiere confirmación del canal. ¿Seguimos?';
+      :'Se publicará ahora en '+({facebook:'Facebook',instagram:'Instagram',whatsapp_estado:'el Estado de WhatsApp'}[pieza?.canal]||'su red')+', sin esperar su hora. ¿Seguimos?';
     if(!await confirmaAqui(pregunta,{si:'Continuar'}))return;
     b.disabled=true;
     let r;
     try{r=await llama({action:'contenidoPublica',id:d.cpublica});}
-    catch{avisa('Resultado sin confirmar','Actualiza y comprueba el canal antes de volver a intentar.');return cargaContenido();}
+    catch{avisa('Resultado sin confirmar','No vuelvas a publicar: usa «Comprobar envío» en la tarjeta en un minuto.');return cargaContenido();}
     finally{b.disabled=false;}
     avisa(...avisoPublicacionInmediataV308(r));
     return cargaContenido();
