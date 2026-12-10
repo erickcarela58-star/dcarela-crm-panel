@@ -4666,7 +4666,7 @@ function dibujaConversaciones(s){
     vigilaAtencion();
     vigilaLlamadas();
 }
-const CAMPOS_CRM_WEB = ['id','ultimo_dir','ultimo_quien','ultimo_entrega','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','anuncio_id','anuncio_clid','anuncio_titular','anuncio_categoria','anuncio_visto_en','bot_datos','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad'];
+const CAMPOS_CRM_WEB = ['id','ultimo_dir','ultimo_quien','ultimo_entrega','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_soft','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','anuncio_id','anuncio_clid','anuncio_titular','anuncio_categoria','anuncio_visto_en','bot_datos','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad'];
 let rosterCrmWeb = null;
 const FUENTES_WHATSAPP_CRM = ['whatsapp_qr','whatsapp_cloud','whatsapp'];
 const CAMPOS_PENDIENTES_CRM = ['unread','unread_count','last_message_at','last_message_preview',
@@ -4975,7 +4975,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-10-crm-v532-aviso-5644';
+const VERSION_CARGADA = '2026-12-10-crm-v533-persona-real';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -8455,7 +8455,8 @@ function pintaCabeceraChat(){
 
 // En un chat el bot solo calla por dos motivos: alguien lo pausó a mano o ya pidió una persona. Que el
 // equipo haya contestado antes no lo apaga: espera su minuto y responde si nadie lo hace.
-const atiendePersona = c => !!(c?.bot_pause_reason || c?.human_handoff_required);
+// Un aviso «suave» solo pide que el equipo mire el chat: el bot sigue contestando, así que no dice «Persona».
+const atiendePersona = c => !!(c?.bot_pause_reason || (c?.human_handoff_required && c.human_handoff_soft !== true));
 
 // El boton de modo dice quien atiende. Lo pinta el chat al abrirse y tambien el snapshot: si el
 // servidor pasa la conversacion a humano --lo hace solo cuando el cliente pide una persona-- el
@@ -8474,7 +8475,8 @@ function pintaModoChat(){
   modo.title = sinBot ? 'Por Instagram y Messenger no hay bot: estos chats los atiende siempre una persona.'
     : sel.bot_pause_reason ? 'El bot está en pausa en este chat. Pulsa para devolvérselo.'
     : humano ? (sel.human_handoff_reason || 'Este cliente espera a una persona') + '. Pulsa para devolver el chat al bot.'
-    : 'El bot puede contestar aquí si su línea está encendida y nadie responde en 1 minuto. Pulsa para pausarlo en este chat.';
+    : (sel.human_handoff_required ? 'Por revisar: ' + (sel.human_handoff_reason || 'este cliente') + '. El bot sigue contestando. ' : '')
+      + 'Si alguien del equipo escribe aquí, el bot se calla un rato. Pulsa para pausarlo del todo en este chat.';
   modo.setAttribute('aria-pressed', humano ? 'false' : 'true');
   // «Atendido» cambia de color para saber de un vistazo si ya se le dio: verde desde que se pulsa y mientras el cliente no escriba
   // otra vez (un mensaje nuevo suyo lo devuelve a gris, igual que reaparece en «Sin responder»).
