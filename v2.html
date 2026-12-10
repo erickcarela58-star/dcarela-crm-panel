@@ -3829,10 +3829,10 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
-<link rel="stylesheet" href="./crm-rediseno.css?v=513">
+<link rel="stylesheet" href="./crm-rediseno.css?v=529">
 <link rel="stylesheet" href="./crm-chat.css?v=523">
 <link rel="stylesheet" href="./config-view.css?v=513">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=523","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=523","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=523"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=529","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=529","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=529"}}</script>
 </head>
 <body>
 
@@ -3921,7 +3921,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
 import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc, getDoc, getDocs, limit, orderBy, select }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
-import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=513';
+import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=529';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
 import { createBotView } from './bot-view.mjs?v=513';
 import { createConfigView } from './config-view.mjs?v=513';
@@ -3931,7 +3931,7 @@ import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=51
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { creaMiniaturas } from './contenido-minis.mjs?v=524';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
-import { creaCanales } from './canales-view.mjs?v=523';
+import { creaCanales } from './canales-view.mjs?v=529';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=513';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=513';
@@ -4975,7 +4975,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-09-crm-v528-publicar-resumen';
+const VERSION_CARGADA = '2026-12-09-crm-v529-espejo-nube';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -30951,6 +30951,8 @@ const avisoSinConexion = createAvisoSinConexion({
   // Con un pase de respaldo el servidor ya no deja entrar: se pide uno normal antes de recargar.
   vuelve: async () => { try { await auth.currentUser?.getIdToken(true); } catch {} location.reload(); },
 });
+// SERVICIOS se apagó con el panel abierto: las lecturas llegan de la copia en la nube.
+globalThis.addEventListener('dcarela-copia-crm', () => { if (auth.currentUser && !avisoSinConexion.activo()) avisoSinConexion.muestra(); });
 
 onAuthStateChanged(auth, async u => {
   avisoSinConexion.oculta();

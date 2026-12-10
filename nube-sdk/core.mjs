@@ -22,6 +22,8 @@ export async function rawApi(path,body,token,signal){
     throw Object.assign(new Error(code==='deadline-exceeded'?'El servidor tardó demasiado':'No se pudo conectar con el servidor'),{code});
   }
   let result;try{result=await response.json();}catch{throw Object.assign(new Error('El servidor local no esta disponible'),{code:'unavailable'});}
+  // Lecturas servidas por la copia en la nube (SERVICIOS apagada): el panel avisa y apaga lo que necesita el servidor.
+  if(response.ok&&response.headers?.get?.('X-Dcarela-Source')==='crm-copy')globalThis.dispatchEvent?.(new Event('dcarela-copia-crm'));
   if(!response.ok){
     const reason=response.status===503&&RELAY_503_REASONS.has(result?.error)?result.error:null;
     throw Object.assign(new Error(result?.error||'No se completo la operacion'),{code:result?.code||reason||String(response.status),status:response.status});

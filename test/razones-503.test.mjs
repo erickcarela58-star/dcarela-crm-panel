@@ -65,3 +65,25 @@ test('el transporte distingue un plazo vencido de un fallo de red sin exponer da
     globalThis.localStorage=originalStorage;
   }
 });
+
+test('una lectura servida por la copia en la nube avisa al panel; la del servidor no', async () => {
+  const originalStorage = globalThis.localStorage;
+  const originalFetch = globalThis.fetch;
+  globalThis.localStorage = {getItem:()=>null};
+  let avisos = 0;
+  const originalDispatch = globalThis.dispatchEvent;
+  globalThis.dispatchEvent = evento => { if (evento.type === 'dcarela-copia-crm') avisos++; return true; };
+  try {
+    const {rawApi} = await import('../nube-sdk/core.mjs');
+    globalThis.fetch = async()=>Response.json({documents:[]}, {headers:{'X-Dcarela-Source':'crm-copy'}});
+    await rawApi('/v1/client/query',{},'falso');
+    assert.equal(avisos,1);
+    globalThis.fetch = async()=>Response.json({documents:[]});
+    await rawApi('/v1/client/query',{},'falso');
+    assert.equal(avisos,1);
+  } finally {
+    globalThis.dispatchEvent = originalDispatch;
+    globalThis.fetch=originalFetch;
+    globalThis.localStorage=originalStorage;
+  }
+});

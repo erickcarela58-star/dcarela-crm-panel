@@ -52,7 +52,7 @@ export function createAvisoSinConexion({ app, prueba, verCopia, vuelve, cada = 1
     barra.className = 'sin-conexion';
     barra.setAttribute('role', 'status');
     const texto = documento.createElement('span');
-    texto.textContent = 'Sin conexión con SERVICIOS. Los chats y datos no cargan; el panel vuelve solo.';
+    texto.textContent = 'Sin conexión con SERVICIOS: ves los chats desde la nube; enviar o cambiar algo necesita SERVICIOS. El panel vuelve solo.';
     barra.append(texto);
     if (verCopia) {
       const boton = documento.createElement('button');
@@ -65,5 +65,7 @@ export function createAvisoSinConexion({ app, prueba, verCopia, vuelve, cada = 1
     app.classList.add('sin-servidor');
     reloj = setInterval(() => { void reintenta(); }, cada);
   };
-  return { muestra, oculta, reintenta };
+  // Para avisar a mitad de sesión sin rehacer la barra en cada lectura.
+  const activo = () => barra !== null;
+  return { muestra, oculta, reintenta, activo };
 }
