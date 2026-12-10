@@ -4975,7 +4975,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-10-crm-v531-elegir-linea';
+const VERSION_CARGADA = '2026-12-10-crm-v532-aviso-5644';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -6629,6 +6629,7 @@ function montaConversaciones(){
     + '<div class="filtros" id="filtros"></div>'
     + '<div class="resbusca" id="resBusca" hidden></div>'
     + '<div class="barra-lote" id="barraLote" hidden></div>'
+    + '<div class="ventana24" id="avisoBandeja" role="status" hidden><div><b>El 809-757-5644 está desconectado.</b>No están entrando sus mensajes. Vincúlalo en Canales.</div></div>'
     + '<div class="chats" id="chats"></div>'
     + '</div>'
     + '<div class="conversacion" id="conversacion" style="display:none"></div>'
@@ -7393,6 +7394,7 @@ function metaDeChat(c){
 }
 function pintaChats(){
   const cont = $('chats'); if (!cont) return;
+  const caida = $('avisoBandeja'); if (caida) caida.hidden = !(CRM_WEB_RECUPERADO && webCaido());
   // Las cuentas cuentan lo MISMO que se ve. Un filtro que dice 12 y abre 8 se lee como
   // que el panel perdio cuatro conversaciones.
   // Si la linea de un filtro 'lin:' ya volvio (se vinculo ese numero), el filtro no tiene nada que
