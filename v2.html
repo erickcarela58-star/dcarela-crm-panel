@@ -4975,7 +4975,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-09-crm-v530-aviso-revincular';
+const VERSION_CARGADA = '2026-12-10-crm-v531-elegir-linea';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -7615,8 +7615,20 @@ async function esperaConversacion(id, ms = 8000){
 }
 
 let INICIANDO_CHAT = false;
-async function iniciaChat(tel, nombre = ''){
+// Dueño, 10/12/2026: antes de abrir un número se pregunta por cuál WhatsApp (el chat se abría solo en el 5644, aunque estuviera caído).
+function webCaido(){ return !!LINEA_QR && (!LINEA_QR.vinculado || !LINEA_QR.hostVivo); }
+function eligeLineaChat(tel, nombre){
+  const opcion = (linea, titulo, nota) => '<button type="button" class="btn-linea" data-linea="' + linea + '" style="display:block;width:100%;text-align:left;padding:12px 14px;margin:0 0 4px">' + titulo + '</button><p class="bajada" style="margin:0 0 14px">' + nota + '</p>';
+  abreModal('<div class="mtapa"><b>¿Desde cuál WhatsApp?</b><button class="cerrarm" data-cerrar>×</button></div><div class="mcuerpo">'
+    + '<p class="bajada">Para ' + esc(nombre ? nombre + ' · ' : '') + esc(telefonoLegible(tel)) + '</p>'
+    + opcion('oficial', '849-524-5620 · número oficial', 'Si la persona no le ha escrito en las últimas 24 horas, el primer mensaje tiene que ser una plantilla. Los documentos salen cuando conteste.')
+    + opcion('web', '809-757-5644 · WhatsApp Web', webCaido() ? '<b>Desconectado ahora:</b> no saldrá nada, tampoco documentos, hasta vincularlo en Canales.' : 'Texto, fotos y documentos desde el primer mensaje.')
+    + '</div>');
+  $('modal').querySelectorAll('[data-linea]').forEach(b => { b.onclick = () => { cierraModal(); iniciaChat(tel, nombre, b.dataset.linea); }; });
+}
+async function iniciaChat(tel, nombre = '', linea = ''){
   if (INICIANDO_CHAT) return;
+  if (!linea) return eligeLineaChat(tel, nombre);
   // Una ficha de un vínculo Web anterior puede tener el mismo teléfono.
   // El servidor decide cuál conversación pertenece a la línea activa.
   INICIANDO_CHAT = true;
@@ -7625,7 +7637,7 @@ async function iniciaChat(tel, nombre = ''){
     const hasta = Date.now() + 30000;
     let r;
     for (;;) {
-      r = await llama({ action:'startChat', phone: tel, name: nombre || '' });
+      r = await llama({ action:'startChat', phone: tel, name: nombre || '', linea });
       if (!r.ok) return avisa('No se pudo abrir el chat', r.error);
       if (r.estado !== 'comprobando') break;
       // El servidor da por perdida una pregunta sin respuesta al minuto; el panel no espera
@@ -7640,7 +7652,8 @@ async function iniciaChat(tel, nombre = ''){
     const caja = $('buscaChat');
     if (caja && caja.value) { caja.value = ''; cierraBusquedaMensajes(); pintaChats(); }
     abre(c);
-    if (r.nueva) avisa('Chat nuevo abierto', r.verificado === false
+    if (r.nueva && linea === 'oficial') avisa('Chat nuevo por el 849', 'El primer mensaje tiene que ser una plantilla (botón «+»). Cuando la persona conteste podrás mandar texto y documentos.');
+    else if (r.nueva) avisa('Chat nuevo abierto', r.verificado === false
       ? 'El número aún no está verificado en WhatsApp. Comprueba el acuse del primer mensaje antes de repetirlo.'
       : 'Tiene WhatsApp. Ya puedes escribirle.');
   } finally {
@@ -8561,7 +8574,7 @@ function pintaAvisoLinea(){
   const av = consulta ? {bloquea:true,titulo:'Plaza en preparación.',
     texto:'Puedes consultar, calcular cotizaciones y guardar notas internas. Los envíos y la automatización se habilitarán al completar el canal propio de Plaza.'}
     : red.bloquea ? red
-    : CRM_WEB_RECUPERADO && sel.source === 'whatsapp_qr' ? {bloquea:false,titulo:'',texto:''}
+    : CRM_WEB_RECUPERADO && sel.source === 'whatsapp_qr' ? (webCaido() ? {bloquea:false,aviso:true,titulo:'El 5644 está desconectado.',texto:'Por este chat no saldrá nada, tampoco documentos, hasta vincularlo en Canales. Puedes escribirle por el 849 con «Nuevo chat».'} : {bloquea:false,titulo:'',texto:''})
     : avisoLineaQr(sel, LINEA_QR);
   const soloTextoQrRec = CRM_WEB_RECUPERADO && canalDe(sel) === 'whatsapp_qr';
   for (const id of ['texto', 'btnEnviar', 'adjImg', 'adjHd', 'adjDoc', 'adjRapida', 'adjCombo', 'adjCotiza', 'adjTpl', 'adjMic', 'adjMas', 'adjCamara', 'adjGif', 'adjUbica', 'adjTarjeta']) {
@@ -8573,7 +8586,7 @@ function pintaAvisoLinea(){
       const e = $(id); if (e) { e.disabled = true; e.title = 'Disponible cuando se complete la configuración independiente de Plaza.'; }
     }
   }
-  if (!av.bloquea) { caja.hidden = true; caja.innerHTML = ''; return; }
+  if (!av.bloquea && !av.aviso) { caja.hidden = true; caja.innerHTML = ''; return; }
   caja.hidden = false;
   caja.innerHTML = '<div><b>' + esc(av.titulo) + '</b> ' + esc(av.texto) + '</div>'
     // El enlace a la bandeja de Meta va en el mismo aviso: decir "contesta en Meta" sin dar la
@@ -11587,11 +11600,13 @@ function abreReenviar(ids){
   };
   // Abre el chat de un número o cliente de la caja que aún no tiene (misma comprobación de WhatsApp que «Nuevo chat») y lo deja marcado como destino.
   const creaChatParaReenviar = async (tel, nombre) => {
+    // Reenviar a un número nuevo sale por el 5644: si está caído se dice, en vez de crear un chat mudo.
+    if (webCaido()) { avisa('El 5644 está desconectado', 'Vincúlalo en Canales para reenviar a un número nuevo.'); return null; }
     avisa('Comprobando si tiene WhatsApp…', telefonoLegible(tel));
     const hasta = Date.now() + 30000;
     let r;
     for (;;) {
-      r = await llama({ action:'startChat', phone: tel, name: nombre || '' });
+      r = await llama({ action:'startChat', phone: tel, name: nombre || '', linea:'web' });
       if (!r.ok) { avisa('No se pudo abrir el chat', r.error); return null; }
       if (r.estado !== 'comprobando') break;
       if (Date.now() > hasta) { avisa('WhatsApp no contestó a tiempo', 'Inténtalo otra vez en un momento.'); return null; }
@@ -13117,10 +13132,6 @@ function abreNuevoChat(){
     if (!tel) return avisa('Número no válido', 'Escríbelo con el código de área (809, 829 u 849) o con el del país.');
     const nombre = $('ncNombre').value.trim();
     cierraModal();
-    // Una línea Web histórica puede compartir el número con el chat activo.
-    // En recuperación, startChat elige el vínculo correcto en el servidor.
-    const ya = CRM_WEB_RECUPERADO ? null : CONVS_TODAS.find(c => soloDigitos(c.wa_phone) === tel);
-    if (ya) { ve('conversations'); return abre(ya); }
     iniciaChat(tel, nombre);
   };
   $('ncIr').onclick = ir;
