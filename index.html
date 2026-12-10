@@ -4975,7 +4975,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-09-crm-v529-espejo-nube';
+const VERSION_CARGADA = '2026-12-09-crm-v530-aviso-revincular';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -16268,6 +16268,13 @@ async function requestBridgePairing(){
   // Se deja dicho ANTES de que salga el codigo: es lo unico que evita teclearlo donde no va.
   const bonito = phone.replace(/^1(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
   const actual = soloDigitos(bridgeControlState.connected_phone);
+  // 9/12: pulsar «Vincular» con la misma línea ya conectada cerraba la sesión que funcionaba y, si el
+  // código no se escribía a tiempo, la línea quedaba desvinculada. Ahora se pregunta antes.
+  if (actual && actual === phone && String(bridgeControlState.status || '').toLowerCase() === 'connected') {
+    if (!await confirmaAqui('El ' + bonito + ' ya está conectado y recibiendo mensajes.\n\n'
+      + 'Si sigue, se cierra esa sesión y tendrá que escribir un código nuevo en ese teléfono en unos 3 minutos; '
+      + 'si no llega a tiempo, la línea queda desconectada.\n\n¿Volver a vincularlo de todos modos?')) return;
+  }
   if (actual && actual !== phone && String(bridgeControlState.status || '').toLowerCase() === 'connected') {
     if (!await confirmaAqui('Se cerrará la sesión del ' + telefonoLegible(actual) + ' para vincular el ' + bonito + '.\n\nLos chats guardados se conservan.\n\n¿Conectar otro WhatsApp?')) return;
   }
