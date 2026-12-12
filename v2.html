@@ -4984,7 +4984,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-12-crm-v535-rotulos';
+const VERSION_CARGADA = '2026-12-12-crm-v536-descargas';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -10646,7 +10646,7 @@ async function descargaConNombre(blob, m, nombreDado){
     try { tipo = mimeDeBytes(new Uint8Array(await blob.slice(0, 16).arrayBuffer())) || tipo; } catch (e) { /* se usa el del mensaje */ }
   }
   const base = nombreDado ? { ...(m || {}), media_filename: nombreDado } : (m || {});
-  descargaComoArchivo(blob, nombreDeDescarga(base, tipo, fechaDeMensaje(m)));
+  return await descargaComoArchivo(blob, nombreDeDescarga(base, tipo, fechaDeMensaje(m)));
 }
 // Responder, Reenviar y Descargar sobre el mensaje que esta abierto. Reenviar y Responder
 // cierran la lupa: lo que sigue (elegir chat, escribir) pasa en el panel, no encima de la foto.
@@ -10664,7 +10664,7 @@ $('lupaBarra').onclick = async ev => {
     const perfil = LUPA_ACTUAL.perfil;
     try {
       const blob = await (await fetch(src)).blob();
-      if (LUPA_ACTUAL.archivo) descargaComoArchivo(blob, LUPA_ACTUAL.archivo);
+      if (LUPA_ACTUAL.archivo) await descargaComoArchivo(blob, LUPA_ACTUAL.archivo);
       else if (perfil) await descargaConNombre(blob, null, 'Foto de perfil - ' + perfil);
       else await descargaConNombre(blob, m);
     } catch (e) {
@@ -11127,7 +11127,10 @@ async function accionSeleccion(op){
         }catch(e){fallos.push(String(e.message||'Archivo no disponible'));return null;}
       });
       const archivos=bajados.filter(Boolean);
-      if(archivos.length){if(a.conArchivo.length===1)await descargaConNombre(archivos[0].blob,archivos[0].m);else descargaComoArchivo(zipArchivosChat(archivos),'dcarela-archivos-chat.zip');}
+      if(archivos.length){
+        const guardado=a.conArchivo.length===1?await descargaConNombre(archivos[0].blob,archivos[0].m):await descargaComoArchivo(zipArchivosChat(archivos),'dcarela-archivos-chat.zip');
+        if(!guardado){avisa('Descarga cancelada','No se guardó ningún archivo. La selección se conserva para reintentar.');return;}
+      }
       avisa(archivos.length+' de '+a.conArchivo.length+' archivos descargados',fallos.length?fallos.length+' no disponibles. La selección se conserva para reintentar. '+[...new Set(fallos)].join('. '):'');
       if(!fallos.length)saleSeleccion();
     }finally{descargandoSeleccion=false;pintaBarraSeleccion();}
@@ -12012,14 +12015,15 @@ async function descargaComoArchivo(blob, nombre){
   const seguro = new Blob([blob], { type: 'application/octet-stream' });
   // «Guardar como»: donde el navegador lo permite (Chrome y Edge) se elige carpeta y nombre.
   // Cancelar no descarga nada; si no se puede abrir la ventana, se baja a Descargas como antes.
+  // Devuelve false solo si se cancelo: quien llama espera la respuesta antes de avisar.
   if (window.showSaveFilePicker) {
     try {
       const destino = await window.showSaveFilePicker({ suggestedName: nombre || 'archivo' });
       const escritor = await destino.createWritable();
       await escritor.write(seguro);
       await escritor.close();
-      return;
-    } catch (e) { if (e?.name === 'AbortError') return; }
+      return true;
+    } catch (e) { if (e?.name === 'AbortError') return false; }
   }
   const url = URL.createObjectURL(seguro);
   const enlace = Object.assign(document.createElement('a'), { href: url, download: nombre || 'archivo', rel: 'noopener' });
@@ -12027,6 +12031,7 @@ async function descargaComoArchivo(blob, nombre){
   enlace.click();
   enlace.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return true;
 }
 
 // El boton que pide el archivo. Se cablea una vez por globo: el hilo se repinta con cada
@@ -16715,8 +16720,8 @@ async function pintaConexiones(){
     try {
       const vinculo = await llama({ action: 'publicacionesAgenteVincular' });
       if (!vinculo.ok) throw new Error(vinculo.error || 'No se pudo vincular el agente.');
-      descargaComoArchivo(new Blob([JSON.stringify(vinculo, null, 2)], { type: 'application/json' }), 'Dcarela-Hermes-vinculo.json');
-      avisa('Vínculo descargado', 'Guarda este archivo en la PC de publicaciones y selecciónalo en el asistente de Hermes.');
+      if (await descargaComoArchivo(new Blob([JSON.stringify(vinculo, null, 2)], { type: 'application/json' }), 'Dcarela-Hermes-vinculo.json')) avisa('Vínculo descargado', 'Guarda este archivo en la PC de publicaciones y selecciónalo en el asistente de Hermes.');
+      else avisa('Vínculo no guardado', 'Se canceló la ventana. Vuelve a pulsar el botón para generar el archivo.');
     } catch (error) { avisa('Hermes', error.message); }
     finally { boton.disabled = false; }
   };
@@ -17625,7 +17630,7 @@ function pintaKanban(){
         + '<span>' + (c.interested_category ? '<em>' + esc(c.interested_category) + '</em>' : '') + esc(rotuloLegible(c.last_message_preview)) + '</span></div>'
       : '<div class="ktarjeta" draggable="true" data-conv="' + esc(c._id) + '">'
         + '<b>' + esc(nombreDe(c)) + '</b>'
-        + '<span>' + esc(c.last_message_preview || '') + '</span>'
+        + '<span>' + esc(rotuloLegible(c.last_message_preview)) + '</span>'
         + '<i>' + esc(hora(c.last_message_at)) + (c.interested_category ? ' · ' + esc(c.interested_category) : '') + '</i></div>';
     return '<div class="columna' + (plegada ? ' plegada' : '') + '" data-etapa="' + e + '">'
       + '<button class="ctitulo" data-kplega="' + e + '" title="' + (plegada ? 'Desplegar' : 'Plegar') + ' esta etapa">'
@@ -19651,8 +19656,8 @@ function pintaBancoFlyers(cuerpo){
     + '<div class="gal-cuerpo"><div>' + (items.length ? '<div class="gal-grid' + (BANCO.cargando ? ' espera' : '') + '">' + items.map(tarjetaBanco).join('') + '</div>' + nav
       : (BANCO.cargando || !d ? esqueleto : '<p class="cfgnota">No hay flyers con esos filtros.</p>')) + '</div>' + panelDescargaBanco() + '</div>';
 }
-function bancoDescarga(r, id){
-  if (r && r.ok && r.jpeg_b64) { const bytes = Uint8Array.from(atob(r.jpeg_b64), ch => ch.charCodeAt(0)); descargaComoArchivo(new Blob([bytes], { type: r.mime || 'image/jpeg' }), r.nombre); return true; }
+async function bancoDescarga(r, id){
+  if (r && r.ok && r.jpeg_b64) { const bytes = Uint8Array.from(atob(r.jpeg_b64), ch => ch.charCodeAt(0)); return await descargaComoArchivo(new Blob([bytes], { type: r.mime || 'image/jpeg' }), r.nombre); }
   if (r && r.ok && r.video_url) { const a = document.createElement('a'); a.href = r.video_url + '&descarga=1'; a.download = r.nombre || 'video.mp4'; a.rel = 'noopener'; a.target = '_blank'; a.click(); return true; }
   avisa('No se pudo bajar el flyer', (r && r.error) || id); return false;
 }
@@ -19673,7 +19678,7 @@ async function clicBancoFlyers(ev){
   if (d.bdesc) { BANCO.sel = d.bdesc; const x = bancoSeleccionado(); if (x) BANCO.grupo = x.tipo === 'marketplace' ? 'marketplace' : (x.formato === 'imagen_9x16' || x.tipo === 'historia') ? 'historia' : 'publicacion'; repintaBanco(); return true; }
   if (d.bdescf) {
     const x = bancoSeleccionado(); if (!x) return true;
-    c.disabled = true; const r = await llama({ action: 'contenidoDescarga', id: x.id, formato: d.bdescf }); c.disabled = false; bancoDescarga(r, x.id); return true;
+    c.disabled = true; const r = await llama({ action: 'contenidoDescarga', id: x.id, formato: d.bdescf }); c.disabled = false; await bancoDescarga(r, x.id); return true;
   }
   if (d.bsel) { if (ev.target.closest('button,label,input')) return false; BANCO.sel = BANCO.sel === d.bsel ? null : d.bsel; const x = bancoSeleccionado(); if (x) BANCO.grupo = x.tipo === 'marketplace' ? 'marketplace' : (x.formato === 'imagen_9x16' || x.tipo === 'historia') ? 'historia' : 'publicacion'; repintaBanco(); return true; }
   if (d.bop) {
@@ -19707,13 +19712,16 @@ async function clicBancoFlyers(ev){
     avisa('Colaboración creada', ya ? 'Sale en el próximo ciclo del publicador.' : 'Queda por aprobar en Revisar.'); BANCO.panel = null; BANCO.cache.clear(); void cargaBancoFlyers({ fuerza: true }); return true;
   }
   if (d.bbajar) {
-    c.disabled = true; let k = 0;
-    for (const id of [...BANCO.marcadas]) {
+    c.disabled = true; let k = 0; const pedidos = [...BANCO.marcadas];
+    for (const id of pedidos) {
       const r = BANCO.loteFormato === 'original' ? await llama({ action: 'contenidoImagen', id, descarga: true }) : await llama({ action: 'contenidoDescarga', id, formato: BANCO.loteFormato });
-      if (bancoDescarga(r, id)) k++;
+      if (await bancoDescarga(r, id)) { k++; BANCO.marcadas.delete(id); }
       await new Promise(ok => setTimeout(ok, 350));
     }
-    avisa('Descarga lista', k + ' flyer' + (k === 1 ? '' : 's') + ' bajados'); BANCO.marcadas.clear(); repintaBanco(); return true;
+    // Lo cancelado o fallido sigue marcado para reintentar.
+    if (k) avisa('Descarga lista', k + ' de ' + pedidos.length + ' flyer' + (pedidos.length === 1 ? '' : 's') + ' bajados');
+    else avisa('No se bajó ningún flyer', 'La selección se conserva para reintentar.');
+    repintaBanco(); return true;
   }
   return false;
 }
@@ -20316,8 +20324,7 @@ async function clicTableroV239(ev){
       b.disabled = false;
       if (!r?.ok || !r.zip_b64) return avisa('No se pudo preparar el ZIP', r?.error || 'Respuesta incompleta.');
       const bytes = Uint8Array.from(atob(r.zip_b64), (c) => c.charCodeAt(0));
-      descargaComoArchivo(new Blob([bytes], { type: r.mime || 'application/zip' }), r.nombre || 'dcarela-contenido-seleccionado.zip');
-      avisa('ZIP listo', (r.archivos || []).length + ' archivo(s) descargados.');
+      if (await descargaComoArchivo(new Blob([bytes], { type: r.mime || 'application/zip' }), r.nombre || 'dcarela-contenido-seleccionado.zip')) avisa('ZIP listo', (r.archivos || []).length + ' archivo(s) descargados.');
       return;
     }
   }
@@ -24517,7 +24524,7 @@ function abreEditorPlantilla(id, piezaInicialId = ''){
       if(b.dataset.ceditorRevision){abreRevisionEditorV7(pedido);return;}
       b.disabled=true;
       try{const op=b.dataset.ceditorExportarpdf?'exportar_pdf':b.dataset.ceditorExportarpng?'exportar_png':pedido.personalizacion?.mesas_editor_json?'carrusel_exportar':'exportar';const r=await llamaCont({...pedido,operation:op});if(!r.ok)throw new Error(r.error||'No se pudo exportar el diseño.');
-        const bytes=Uint8Array.from(atob(r.imagen_b64),c=>c.charCodeAt(0));descargaComoArchivo(new Blob([bytes],{type:r.mime}),r.nombre);
+        const bytes=Uint8Array.from(atob(r.imagen_b64),c=>c.charCodeAt(0));await descargaComoArchivo(new Blob([bytes],{type:r.mime}),r.nombre);
       }catch(e){avisa('No se pudo descargar',e.message);}finally{b.disabled=false;}return;
     }
     if(b.dataset?.ceditorIrplan){if(typeof ve==='function')ve('contenido');return;}
@@ -24960,7 +24967,7 @@ async function clicContenido(ev){
       const r = await llamaCont({action:'contenidoImagenLote', ids, paquete_navidad:true});
       if (!r.ok || !r.zip_b64) return avisa('No se pudo preparar el paquete', r.error || 'Respuesta incompleta.');
       const bytes = Uint8Array.from(atob(r.zip_b64), c => c.charCodeAt(0));
-      descargaComoArchivo(new Blob([bytes], {type:'application/zip'}), r.nombre);
+      await descargaComoArchivo(new Blob([bytes], {type:'application/zip'}), r.nombre);
     } finally { b.disabled = false; }
     return;
   }
@@ -25065,7 +25072,7 @@ async function clicContenido(ev){
     b.disabled = true; const r = await llama({ action: 'contenidoImagen', id: d.cdescarga,descarga:true }); b.disabled = false;
     if (!r.ok) return avisa('No se pudo bajar la imagen', r.error);
     if(r.video_url){const a=document.createElement('a');a.href=r.video_url+'&descarga=1';a.download=r.nombre || 'video.mp4';a.rel='noopener';a.target='_blank';a.click();return;}
-    const bytes = Uint8Array.from(atob(r.jpeg_b64), c => c.charCodeAt(0)); descargaComoArchivo(new Blob([bytes], { type: r.mime||'image/jpeg' }), r.nombre); return;
+    const bytes = Uint8Array.from(atob(r.jpeg_b64), c => c.charCodeAt(0)); await descargaComoArchivo(new Blob([bytes], { type: r.mime||'image/jpeg' }), r.nombre); return;
   }
   if (d.ccopia) { const x = CONT.items.concat(CONT.diaItems || []).find(i => i.id === d.ccopia); try { await navigator.clipboard.writeText(x.texto); avisa('Texto copiado', 'Pégalo en la publicación'); } catch (e) { avisa('No se pudo copiar', 'Selecciónalo y cópialo a mano'); } return; }
   if (d.cmuestra) {
