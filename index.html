@@ -4975,7 +4975,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-10-crm-v533-persona-real';
+const VERSION_CARGADA = '2026-12-12-crm-v534-numeros-mac';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -9833,7 +9833,7 @@ async function cargaEmojisApple(){
     }
     // Fuera las flechas y figuras que el panel usa como texto; el ancho de línea no cambia al haber un emoji.
     const letra = new FontFace('CRM Emoji', bytes, { ascentOverride:'95%', descentOverride:'25%', lineGapOverride:'0%',
-      unicodeRange:'U+23,U+2A,U+30-39,U+200D,U+203C,U+2049,U+20E3,U+2139,U+231A-24FF,U+2600-27BF,U+2934-2935,U+2B05-2B55,U+3030-3299,U+FE0F,U+1F000-1FAFF,U+E0020-E007F' });
+      unicodeRange:'U+200D,U+203C,U+2049,U+20E3,U+2139,U+231A-24FF,U+2600-27BF,U+2934-2935,U+2B05-2B55,U+3030-3299,U+FE0F,U+1F000-1FAFF,U+E0020-E007F' });
     document.fonts.add(await letra.load());
     if (!nueva) return;
     for (const vieja of await cajon.keys()) await cajon.delete(vieja);
@@ -10055,7 +10055,7 @@ function cargaCatalogoNavidad(){
     const valido = r => r?.ok && Array.isArray(r.items) && r.items.length===22
       && new Set(r.items.map(c=>c?.id)).size===22 && r.items.every(c=>/^[A-Z]\d{2}$/.test(c?.id) && c.name && c.price>0);
     try {
-      const r=await fetch('./catalogos/navidad-2026/combos.json?v=412');
+      const r=await fetch('./catalogos/navidad-2026/combos.json?v=413');
       const data=r.ok ? await r.json() : null;
       if(valido(data))return data;
     } catch { /* La copia del servidor conserva el mismo catálogo aprobado. */ }
@@ -10183,7 +10183,7 @@ async function abreCombos(){
   const conNavidad = NEGOCIO === NEGOCIO_PRINCIPAL;
   const muestra = (regular, navidad, aviso) => VENTANA_COMBOS.abre({ chat, aviso,
     filas: [...(navidad?.items || []).filter(c => /^[A-Z]\d{2}$/.test(c.id)).map(c => ({
-        id:c.id, cat:'navidad', grupo:'navidad', catLabel:'Navidad 2026', nombre:c.name, ref:c.id, imagen:'./catalogos/navidad-2026/combos/' + c.id + '.jpg',
+        id:c.id, cat:'navidad', grupo:'navidad', catLabel:'Navidad 2026', nombre:c.name, ref:c.id, imagen:'./catalogos/navidad-2026/combos/' + c.id + '.jpg?v=413',
         precio:'RD$' + Number(c.price).toLocaleString('en-US'), digital:c.photos + ' fotos digitales', items:[] })),
       ...(regular || []).filter(c => c.cat !== 'navidad' && c.id).map(c => ({ ...c, grupo: c.catalogoCat || c.cat }))],
     catalogos: COMBO_PDFS.filter(p => p.cat !== 'navidad' || conNavidad),
