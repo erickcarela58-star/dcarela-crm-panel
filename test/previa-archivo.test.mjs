@@ -32,3 +32,12 @@ test('un archivo borrado a la semana dice dónde verlo, no que no se guardó', (
 test('el panel pide el campo que marca el borrado', () => {
   assert.match(html, /const CAMPOS_MENSAJE_CRM_WEB = \[[^\]]*'media_borrado_at'/);
 });
+
+const rotuloLegible = new Function(html.match(/const ROTULOS = \{[\s\S]*?\nfunction rotuloLegible\(v\)\{[\s\S]*?\n}\n/)[0] + 'return rotuloLegible;')();
+test('los rótulos internos se leen en español y el texto del cliente no cambia', () => {
+  assert.equal(rotuloLegible('[reaction]'), 'Reacción');
+  assert.equal(rotuloLegible('[unsupported]'), 'Mensaje no compatible');
+  assert.equal(rotuloLegible('[documento]'), 'Documento');
+  assert.equal(rotuloLegible('Hola [aparte]'), 'Hola [aparte]');
+  assert.equal(rotuloLegible('[otra cosa]'), '[otra cosa]');
+});

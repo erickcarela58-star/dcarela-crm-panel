@@ -4486,6 +4486,15 @@ function nombreDe(c){
   const id = String(c.social_id || '');
   return id ? 'Sin nombre · ' + id.slice(-6) : 'Sin nombre';
 }
+// Rótulos internos («[reaction]», «[unsupported]») nunca llegan a la pantalla: se leen en español.
+const ROTULOS = {reaction:'Reacción', audio:'Audio', voice:'Nota de voz', ptt:'Nota de voz', image:'Foto', imagen:'Foto', video:'Video',
+  document:'Documento', documento:'Documento', file:'Documento', archivo:'Documento', sticker:'Sticker', location:'Ubicación',
+  contacts:'Contacto', contact:'Contacto', template:'Plantilla', unsupported:'Mensaje no compatible', system:'Aviso de WhatsApp', interactive:'Respuesta'};
+function rotuloLegible(v){
+  const t = String(v ?? '');
+  const m = t.trim().match(/^\[([a-z_]+)\]$/i);
+  return m ? ROTULOS[m[1].toLowerCase()] || t : t;
+}
 // La vista previa de la bandeja. Las fichas de Instagram guardadas antes de v375 traen «[template]» o «[fallback]»
 // por una publicación compartida: se lee como lo que es, no como una plantilla.
 function previaLegible(c){
@@ -4493,7 +4502,7 @@ function previaLegible(c){
   if (c?.social_id && /^\[(template|fallback|share|ig_reel|reel)\]$/i.test(p.trim())) return 'Publicación compartida';
   if (c?.social_id && /^\[story_mention\]$/i.test(p.trim())) return 'Mención en su historia';
   if (c?.social_id && /^\[unsupported_type\]$/i.test(p.trim())) return 'Contenido disponible en Instagram';
-  return p;
+  return rotuloLegible(p);
 }
 // Por qué falta el nombre, el usuario o la foto de una ficha de Instagram/Messenger: no es lo mismo que Meta
 // no lo comparta (permiso o consentimiento) que un error de Meta o un fallo del propio CRM.
@@ -4975,7 +4984,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-12-crm-v534-numeros-mac';
+const VERSION_CARGADA = '2026-12-12-crm-v535-rotulos';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5355,7 +5364,7 @@ function avisaMensajesNuevos(){
   if (!document.hidden) {
     for (const c of nuevos.slice(0, 2)) {
       if ((c.id || c._id) === idSel && vistaActual === 'conversations') continue;
-      avisa('Mensaje nuevo · ' + nombreDe(c), String(c.last_inbound_preview || c.last_message_preview || '').slice(0, 100));
+      avisa('Mensaje nuevo · ' + nombreDe(c), rotuloLegible(c.last_inbound_preview || c.last_message_preview).slice(0, 100));
     }
   }
   // El tono del canal del primer mensaje nuevo (uno solo por tanda, no uno por chat) y el «No molestar»: callado, no suena ni sale la notificacion del sistema.
@@ -5368,7 +5377,7 @@ function avisaMensajesNuevos(){
     if (!document.hidden && (c.id || c._id) === idSel) continue;
     try {
       const n = new Notification(nombreDe(c), {
-        body: String(c.last_inbound_preview || c.last_message_preview || 'Mensaje nuevo').slice(0, 140),
+        body: rotuloLegible(c.last_inbound_preview || c.last_message_preview || 'Mensaje nuevo').slice(0, 140),
         // Una etiqueta por conversacion: si alguien manda cinco mensajes seguidos se
         // reemplaza el aviso en vez de apilar cinco.
         tag: 'crm-' + (c.id || c._id),
@@ -11225,6 +11234,8 @@ document.addEventListener('click', async ev => {
   const contMsgs = menu.closest('.mensajes');
   if (contMsgs) {
     const c = contMsgs.getBoundingClientRect();
+    // En un globo angosto pegado a la izquierda, el menu se salia por detras de la lista de chats.
+    if (menu.getBoundingClientRect().left < c.left + 6) { menu.style.right = 'auto'; menu.style.left = '2px'; }
     if (menu.getBoundingClientRect().bottom > c.bottom - 6) {
       menu.classList.add('arriba');
       if (menu.getBoundingClientRect().top < c.top + 6) {
@@ -11997,8 +12008,19 @@ async function pideMedioCompleto(msgId, { auto = false, alLimite = null } = {}){
 // al guardarlo en la cache; esto es la segunda llave.)
 const TIPO_VISIBLE = /^(?:image\/(?:jpeg|png|webp|gif)|video\/[a-z0-9.+-]+|audio\/[a-z0-9.+-]+|application\/pdf)$/i;
 
-function descargaComoArchivo(blob, nombre){
+async function descargaComoArchivo(blob, nombre){
   const seguro = new Blob([blob], { type: 'application/octet-stream' });
+  // «Guardar como»: donde el navegador lo permite (Chrome y Edge) se elige carpeta y nombre.
+  // Cancelar no descarga nada; si no se puede abrir la ventana, se baja a Descargas como antes.
+  if (window.showSaveFilePicker) {
+    try {
+      const destino = await window.showSaveFilePicker({ suggestedName: nombre || 'archivo' });
+      const escritor = await destino.createWritable();
+      await escritor.write(seguro);
+      await escritor.close();
+      return;
+    } catch (e) { if (e?.name === 'AbortError') return; }
+  }
   const url = URL.createObjectURL(seguro);
   const enlace = Object.assign(document.createElement('a'), { href: url, download: nombre || 'archivo', rel: 'noopener' });
   document.body.appendChild(enlace);
@@ -12638,7 +12660,9 @@ function cuerpoMensaje(m){
   }
   if (t === 'reaction') {
     const emoji = String(m.metadata?.reaccion?.emoji ?? m.body ?? '').trim();
-    return '<span class="mreaccion-suelta">' + esc(emoji ? 'Reacción a un mensaje anterior: ' + emoji : 'Reacción retirada') + '</span>';
+    // Las que se guardaron antes traen «[reaction]» en vez del emoji.
+    const sinEmoji = /^\[reaction\]$/i.test(emoji);
+    return '<span class="mreaccion-suelta">' + esc(sinEmoji ? 'Reaccionó a un mensaje' : emoji ? 'Reacción a un mensaje anterior: ' + emoji : 'Reacción retirada') + '</span>';
   }
   const pie = m.body && !/^\[[a-z]+\]$/i.test(m.body) ? '<div class="mpie">' + conTelefonos(esc(m.body)) + '</div>' : '';
   const id = m.media_id || '';
@@ -13057,7 +13081,7 @@ function pintaFijado(){
   FIJADO_I = Math.min(Math.max(0, FIJADO_I), fijados.length - 1);
   const m = fijados[fijados.length - 1 - FIJADO_I];
   b.hidden = false; b.dataset.msg = String(m.id || m.wamid || '');
-  const texto = String(m.body || '').replace(/\s+/g, ' ').trim().slice(0, 120) || '[' + String(m.msg_type || 'archivo') + ']';
+  const texto = rotuloLegible(String(m.body || '').replace(/\s+/g, ' ').trim().slice(0, 120) || '[' + String(m.msg_type || 'archivo') + ']');
   b.innerHTML = '<span class="fj-ico">📌</span><span class="fj-txt"><b>Mensaje fijado' + (fijados.length > 1 ? ' · ' + (FIJADO_I + 1) + ' de ' + fijados.length : '') + '</b>' + esc(texto) + '</span>'
     + '<button data-fj="quita" title="Quitar el fijado" aria-label="Quitar el fijado">×</button>';
 }
@@ -13090,7 +13114,7 @@ function abreInfoMensaje(m){
     m.metadata?.pinned ? ['Fijado', 'Sí'] : null,
   ].filter(f => f && f[1]);
   abreModal('<div class="mtapa"><b>Info del mensaje</b><button class="cerrarm" data-cerrar>×</button></div><div class="mcuerpo">'
-    + '<p class="mm-dijo">' + esc(String(m.body || '[' + (m.msg_type || 'archivo') + ']').slice(0, 300)) + '</p>'
+    + '<p class="mm-dijo">' + esc(rotuloLegible(m.body || '[' + (m.msg_type || 'archivo') + ']').slice(0, 300)) + '</p>'
     + filas.map(([k, v]) => '<div class="campo" style="margin:6px 0"><label>' + esc(k) + '</label><div>' + esc(v) + '</div></div>').join('')
     + (sale && !m.read_at && !m.delivered_at ? '<p class="nota">WhatsApp solo avisa de la entrega y la lectura cuando el cliente lo permite (confirmación de lectura).</p>' : '')
     + '</div>');
@@ -17528,7 +17552,7 @@ function pintaEmbudo(filtradas, hayFiltro){
   const fila = c => '<div class="fe-fila" data-fabre="' + esc(c._id) + '" draggable="true" data-conv="' + esc(c._id) + '">'
     + '<span class="fe-avatar">' + esc((nombreDe(c).trim()[0] || '?').toUpperCase()) + '</span>'
     + '<span class="fe-txt"><b>' + esc(nombreDe(c)) + (Number(c.unread) > 0 ? '<u class="kt-punto" title="Sin leer"></u>' : '') + '</b>'
-    +   '<small>' + esc(c.last_message_preview || 'Sin mensajes') + '</small></span>'
+    +   '<small>' + esc(rotuloLegible(c.last_message_preview) || 'Sin mensajes') + '</small></span>'
     + (c.interested_category ? '<em class="fe-cat">' + esc(c.interested_category) + '</em>' : '<em class="fe-cat vacia"></em>')
     + '<i class="fe-hora">' + esc(hora(c.last_message_at)) + '</i>'
     + '<button class="btn-linea fe-mover" id="fm-' + esc(c._id) + '" data-fmover="' + esc(c._id) + '" data-menu-flotante>Mover de etapa ▾</button></div>';
@@ -17598,7 +17622,7 @@ function pintaKanban(){
         + '<div class="kt-fila"><b>' + esc(nombreDe(c)) + '</b>'
         + (Number(c.unread) > 0 ? '<u class="kt-punto" title="Sin leer"></u>' : '')
         + '<i>' + esc(hora(c.last_message_at)) + '</i></div>'
-        + '<span>' + (c.interested_category ? '<em>' + esc(c.interested_category) + '</em>' : '') + esc(c.last_message_preview || '') + '</span></div>'
+        + '<span>' + (c.interested_category ? '<em>' + esc(c.interested_category) + '</em>' : '') + esc(rotuloLegible(c.last_message_preview)) + '</span></div>'
       : '<div class="ktarjeta" draggable="true" data-conv="' + esc(c._id) + '">'
         + '<b>' + esc(nombreDe(c)) + '</b>'
         + '<span>' + esc(c.last_message_preview || '') + '</span>'
