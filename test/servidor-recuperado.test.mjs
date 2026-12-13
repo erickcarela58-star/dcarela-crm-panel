@@ -258,3 +258,26 @@ test('las cotizaciones anuladas no ofrecen eliminarse definitivamente, ni por fi
     assert.match(antes, /data-cborrar-lote="1">Eliminar definitivamente</);
   }
 });
+
+test('Plantillas no ofrece añadir referencias ni pedir variaciones con IA, y lo explica', () => {
+  for (const file of paginas) {
+    const html = lee(file);
+    exige([['[data-creferencias242]', 'data-creferencias242="1"']], html);
+    const codigo = trozo(html, 'function formularioEstiloContenido(){', '// Pestañas del inspector');
+    const pinta = (recuperado, estiloModo) => {
+      const cuerpo = { innerHTML:'' };
+      const context = createContext({ CRM_WEB_RECUPERADO:recuperado, ROL_ACTUAL:'admin', esc, CONT_CATEGORIAS:[],
+        CONT:{ estilos:[], vistas:{}, amandine:true, estiloModo }, lecturaReferenciaHtml:() => '' });
+      runInContext(codigo, context);
+      context.pintaEstilos(cuerpo);
+      return cuerpo.innerHTML;
+    };
+    for (const modo of ['referencia', 'ia']) {
+      const cerrado = pinta(true, modo);
+      assert.doesNotMatch(cerrado, /data-cref|data-cestilosia|data-cestilomodo|explora estilos/, file);
+      assert.match(cerrado, /desde una referencia o con IA todavía no está abierto/);
+    }
+    assert.match(pinta(false, 'referencia'), /data-cref="1"/);
+    assert.match(pinta(false, 'ia'), /data-cestilosia="1"/);
+  }
+});
