@@ -25886,7 +25886,10 @@ function pintaCotizaciones(){
     // El servidor recuperado todavía no escribe en la Caja: en vez del botón se dice dónde hacerlo.
     if (q.estado === 'aprobada' && NEGOCIO !== 'plaza-artesanal') acciones.push(CRM_WEB_RECUPERADO ? '<small class="cont-sub">Enviarla a la Caja desde aquí todavía no está abierto: hazla en la Caja.</small>' : '<button type="button" class="btn-solido" data-ccaja="' + esc(q.id) + '">Enviar a la Caja →</button>');
     if (q.estado === 'en_caja' && NEGOCIO !== 'plaza-artesanal') acciones.push(CRM_WEB_RECUPERADO ? '<small class="cont-sub">Para cambiar sus montos, hazlo en la Caja.</small>' : '<button type="button" class="btn-linea" data-ccaja="' + esc(q.id) + '" title="Vuelve a mandarla con los montos actuales">Reenviar a la Caja</button>');
-    if (puedeGestionar && q.estado !== 'facturada') acciones.push('<button type="button" class="btn-linea" data-cborrar="' + esc(q.id) + '">' + (q.estado === 'anulada' ? 'Eliminar definitivamente' : 'Borrar') + '</button>');
+    // El servidor recuperado solo anula: una anulada ya no tiene nada que borrar ni que elegir.
+    const sinBorrado = CRM_WEB_RECUPERADO && q.estado === 'anulada';
+    if (sinBorrado) acciones.push('<small class="cont-sub">Queda guardada en «Anuladas»: eliminarla definitivamente todavía no está abierto.</small>');
+    else if (puedeGestionar && q.estado !== 'facturada') acciones.push('<button type="button" class="btn-linea" data-cborrar="' + esc(q.id) + '">' + (q.estado === 'anulada' ? 'Eliminar definitivamente' : 'Borrar') + '</button>');
     const partidas = q.partidas && q.partidas.length
       ? '<details class="cotz-det"><summary>Ver montos</summary><table class="cotz-tabla"><thead><tr><th>Concepto</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead><tbody>'
         + q.partidas.map(p => '<tr><td>' + esc(p.descripcion) + '</td><td>' + esc(p.cantidad) + '</td><td>' + esc(cotzDinero(p.precio_unitario)) + '</td><td>' + esc(cotzDinero(p.total)) + '</td></tr>').join('')
@@ -25896,7 +25899,7 @@ function pintaCotizaciones(){
       ? '<div class="cotz-caja">Caja' + (q.caja_folio ? ' · cotización ' + esc(q.caja_folio) : '') + (q.caja_venta_folio ? ' · venta ' + esc(q.caja_venta_folio) : '')
         + (q.caja_envios ? ' · enviada ' + q.caja_envios + (q.caja_envios === 1 ? ' vez' : ' veces') : '') + '</div>' : '';
     return '<div class="cotz"><div class="cotz-cab">'
-      + (puedeGestionar && q.estado !== 'facturada' ? '<input type="checkbox" data-csel="' + esc(q.id) + '"' + (COTZ.sel.has(q.id) ? ' checked' : '') + ' aria-label="Elegir ' + esc(q.folio || '') + '">' : '')
+      + (puedeGestionar && q.estado !== 'facturada' && !sinBorrado ? '<input type="checkbox" data-csel="' + esc(q.id) + '"' + (COTZ.sel.has(q.id) ? ' checked' : '') + ' aria-label="Elegir ' + esc(q.folio || '') + '">' : '')
       + '<span class="cotz-folio">' + esc(q.folio || 'Cotización') + '</span><span class="cotz-est ' + esc(q.estado) + '">' + esc(q.etiqueta) + '</span>'
       + (q.origen === 'caja' ? '<span class="cotz-est">De la Caja</span>' : '')
       + '<span class="cotz-total">' + esc(cotzDinero(q.total)) + '</span></div>'
@@ -25906,7 +25909,7 @@ function pintaCotizaciones(){
   };
   cuerpo.innerHTML = '<div class="cotz-lista">' + COTZ.lista.map(fila).join('') + '</div>'
     + (COTZ.sel.size && puedeGestionar ? '<div class="cotz-lote"><b>' + COTZ.sel.size + ' elegidas</b>'
-      + '<button type="button" class="btn-linea" data-cborrar-lote="1">' + (COTZ.filtro === 'anulada' ? 'Eliminar definitivamente' : 'Borrar elegidas') + '</button>'
+      + (CRM_WEB_RECUPERADO && COTZ.filtro === 'anulada' ? '' : '<button type="button" class="btn-linea" data-cborrar-lote="1">' + (COTZ.filtro === 'anulada' ? 'Eliminar definitivamente' : 'Borrar elegidas') + '</button>')
       + '<button type="button" class="btn-linea" data-cquita="1">Quitar selección</button></div>' : '');
 }
 // ---- Catálogo de la Caja: de qué producto sale cada precio del cotizador (dueño 14/10: «que no invente productos… que analice el catálogo actual, sujeto a cambios»)

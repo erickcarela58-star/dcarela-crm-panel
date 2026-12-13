@@ -233,3 +233,28 @@ test('cobros automáticos: no se ofrece encender ni apagar, y si están encendid
     assert.doesNotMatch(await pinta(true, false), /no se pueden apagar/);
   }
 });
+
+test('las cotizaciones anuladas no ofrecen eliminarse definitivamente, ni por fila ni en lote', () => {
+  for (const file of paginas) {
+    const codigo = trozo(lee(file), 'function pintaCotizaciones(){', '// ---- Catálogo de la Caja');
+    const pinta = (recuperado, filtro, estado) => {
+      const cuerpo = { innerHTML:'' };
+      const context = createContext({ CRM_WEB_RECUPERADO:recuperado, NEGOCIO:'dcarela', ROL_ACTUAL:'admin', esc, $:() => cuerpo,
+        COTZ:{ filtro, q:'', sel:new Set(['q1']), lista:[{ id:'q1', estado, etiqueta:estado, total:100 }] },
+        pintaFiltrosCotz(){}, cotzDinero:v => String(v), cotzCuando:() => '' });
+      runInContext(codigo, context);
+      context.pintaCotizaciones();
+      return cuerpo.innerHTML;
+    };
+    const cerrada = pinta(true, 'anulada', 'anulada');
+    assert.doesNotMatch(cerrada, /data-cborrar|data-csel|Eliminar definitivamente/, file);
+    assert.match(cerrada, /queda guardada en «Anuladas»/i);
+    assert.doesNotMatch(pinta(true, 'todas', 'anulada'), /data-cborrar="q1"/);
+    const activa = pinta(true, 'activas', 'enviada');
+    assert.match(activa, /data-cborrar="q1">Borrar</);
+    assert.match(activa, /data-cborrar-lote="1">Borrar elegidas</);
+    const antes = pinta(false, 'anulada', 'anulada');
+    assert.match(antes, /data-cborrar="q1">Eliminar definitivamente</);
+    assert.match(antes, /data-cborrar-lote="1">Eliminar definitivamente</);
+  }
+});
