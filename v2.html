@@ -20475,6 +20475,7 @@ function pintaAgente(){
     + '<div class="agente-fila"><span class="agente-rot">Autonomía</span><div class="segmento" role="radiogroup" aria-label="Autonomía del agente">'
     +   CONT_AUTONOMIA.map(([k, t]) => '<button type="button" role="radio" aria-checked="' + (CONT.autonomia === k) + '" class="' + (CONT.autonomia === k ? 'on' : '') + '" data-cautonomia="' + k + '"' + (admin ? '' : ' disabled') + '>' + esc(t) + '</button>').join('')
     +   '</div><small class="cont-sub agente-exp">' + esc(aut[2]) + '</small></div>'
+    + (CRM_WEB_RECUPERADO ? '<p class="cont-sub">Cambiar la rutina todavía no está abierto en este servidor.</p>' : '')
     + '<div class="agente-fila"><span class="agente-rot">Creativos</span>'
     +   '<label class="agente-num">¿Cuántos? <input type="number" min="1" max="60" inputmode="numeric" placeholder="todos" value="' + esc(g.cantidad) + '" data-cgen="cantidad"></label>'
     +   '<label class="agente-num">para los próximos <select data-cgen="dias">' + [7, 14, 30].map(d => '<option value="' + d + '"' + (Number(g.dias) === d ? ' selected' : '') + '>' + d + ' días</option>').join('') + '</select></label>'

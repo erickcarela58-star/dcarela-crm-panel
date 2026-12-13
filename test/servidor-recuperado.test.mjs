@@ -140,6 +140,7 @@ test('el Planificador no ofrece crear, subir, revisar semana, reagendar ni ajust
       ['[data-crevisionsemana]', 'data-crevisionsemana='], ['[data-cguardaagente]', 'data-cguardaagente='], ['[data-ctendencias]', 'data-ctendencias='],
       ['[data-cinvestiga]', 'data-cinvestiga='], ['.agente-sw', 'class="agente-sw"'], ['.plan-rutina .agente-fila', 'class="plan-rutina"'],
       ['[data-csepara]', 'data-csepara='], ['[data-ctarearetry]', 'data-ctarearetry']], html);
+    assert.ok(html.includes("(CRM_WEB_RECUPERADO ? '<p class=\"cont-sub\">Cambiar la rutina todavía no está abierto"), file + ': aviso de la rutina');
     conserva(['[data-caprueba-todo]', '[data-r528="editor"]', '[data-r528="estados"]', '[data-p239crear="editor"]', '[data-p239crear="banco"]',
       '[data-p239crear="agente"]', '[data-cabrirestudio]', '[data-cirtab="porAprobar"]', '[data-cirtab="calendario"]']);
 
