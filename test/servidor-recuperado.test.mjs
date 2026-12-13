@@ -204,3 +204,12 @@ test('el editor de flyers no se ofrece y la ruta #editorflyers solo muestra el a
     assert.equal((await monta(false)).abiertos.length, 1);
   }
 });
+
+test('«Revisar etapas» no se ofrece en Limpieza y se explica', () => {
+  for (const file of paginas) {
+    const html = lee(file);
+    exige([['#etpRevisar', 'id="etpRevisar"'], ['#etpAplicar', 'id="etpAplicar"']], html);
+    const bloque = trozo(html, '<summary>Reparar etapas rotas</summary>', '<div id="etpCuerpo">');
+    assert.match(bloque, /CRM_WEB_RECUPERADO \? '<p class="aviso">Revisar y reparar etapas todavía no está abierto/, file);
+  }
+});
