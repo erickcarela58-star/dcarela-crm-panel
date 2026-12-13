@@ -26617,6 +26617,7 @@ function montaBroadcast(){
     // misma simulación y mismo envío protegido de antes; lo nuevo es elegir a quién ANTES de redactar, con sus motivos.
     '<div class="hoja campanas-hoja cw3"><header class="cw3-cab"><h1>Campañas</h1>'
     + '<p class="bajada">Filtra, revisa y elige a quién le llega. Nada sale hasta que confirmes en «Revisar y enviar».</p></header>'
+    + (CRM_WEB_RECUPERADO ? '<p class="aviso">Los envíos masivos todavía no están abiertos en este servidor: no se pueden buscar ni revisar destinatarios.</p>' : '')
     + '<nav class="bc-pasos" aria-label="Pasos de campaña">'
     +   [['1','Seleccionar'],['2','Redactar'],['3','Revisar y enviar'],['4','Resultados']].map(([n, t]) =>
           '<button type="button" class="cw3-paso' + (n === '1' ? ' on' : '') + '" data-cwpaso="' + n + '"><span class="cw3-num">' + n + '</span><b>' + t + '</b></button>').join('')
@@ -27506,6 +27507,8 @@ function idsQuitadosEnSeleccion(r, cuerpo){
   return new Set((r.targets || []).map(t => String(t.id)).filter(id => !CW.sel.elegidos.has(id)));
 }
 async function simulaBroadcast(){
+  // También llega aquí «preparar» una propuesta del agente, sin pasar por el botón oculto.
+  if (CRM_WEB_RECUPERADO) return avisa('No se puede revisar destinatarios', 'Los envíos masivos todavía no están abiertos en este servidor.');
   if (AUDIENCIA?.enviando || AUDIENCIA?.puenteEnviando || AUDIENCIA?.reanalizando) return;
   const cuerpo = cuerpoBc(true);
   if (!cuerpo) return avisa('Elige una plantilla');

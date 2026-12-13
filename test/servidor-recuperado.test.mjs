@@ -281,3 +281,27 @@ test('Plantillas no ofrece añadir referencias ni pedir variaciones con IA, y lo
     assert.match(pinta(false, 'ia'), /data-cestilosia="1"/);
   }
 });
+
+test('Campañas no ofrece buscar, revisar ni reanalizar destinatarios, y lo explica', async () => {
+  for (const file of paginas) {
+    const html = lee(file);
+    exige([['.cw3-atajos', 'class="cw3-atajos"'], ['#cwBuscarBtn', 'id="cwBuscarBtn"'], ['#bcSimular', 'id="bcSimular"'],
+      ['#bcReanalizaLote', 'id="bcReanalizaLote"'], ['[data-bcreanaliza]', 'data-bcreanaliza=']], html);
+    assert.match(trozo(html, 'function montaBroadcast(){', 'atajosCampanaHtmlV528()'),
+      /CRM_WEB_RECUPERADO \? '<p class="aviso">Los envíos masivos todavía no están abiertos/, file);
+    // «Preparar campaña» de una propuesta del agente llama a la revisión sin pasar por el botón.
+    const inicio = html.indexOf('async function simulaBroadcast(){');
+    const codigo = html.slice(inicio, html.indexOf('\n}\n', inicio) + 3);
+    const simula = async recuperado => {
+      const avisos = [];
+      const context = createContext({ CRM_WEB_RECUPERADO:recuperado, AUDIENCIA:null, cuerpoBc:() => null, avisa:(...a) => avisos.push(a.join(' ')) });
+      runInContext(codigo, context);
+      const r = await context.simulaBroadcast();
+      return { r, avisos };
+    };
+    const cerrado = await simula(true);
+    assert.ok(!cerrado.r?.ok);
+    assert.match(cerrado.avisos[0], /envíos masivos todavía no están abiertos/i);
+    assert.deepEqual((await simula(false)).avisos, ['Elige una plantilla']);
+  }
+});
