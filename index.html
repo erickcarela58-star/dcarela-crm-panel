@@ -16650,10 +16650,11 @@ function llamaAlContacto(c){
   const tel = String(c.wa_phone || '').replace(/\D/g, '');
   // Solo llamadas normales (pedido del dueño, 20/10/2026): la de WhatsApp directa en el CRM por el número oficial y la telefónica.
   // WhatsApp no deja que un dispositivo vinculado (el 5644) haga llamadas de voz, así que desde el 5644 no hay llamada de WhatsApp.
-  const opcionOficial = '<button class="tpl" data-oficial="1"><b>Llamada de WhatsApp desde el CRM</b><span>Sale por el número oficial (' + TEL_TXT.oficial + '), suena y se habla en este panel. Si Meta todavía exige habilitación, el CRM la solicita sin abrir otro diálogo.</span></button>';
+  // El servidor recuperado todavía no atiende la llamada oficial: no se ofrece.
+  const opcionOficial = CRM_WEB_RECUPERADO ? '' : '<button class="tpl" data-oficial="1"><b>Llamada de WhatsApp desde el CRM</b><span>Sale por el número oficial (' + TEL_TXT.oficial + '), suena y se habla en este panel. Si Meta todavía exige habilitación, el CRM la solicita sin abrir otro diálogo.</span></button>';
   const opcionTelefono = tel.length >= 8 ? '<a class="tpl" href="tel:+' + esc(tel) + '" style="text-decoration:none;display:block"><b>Llamada telefónica normal</b><span>Abre el marcador (el celular o el programa de llamadas de la PC) con +' + esc(tel) + '.</span></a>' : '';
   abreModal('<div class="mtapa"><b>Llamar a ' + esc(nombreDe(c)) + '</b><button class="cerrarm" data-cerrar>×</button></div><div class="mcuerpo">'
-    + opcionOficial + opcionTelefono + '</div>');
+    + (opcionOficial + opcionTelefono || '<p class="nota">Este contacto no tiene teléfono guardado.</p>') + '</div>');
   $('modal').querySelector('.mcuerpo').onclick = ev => {
     if (ev.target.closest('a[href^="tel:"]')) { cierraModal(); return; }
     if (ev.target.closest('[data-oficial]')) { cierraModal(); void llamaPorOficial(c); }
