@@ -23299,6 +23299,11 @@ async function montaEditorFlyers(){
   const host = $('estudioFlyersHost');
   if (!host) return;
   host.classList.add('on');
+  // Con el servidor recuperado el editor no puede guardar: #editorflyers solo lo explica.
+  if (CRM_WEB_RECUPERADO) {
+    host.innerHTML = '<p class="cont-aviso" role="status">El editor de flyers todavía no está abierto en este servidor: publica desde Galería o Estados.</p>';
+    return;
+  }
   const catalogoBaseV7 = [
     { id: 'v6-editorial-social', template_id: '01-editorial-social', indice: 1, nombre: 'Editorial social', origen: 'v6', acento: '#FFFFFF', texto: '#FFFFFF', activo: true },
     { id: 'v6-editorial-rojo-serif', template_id: '02-editorial-rojo-serif', indice: 2, nombre: 'Editorial rojo serif', origen: 'v6', acento: '#C62839', texto: '#C62839', activo: true },

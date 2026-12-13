@@ -141,8 +141,8 @@ test('el Planificador no ofrece crear, subir, revisar semana, reagendar ni ajust
       ['[data-cinvestiga]', 'data-cinvestiga='], ['.agente-sw', 'class="agente-sw"'], ['.plan-rutina .agente-fila', 'class="plan-rutina"'],
       ['[data-csepara]', 'data-csepara='], ['[data-ctarearetry]', 'data-ctarearetry']], html);
     assert.ok(html.includes("(CRM_WEB_RECUPERADO ? '<p class=\"cont-sub\">Cambiar la rutina todavía no está abierto"), file + ': aviso de la rutina');
-    conserva(['[data-caprueba-todo]', '[data-r528="editor"]', '[data-r528="estados"]', '[data-p239crear="editor"]', '[data-p239crear="banco"]',
-      '[data-p239crear="agente"]', '[data-cabrirestudio]', '[data-cirtab="porAprobar"]', '[data-cirtab="calendario"]']);
+    conserva(['[data-caprueba-todo]', '[data-r528="estados"]', '[data-p239crear="banco"]',
+      '[data-p239crear="agente"]', '[data-cirtab="porAprobar"]', '[data-cirtab="calendario"]']);
 
     const codigo = html.slice(html.indexOf('function pintaContenido(){'), html.indexOf('\n}\n', html.indexOf('function pintaContenido(){')) + 3);
     const pinta = (recuperado, tab, crear) => {
@@ -179,5 +179,28 @@ test('no se ofrecen vencidos, desinteresados, tandas, reenvío al iPhone ni cone
       'Las tandas de plantillas todavía no están abiertas', 'Las etiquetas en lote todavía no están abiertas', 'Conectar TikTok todavía no está abierto']) {
       assert.ok(html.includes("CRM_WEB_RECUPERADO ? '") && html.includes(aviso), file + ': ' + aviso);
     }
+  }
+});
+
+
+test('el editor de flyers no se ofrece y la ruta #editorflyers solo muestra el aviso', async () => {
+  for (const file of paginas) {
+    const html = lee(file);
+    exige([['[data-r528="editor"]', 'data-r528="editor"'], ['[data-p239crear="editor"]', "['editor', 'Editor de flyers'"],
+      ['[data-cabrirestudio]', 'data-cabrirestudio='], ['[data-cmcpabrir]', 'data-cmcpabrir='], ['[data-ceditardiseno]', 'data-ceditardiseno='],
+      ['[data-centregaeditor]', 'data-centregaeditor=']], html);
+    const codigo = trozo(html, 'async function montaEditorFlyers(){', '// Solo recuerda qué plantilla abrir');
+    const monta = async recuperado => {
+      const host = { innerHTML:'', classList:{ add(){} } }, abiertos = [];
+      const context = createContext({ CRM_WEB_RECUPERADO:recuperado, montadas:new Set(), hueco(){}, $:() => host,
+        CONT:{ estilosServidorV233:true, estilos:[], items:[{}], modelos:[] }, abreEditorPlantilla:id => abiertos.push(id) });
+      runInContext(codigo, context);
+      await context.montaEditorFlyers();
+      return { host, abiertos };
+    };
+    const cerrado = await monta(true);
+    assert.deepEqual(cerrado.abiertos, [], file);
+    assert.match(cerrado.host.innerHTML, /editor de flyers todavía no está abierto/);
+    assert.equal((await monta(false)).abiertos.length, 1);
   }
 });
