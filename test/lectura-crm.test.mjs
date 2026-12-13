@@ -580,3 +580,46 @@ test('lo que el servidor guarda en un chat antiguo no se revierte en la siguient
     assert.equal(runInContext(`rosterCrmWeb.rows.has('desconocido')`,context),false);
   }
 });
+
+test('un chat con más de 400 mensajes permite cargar los anteriores', async () => {
+  for (const file of ['index.html','v2.html']) {
+    const html=readFileSync(new URL('../'+file,import.meta.url),'utf8');
+    const tramo=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
+    const pintados=[], abiertas=[];
+    const tipo=nombre=>(...args)=>({type:nombre,args});
+    const context=createContext({CRM_WEB_RECUPERADO:true,NEGOCIO:'dcarela',db:{},sel:{id:'qr1'},MSGS:[],
+      msgsDesdeServidor:false,citaHistorial:null,escuchaMsgId:'qr1',revisionMsgs:0,mismasFilas,
+      MSGS_RECIENTES:memoriaReciente(5),memoriaReciente,actualizaEstadoSincronizacion(){},pintaComboCatalogo(){},
+      marcaLeidoCrm(){},instanteMsg:m=>m.n,collection:(_db,name)=>name,query:(name,...constraints)=>({name,constraints}),
+      where:tipo('where'),select:tipo('select'),orderBy:tipo('orderBy'),limit:tipo('limit'),
+      detieneRespaldoMsgs(){},abreEscuchaMensajes:(...args)=>abiertas.push(args),
+      pintaMensajes:conservaLugar=>pintados.push(!!conservaLugar),preparaReloj:null});
+    runInContext(tramo('function aplicaMensajes(','const CAMPOS_MENSAJE_CRM_WEB'),context);
+    runInContext(tramo('const CAMPOS_MENSAJE_CRM_WEB','async function sondeaMensajes('),context);
+    const tope=chat=>context.consultaMensajesChat('qr1',false,chat).constraints.find(c=>c.type==='limit').args[0];
+    const llegan=n=>context.aplicaMensajes({metadata:{fromCache:false},
+      docs:Array.from({length:n},(_,i)=>({id:'m'+i,data:()=>({n:i})}))},'qr1');
+    assert.equal(tope(context.sel),400);
+    llegan(399);
+    assert.equal(context.piezaAnteriores(),null,file);
+    llegan(400);
+    assert.match(context.piezaAnteriores().html,/data-anteriores[^>]*>Cargar anteriores</);
+    context.cargaAnteriores();
+    assert.equal(tope(context.sel),800);
+    // Otro chat (lectura anticipada) sigue pidiendo solo los últimos 400.
+    assert.equal(tope({id:'qr1'}),400);
+    assert.deepEqual(abiertas,[['qr1',false]]);
+    pintados.length=0;
+    // Justo 400: no llega nada nuevo, pero hay que repintar para quitar «Cargando…» y el botón.
+    llegan(400);
+    assert.deepEqual(pintados,[true]);
+    assert.equal(context.piezaAnteriores(),null);
+    assert.equal(runInContext("MSGS_RECIENTES.lee('qr1').length",context),400);
+    llegan(900);
+    assert.equal(runInContext("MSGS_RECIENTES.lee('qr1').length",context),400,'la memoria guarda solo los últimos');
+    assert.match(tramo('function escuchaMensajes(idConv){','document.addEventListener'),/limiteMsgs = TANDA_MSGS/);
+    const pinta=tramo('function pintaMensajes(','function abreBuscaChat(');
+    assert.match(pinta,/piezaAnteriores\(\)/);
+    assert.match(pinta,/cargaAnteriores\(\)/);
+  }
+});

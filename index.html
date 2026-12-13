@@ -4880,16 +4880,19 @@ function aplicaMensajes(s, idConv){
   if (!sel || (sel.id !== idConv && sel._id !== idConv)) return;
   msgsDesdeServidor = s?.metadata?.fromCache !== true;
   const siguientes = filasDeMensajes(s);
-  if (msgsDesdeServidor) MSGS_RECIENTES.guarda(idConv, siguientes.slice());
+  if (msgsDesdeServidor) MSGS_RECIENTES.guarda(idConv, siguientes.slice(-TANDA_MSGS));
   if (citaHistorial) {
     if (siguientes.some(m => m._id === citaHistorial._id)) citaHistorial = null;
     else siguientes.push(citaHistorial);
   }
   siguientes.sort((a,b) => instanteMsg(a) - instanteMsg(b));
   actualizaEstadoSincronizacion();
-  if (!siguientes.length || !mismasFilas(siguientes, MSGS)) {
+  // Respuesta a «Cargar anteriores»: se repinta aunque no haya nada nuevo, para quitar «Cargando…».
+  const anteriores = anclaHilo && msgsDesdeServidor;
+  if (anteriores) anclaHilo = false;
+  if (anteriores || !siguientes.length || !mismasFilas(siguientes, MSGS)) {
     MSGS = siguientes;
-    pintaMensajes();
+    pintaMensajes(anteriores);
     pintaComboCatalogo();
   }
   if (CRM_WEB_RECUPERADO) void marcaLeidoCrm();
@@ -4897,6 +4900,21 @@ function aplicaMensajes(s, idConv){
 function filasDeMensajes(s){
   // Muchos mensajes no traen «id» dentro: sin él no se podían reenviar, destacar ni reaccionar.
   return s.docs.map(d => { const x = d.data(); return { ...x, id: x.id || d.id, _id:d.id }; }).sort((a,b) => instanteMsg(a) - instanteMsg(b));
+}
+// El hilo abre con los últimos 400; los anteriores se piden de 400 en 400 (el servidor admite 10.000).
+const TANDA_MSGS = 400, TOPE_MSGS = 10000;
+let limiteMsgs = TANDA_MSGS, anclaHilo = false;
+function piezaAnteriores(){
+  if (MSGS.length - (citaHistorial ? 1 : 0) < limiteMsgs || limiteMsgs >= TOPE_MSGS) return null;
+  return { clave:'anteriores', html:'<button type="button" class="btn-linea" data-anteriores="' + limiteMsgs + '" style="align-self:center;flex:none">Cargar anteriores</button>' };
+}
+function cargaAnteriores(){
+  if (!escuchaMsgId) return;
+  limiteMsgs = Math.min(TOPE_MSGS, limiteMsgs + TANDA_MSGS);
+  anclaHilo = true;
+  detieneRespaldoMsgs();
+  revisionMsgs++;
+  abreEscuchaMensajes(escuchaMsgId, false);
 }
 const CAMPOS_MENSAJE_CRM_WEB = ['id','conversation_id','direction','sender','body','msg_type','created_at','occurred_at','updated_at','delivery_status','wamid','read_at','deleted_at','edited_at','media_id','media_url','media_mime','media_filename','media_size','media_seconds','media_ptt','media_borrado_at','metadata','attachments','quoted_message_id','normalized_text'];
 // Los últimos chats abiertos se quedan en memoria: al volver se ven al instante y el servidor los pone al día.
@@ -4929,7 +4947,7 @@ function consultaMensajesChat(idConv, sinOrden = false, chat = sel){
   }
   if (CRM_WEB_RECUPERADO) base.push(select(...CAMPOS_MENSAJE_CRM_WEB));
   if (!sinOrden) base.push(orderBy('created_at','desc'));
-  return query(collection(db,'crm_messages'), ...base, limit(400));
+  return query(collection(db,'crm_messages'), ...base, limit(chat === sel ? limiteMsgs : TANDA_MSGS));
 }
 async function sondeaMensajes(idConv){
   if (document.hidden || escuchaMsgId !== idConv || sondeoMsgsEnCurso.has(idConv) || Date.now() < proximoRespaldoMsgs) return;
@@ -5001,6 +5019,7 @@ function escuchaMensajes(idConv){
   reintentoLecturaCrm = null;
   if (typeof detieneVozActiva === 'function') detieneVozActiva();
   escuchaMsgId = idConv;
+  limiteMsgs = TANDA_MSGS; anclaHilo = false;
   revisionMsgs++;
   msgsDesdeServidor = false;
   actualizaEstadoSincronizacion();
@@ -13023,8 +13042,9 @@ function reaccionesDelHilo(lista){
   return { originales, porMensaje };
 }
 
-function pintaMensajes(){
+function pintaMensajes(conservaLugar = false){
   const cont = $('mensajes'); if (!cont) return;
+  const desdeAbajo = cont.scrollHeight - cont.scrollTop;
   if (['admin', 'supervisor'].includes(ROL_ACTUAL) && Date.now() - (ST.miosLeidoEn || 0) > 60000
       && MSGS.some(m => m.metadata?.responde_a?.estado && !m.metadata?.social)) void stCargaMios();
   const pegado = cont.scrollHeight - cont.scrollTop - cont.clientHeight < 90;
@@ -13110,13 +13130,18 @@ function pintaMensajes(){
     return salida;
   });
   if (!piezas.length) piezas.push({ clave: 'vacio', html: '<div style="margin:auto;color:var(--mut);font-size:13px">Sin mensajes todavía.</div>' });
+  const mas = piezaAnteriores();
+  if (mas) piezas.unshift(mas);
 
   // Solo se tocan los globos que cambiaron: rehacer el hilo con cada mensaje o cada palomita cortaba el audio, cerraba el menú
   // abierto y volvía a pedir las imágenes. Uno que está sonando no se toca aunque haya cambiado.
   pintaVentana24();
   const suena = nodo => (vozActiva && nodo.contains(vozActiva)) || [...nodo.querySelectorAll('audio,video')].some(x => !x.paused);
   const cambios = actualizaLista(cont, piezas, { conserva: suena });
-  if (pegado && cambios) cont.scrollTop = cont.scrollHeight;
+  if (conservaLugar) cont.scrollTop = cont.scrollHeight - desdeAbajo;
+  else if (pegado && cambios) cont.scrollTop = cont.scrollHeight;
+  const botonAnteriores = cont.querySelector('[data-anteriores]');
+  if (botonAnteriores) botonAnteriores.onclick = () => { botonAnteriores.disabled = true; botonAnteriores.textContent = 'Cargando…'; cargaAnteriores(); };
   resuelveMedios();
   postPintaMensajes();
 }
