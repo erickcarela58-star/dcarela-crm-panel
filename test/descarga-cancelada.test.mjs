@@ -40,10 +40,11 @@ test('guardar, o bajar a Descargas, devuelve true', async () => {
 });
 
 // La descarga de la selección de mensajes, con la red y la ventana simuladas.
-async function bajaSeleccion({ guarda, cuantos = 3 }) {
+async function bajaSeleccion({ guarda, cuantos = 3, sonFotos = false }) {
   const cuerpo = trozo(/if\(descargandoSeleccion\|\|!a\.conArchivo\.length\)return;[\s\S]*?\n    return;\n/);
-  const avisos = [], estado = { salio: false };
-  const a = { conArchivo: Array.from({ length: cuantos }, (_, i) => ({ id: 'm' + i })) };
+  const avisos = [], estado = { salio: false, sueltas: [] };
+  let n = 0;
+  const a ={ conArchivo: Array.from({ length: cuantos }, (_, i) => ({ id: 'm' + i })) };
   const stubs = {
     a, descargandoSeleccion: false, DESCARGA_TOPE_ARCHIVOS: 100, DESCARGAS_A_LA_VEZ: 5, sel: 'chat',
     avisa: (...t) => avisos.push(t.join(' | ')),
@@ -54,6 +55,8 @@ async function bajaSeleccion({ guarda, cuantos = 3 }) {
     mimeBase: t => t, mimeDeBytes: () => '', nombreDeDescarga: () => 'foto.jpg', fechaDeMensaje: () => new Date(0),
     descargaConNombre: async () => guarda, descargaComoArchivo: async () => guarda, zipArchivosChat: () => new Blob(['z']),
     saleSeleccion: () => { estado.salio = true; },
+    fotoDeMensaje: async blob => sonFotos ? { blob, nombre: 'Ana 0' + (++n) + '.jpg' } : null,
+    bajaSuelta: (blob, nombre) => estado.sueltas.push(nombre), setTimeout: ok => ok(),
   };
   await new AsyncFunction(...Object.keys(stubs), cuerpo)(...Object.values(stubs));
   return { avisos, ...estado };
@@ -72,6 +75,12 @@ test('si se guarda, avisa «3 de 3» y sale de la selección', async () => {
   const r = await bajaSeleccion({ guarda: true });
   assert.equal(r.salio, true);
   assert.match(r.avisos.join(), /3 de 3 archivos descargados/);
+});
+
+test('varias fotos bajan sueltas y en el orden del chat, sin ZIP ni ventana', async () => {
+  const r = await bajaSeleccion({ guarda: false, sonFotos: true });
+  assert.deepEqual(r.sueltas, ['Ana 01.jpg', 'Ana 02.jpg', 'Ana 03.jpg']);
+  assert.equal(r.salio, true);
 });
 
 // La descarga en lote del banco de flyers.

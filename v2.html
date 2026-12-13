@@ -4984,7 +4984,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-12-crm-v536-descargas';
+const VERSION_CARGADA = '2026-12-13-crm-v537-fotos-jpg';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -10637,7 +10637,54 @@ function fechaDeMensaje(m){
   const t = m ? instanteMsg(m) : NaN;
   return Number.isFinite(t) && t < Number.MAX_SAFE_INTEGER ? new Date(t) : new Date();
 }
-// Guarda un archivo con su nombre ORIGINAL y su formato. El blob que sirve el servidor llega como
+// ---- Fotos en JPG y numeradas
+// Las fotos de un chat se guardan como «Cliente 01.jpg», «Cliente 02.jpg»…: el mismo mensaje conserva su número.
+const FOTOS_NUMERADAS = 'dc_fotos_num';
+function numeroDeFoto(chatId, msgId, almacen = localStorage){
+  let todo = {};
+  try { todo = JSON.parse(almacen.getItem(FOTOS_NUMERADAS) || '{}') || {}; } catch (e) { todo = {}; }
+  const ids = Array.isArray(todo[chatId]) ? todo[chatId] : [];
+  const i = ids.indexOf(msgId);
+  if (i >= 0) return i + 1;
+  try { almacen.setItem(FOTOS_NUMERADAS, JSON.stringify({ ...todo, [chatId]: [...ids, msgId] })); } catch (e) { /* sin espacio: la foto se guarda igual */ }
+  return ids.length + 1;
+}
+function nombreDeFoto(cliente, n){
+  const limpio = String(cliente || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 60);
+  return (limpio || 'Foto') + ' ' + String(n).padStart(2, '0') + '.jpg';
+}
+// Un JPEG se guarda tal cual; PNG, WebP o GIF se redibujan. Lo que el navegador no sabe leer (HEIC) queda como vino.
+async function comoJpg(blob, tipo){
+  if (tipo === 'image/jpeg') return blob;
+  try {
+    const img = await createImageBitmap(blob);
+    const lienzo = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    const pincel = lienzo.getContext('2d');
+    pincel.fillStyle = '#fff'; pincel.fillRect(0, 0, img.width, img.height); pincel.drawImage(img, 0, 0);
+    img.close?.();
+    return await new Promise(listo => lienzo.toBlob(listo, 'image/jpeg', 0.95));
+  } catch (e) { return null; }
+}
+// La foto de un mensaje, ya en JPG y con su nombre; null si el archivo no es una foto.
+async function fotoDeMensaje(blob, m, tipo, chatAbierto = sel){
+  const msgId = m && (m.id || m.wamid);
+  if (!msgId || !String(tipo).startsWith('image/')) return null;
+  const jpg = await comoJpg(blob, tipo);
+  if (!jpg) return null;
+  const chatId = m.conversation_id || chatAbierto;
+  const chat = [...CONVS_TODAS, ...CONVS, ...CONVS_REDES].find(c => c.id === chatId);
+  return { blob: jpg, nombre: nombreDeFoto(chat ? nombreDe(chat) : '', numeroDeFoto(chatId, msgId)) };
+}
+// Baja directo a Descargas, sin ventana: para varias fotos seguidas.
+function bajaSuelta(blob, nombre){
+  const url = URL.createObjectURL(new Blob([blob], { type: 'application/octet-stream' }));
+  const enlace = Object.assign(document.createElement('a'), { href: url, download: nombre, rel: 'noopener' });
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+// Guarda un archivo con su nombre ORIGINAL y su formato (las fotos de un mensaje, en JPG y numeradas). El blob que sirve el servidor llega como
 // application/octet-stream si no es foto, video o audio, asi que el formato se saca de los primeros
 // bytes y del mensaje, nunca solo del blob.
 async function descargaConNombre(blob, m, nombreDado){
@@ -10645,6 +10692,8 @@ async function descargaConNombre(blob, m, nombreDado){
   if (!tipo || tipo === 'application/octet-stream') {
     try { tipo = mimeDeBytes(new Uint8Array(await blob.slice(0, 16).arrayBuffer())) || tipo; } catch (e) { /* se usa el del mensaje */ }
   }
+  const foto = await fotoDeMensaje(blob, m, tipo);
+  if (foto) return await descargaComoArchivo(foto.blob, foto.nombre);
   const base = nombreDado ? { ...(m || {}), media_filename: nombreDado } : (m || {});
   return await descargaComoArchivo(blob, nombreDeDescarga(base, tipo, fechaDeMensaje(m)));
 }
@@ -11123,12 +11172,21 @@ async function accionSeleccion(op){
           if(total+blob.size>100*1024*1024)throw Error('El lote supera 100 MB; descarga menos archivos');
           total+=blob.size;
           let tipo=mimeBase(blob.type);if(!tipo||tipo==='application/octet-stream')tipo=mimeDeBytes(new Uint8Array(await blob.slice(0,16).arrayBuffer()))||tipo;
-          return {nombre:nombreDeDescarga(m,tipo,fechaDeMensaje(m)),bytes:new Uint8Array(await blob.arrayBuffer()),blob,m};
+          return {nombre:nombreDeDescarga(m,tipo,fechaDeMensaje(m)),bytes:new Uint8Array(await blob.arrayBuffer()),blob,m,tipo};
         }catch(e){fallos.push(String(e.message||'Archivo no disponible'));return null;}
       });
       const archivos=bajados.filter(Boolean);
       if(archivos.length){
-        const guardado=a.conArchivo.length===1?await descargaConNombre(archivos[0].blob,archivos[0].m):await descargaComoArchivo(zipArchivosChat(archivos),'dcarela-archivos-chat.zip');
+        // En el orden del hilo: así la numeración sigue la conversación.
+        const listos=[];
+        for(const f of archivos){
+          const foto=await fotoDeMensaje(f.blob,f.m,f.tipo,chat);
+          listos.push(foto?{...f,...foto,bytes:new Uint8Array(await foto.blob.arrayBuffer()),foto:true}:f);
+        }
+        let guardado=true;
+        if(listos.length>1&&listos.every(f=>f.foto)){
+          for(const f of listos){bajaSuelta(f.blob,f.nombre);await new Promise(sigue=>setTimeout(sigue,300));}
+        }else guardado=a.conArchivo.length===1?await descargaComoArchivo(listos[0].blob,listos[0].nombre):await descargaComoArchivo(zipArchivosChat(listos),'dcarela-archivos-chat.zip');
         if(!guardado){avisa('Descarga cancelada','No se guardó ningún archivo. La selección se conserva para reintentar.');return;}
       }
       avisa(archivos.length+' de '+a.conArchivo.length+' archivos descargados',fallos.length?fallos.length+' no disponibles. La selección se conserva para reintentar. '+[...new Set(fallos)].join('. '):'');
@@ -12018,7 +12076,8 @@ async function descargaComoArchivo(blob, nombre){
   // Devuelve false solo si se cancelo: quien llama espera la respuesta antes de avisar.
   if (window.showSaveFilePicker) {
     try {
-      const destino = await window.showSaveFilePicker({ suggestedName: nombre || 'archivo' });
+      const destino = await window.showSaveFilePicker({ suggestedName: nombre || 'archivo',
+        ...(/\.jpg$/i.test(nombre || '') ? { types: [{ description: 'Foto JPG', accept: { 'image/jpeg': ['.jpg'] } }] } : {}) });
       const escritor = await destino.createWritable();
       await escritor.write(seguro);
       await escritor.close();
