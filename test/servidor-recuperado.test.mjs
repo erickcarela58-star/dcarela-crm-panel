@@ -305,3 +305,28 @@ test('Campañas no ofrece buscar, revisar ni reanalizar destinatarios, y lo expl
     assert.deepEqual((await simula(false)).avisos, ['Elige una plantilla']);
   }
 });
+
+test('el set navideño privado no ofrece crear el lote con el agente, y lo explica', async () => {
+  for (const file of paginas) {
+    const html = lee(file);
+    const inicio = html.indexOf('async function pfPintaGaleria(){');
+    const codigo = html.slice(inicio, html.indexOf('\n}\n', inicio) + 3);
+    const pinta = async recuperado => {
+      const galeria = { innerHTML:'', querySelector:() => null, querySelectorAll:() => [], addEventListener(){} };
+      const context = createContext({ CRM_WEB_RECUPERADO:recuperado, ROL_ACTUAL:'admin', esc, CONT:{ hoy:'2026-11-01' },
+        $:id => id === 'pfGaleria' ? galeria : id === 'pfCategoria' ? { value:'navidad' } : null,
+        llama:async () => ({ ok:true, categorias:{ navidad:'Set navideño' }, items:[{ id:'demo', categoria:'navidad', original:true }] }),
+        miniaturaMensaje:() => false, opcionesPlantillaNavidad:() => '', contMesNavidad:() => '2026-11' });
+      runInContext(codigo, context);
+      await context.pfPintaGaleria();
+      return galeria.innerHTML;
+    };
+    const cerrado = await pinta(true);
+    assert.doesNotMatch(cerrado, /pfNavidad|Usar esta foto/, file);
+    assert.match(cerrado, /Crear el lote navideño todavía no está abierto/);
+    assert.match(cerrado, /data-pf-quita="demo"/);
+    const antes = await pinta(false);
+    assert.match(antes, /<form id="pfNavidad"/);
+    assert.match(antes, /Usar esta foto/);
+  }
+});
