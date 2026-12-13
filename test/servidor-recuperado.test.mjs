@@ -131,3 +131,37 @@ test('en lote y en Ajustes no se ofrecen desinterés, análisis con IA ni apagar
     assert.match(trozo(html, 'function analisisCfg(){', 'async function pintaUsoAnalisis(){'), /CRM_WEB_RECUPERADO/);
   }
 });
+
+test('el Planificador no ofrece crear, subir, revisar semana, reagendar ni ajustar el agente', () => {
+  for (const file of paginas) {
+    const html = lee(file);
+    exige([['[data-r528="crear"]', 'data-r528="crear"'], ['[data-p239crear="crear"]', 'data-p239crear="'], ['[data-p239crear="subir"]', "['subir', 'Subir foto o video'"],
+      ['[data-cirtab="subir"]', 'data-cirtab="subir"'], ['[data-cprepara]', 'data-cprepara='], ['[data-cgenera]', 'data-cgenera='],
+      ['[data-crevisionsemana]', 'data-crevisionsemana='], ['[data-cguardaagente]', 'data-cguardaagente='], ['[data-ctendencias]', 'data-ctendencias='],
+      ['[data-cinvestiga]', 'data-cinvestiga='], ['.agente-sw', 'class="agente-sw"'], ['.plan-rutina .agente-fila', 'class="plan-rutina"'],
+      ['[data-csepara]', 'data-csepara='], ['[data-ctarearetry]', 'data-ctarearetry']], html);
+    conserva(['[data-caprueba-todo]', '[data-r528="editor"]', '[data-r528="estados"]', '[data-p239crear="editor"]', '[data-p239crear="banco"]',
+      '[data-p239crear="agente"]', '[data-cabrirestudio]', '[data-cirtab="porAprobar"]', '[data-cirtab="calendario"]']);
+
+    const codigo = html.slice(html.indexOf('function pintaContenido(){'), html.indexOf('\n}\n', html.indexOf('function pintaContenido(){')) + 3);
+    const pinta = (recuperado, tab, crear) => {
+      const cuerpo = { innerHTML:'', closest:() => null, classList:{ remove(){} } }, llamadas = [];
+      const vista = nombre => () => llamadas.push(nombre);
+      const context = createContext({ CRM_WEB_RECUPERADO:recuperado, ROL_ACTUAL:'admin', esc, $:id => id === 'contCuerpo' ? cuerpo : {},
+        CONT:{ tab, crear, items:[], calendario:[], estilos:[], tendencias:null }, pintaAgente(){}, navegacionContenidoHtml:() => '',
+        pintaCrearContenido:vista('crear'), pintaSubir:vista('subir'), pintaFotosContenido(){}, pintaCalendario(){}, pintaTendencias(){},
+        pintaEstilos(){}, pintaRedes(){}, pintaPaquete(){}, pintaFechasNicho(){}, pintaBancoFlyers(){}, pintaEstrategia(){} });
+      runInContext(codigo, context);
+      context.pintaContenido();
+      return { html:cuerpo.innerHTML, llamadas };
+    };
+    for (const tab of ['crear', 'subir']) {
+      const cerrado = pinta(true, tab, null);
+      assert.deepEqual(cerrado.llamadas, [], file + ' ' + tab);
+      assert.match(cerrado.html, /Galería o Estados/);
+      assert.deepEqual(pinta(false, tab, null).llamadas, [tab]);
+    }
+    // La entrega que viene del editor conserva su pantalla (tiene «Volver al editor»).
+    assert.deepEqual(pinta(true, 'crear', { editorDocumento:{} }).llamadas, ['crear']);
+  }
+});

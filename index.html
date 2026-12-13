@@ -19390,12 +19390,17 @@ function pintaContenido(){
   if (CONT.tab === 'resumen') { cuerpo.classList.remove('p239-cuerpo'); hoja528?.classList.remove('plan239'); return pintaResumenPlanV528(cuerpo); }
   // v239: en escritorio, cabecera y pasos de la referencia 2; en Revisar/Programar/Publicar/Analizar, el tablero.
   if (typeof planificadorV239 === 'function' && planificadorV239(cuerpo)) return;
+  // El servidor recuperado no crea ni sube contenido: en vez del formulario se dice dónde publicar.
+  if (CRM_WEB_RECUPERADO && (CONT.tab === 'subir' || CONT.tab === 'crear' && !CONT.crear?.editorDocumento)) {
+    cuerpo.innerHTML = '<p class="cont-aviso" role="status">Crear con el agente y subir fotos o videos desde aquí todavía no está abierto en este servidor: publica desde Galería o Estados.</p>';
+    return;
+  }
   if (CONT.tab === 'estadosProgramados') return pintaEstadosProgramados(cuerpo);
   const vistas = { crear: pintaCrearContenido, fotos: pintaFotosContenido, calendario: pintaCalendario, tendencias: pintaTendencias, subir: pintaSubir, estilos: pintaEstilos, redes: pintaRedes, paquete: pintaPaquete, fechas: pintaFechasNicho, banco: c => pintaBancoFlyers(c), estrategia: c => pintaEstrategia(c) };
   if (vistas[CONT.tab]) return vistas[CONT.tab](cuerpo);
   const filtro = { porAprobar: x => x.estado === 'propuesta', programadas: x => ['aprobada', 'publicando', 'encola', 'enviada', 'sin_confirmar', 'lista', 'fallida', 'vencida'].includes(x.estado) && x.canal !== 'paquete_grupos', publicadas: x => x.estado === 'publicada' }[CONT.tab];
   const lista = CONT.items.filter(filtro || (() => false));
-  if (!lista.length) { cuerpo.innerHTML = '<p class="cfgnota">' + (CONT.tab === 'porAprobar' ? 'No hay publicaciones por aprobar. Pulsa «Generar creativos»: el agente también lo hace solo cada mañana.' : 'Nada aquí todavía.') + '</p>'; return; }
+  if (!lista.length) { cuerpo.innerHTML = '<p class="cfgnota">' + (CONT.tab === 'porAprobar' ? 'No hay publicaciones por aprobar.' + (CRM_WEB_RECUPERADO ? '' : ' Pulsa «Generar creativos»: el agente también lo hace solo cada mañana.') : 'Nada aquí todavía.') + '</p>'; return; }
   const listas = CONT.tab === 'porAprobar' ? lista.filter(x => x.tiene_imagen) : lista;
   const bloqueadas = CONT.tab === 'porAprobar' ? lista.filter(x => !x.tiene_imagen) : [];
   const cruces = CONT.tab === 'porAprobar' || CONT.tab === 'programadas' ? crucesContenido(lista) : { porId: new Map(), todos: [] };
@@ -19403,7 +19408,7 @@ function pintaContenido(){
   const avisoCruces = cruces.todos.length
     ? '<div class="cont-aviso" role="status"><b>' + cruces.todos.length + ' publicaciones comparten canal y hora</b> con otra: al salir se pisan (una puede fallar o quedar duplicada en el feed). '
       + '<button type="button" class="btn-linea" data-csepara="1"' + (ROL_ACTUAL === 'admin' ? '' : ' disabled title="Solo un administrador cambia el horario"') + '>Separar horarios</button>'
-      + '<div class="cont-sub">Busca franjas libres dentro del mismo mes de cada pieza. Puede usar otro día del mes; revisa las fechas antes de aprobar. No cambia imágenes, textos ni estados.</div></div>'
+      + '<div class="cont-sub">' + (CRM_WEB_RECUPERADO ? 'Cambia la fecha o la hora de una de ellas en su tarjeta.' : 'Busca franjas libres dentro del mismo mes de cada pieza. Puede usar otro día del mes; revisa las fechas antes de aprobar. No cambia imágenes, textos ni estados.') + '</div></div>'
     : '';
   cuerpo.innerHTML = '<div class="plan-seccion-cab"><h2>' + (CONT.tab === 'porAprobar' ? 'Listas para revisar' : CONT.tab === 'publicadas' ? 'Publicaciones confirmadas' : 'Próximas publicaciones') + '</h2><span class="cont-sub">' + listas.length + ' publicaciones</span></div>'
     + avisoCruces
@@ -19605,7 +19610,8 @@ function pintaResumenPlanV528(cuerpo){
     + (atencion.length ? '<section class="r528-bloque"><h2>Necesitan atención <span>' + atencion.length + '</span></h2><div class="r528-lista">' + atencion.slice(0, 6).map(g => tarjetaResumenV528(g, admin)).join('') + '</div></section>' : '')
     + '<section class="r528-bloque"><h2>Para decidir <span>' + decidir.length + '</span></h2>'
     + (decidir.length ? '<div class="r528-lista">' + decidir.slice(0, 12).map(g => tarjetaResumenV528(g, admin)).join('') + '</div>' + (decidir.length > 12 ? '<button type="button" class="btn-linea" data-cirtab="porAprobar">Ver las ' + decidir.length + '</button>' : '')
-      : '<p class="r528-vacio">Todo revisado. El agente deja piezas nuevas cada mañana; si quieres más ahora, pulsa «Crear con el agente».</p>') + '</section>'
+      : '<p class="r528-vacio">' + (CRM_WEB_RECUPERADO ? 'Todo revisado.' : 'Todo revisado. El agente deja piezas nuevas cada mañana; si quieres más ahora, pulsa «Crear con el agente».') + '</p>') + '</section>'
+    + (CRM_WEB_RECUPERADO ? '<p class="cont-sub">Crear con el agente y subir desde el Planificador todavía no está abierto en este servidor: publica desde Galería o Estados.</p>' : '')
     + '<section class="r528-bloque"><h2>Lo próximo que sale</h2>' + (proximos.length ? '<ol class="r528-proximos">' + proximos.map(g => '<li><button type="button" data-r528="abre" data-dia="' + esc(g.fecha) + '">'
         + miniV528(g.principal, 'r528-mini') + '<span class="r528-txt"><b>' + esc(tituloPiezaV528(g.principal)) + '</b><small>' + esc(contDia(g.fecha) + ' · ' + contHora12(g.hora)) + '</small></span>'
         + '<span class="r528-redes">' + g.piezas.map(p => iconoRedV239(p.canal, 16)).join('') + '</span><span class="r528-estado k-' + esc(g.k) + '">' + esc(g.estado?.t || '') + '</span></button></li>').join('') + '</ol>'
@@ -20436,7 +20442,7 @@ function pintaAgente(){
   const proximas = CONT.items.filter(x => ['aprobada', 'publicando'].includes(x.estado)).slice(0, 4);
   const porAprobar = CONT.items.filter(x => x.estado === 'propuesta' && x.tiene_imagen).length;
   const aut = CONT_AUTONOMIA.find(a => a[0] === CONT.autonomia) || CONT_AUTONOMIA[0];
-  el.innerHTML = (CONT.tarea && CONT.tab!=='crear'?estadoTareaContenidoHtml(CONT.tarea):'')+'<div class="plan-mesa-acciones"><div><b>Tu próxima publicación</b><small>Crea un flyer o prepara una foto o video. Cada entrega tiene su revisión y resultado.</small></div><button type="button" class="btn-solido" data-cprepara="1">Crear flyers</button><button type="button" class="btn-linea" data-cirtab="subir">Subir foto o video</button><button type="button" class="btn-linea" data-cabrirestudio="1">Abrir creador</button></div><details class="plan-automatizacion"><summary>Rutina y automatización · '+esc(aut[1])+'</summary><section class="agente' + (CONT.activo ? '' : ' apagado') + '">'
+  el.innerHTML = (CONT.tarea && CONT.tab!=='crear'?estadoTareaContenidoHtml(CONT.tarea):'')+'<div class="plan-mesa-acciones"><div><b>Tu próxima publicación</b><small>' + (CRM_WEB_RECUPERADO ? 'Crear y subir desde aquí todavía no está abierto: publica desde Galería o Estados.' : 'Crea un flyer o prepara una foto o video. Cada entrega tiene su revisión y resultado.') + '</small></div><button type="button" class="btn-solido" data-cprepara="1">Crear flyers</button><button type="button" class="btn-linea" data-cirtab="subir">Subir foto o video</button><button type="button" class="btn-linea" data-cabrirestudio="1">Abrir creador</button></div><details class="plan-automatizacion"><summary>Rutina y automatización · '+esc(aut[1])+'</summary><section class="agente' + (CONT.activo ? '' : ' apagado') + '">'
     + '<div class="agente-cab"><span class="agente-ico" aria-hidden="true">🤖</span><div class="agente-tit"><b>Automatización</b><small>'
     +   (CONT.activo ? 'Configurada para las 7:00. Consulta cada resultado para comprobar su ejecución.' : 'En pausa: no propone ni publica nada (tampoco lo ya aprobado).') + '</small></div>'
     +   (admin ? '<label class="agente-sw"><input type="checkbox" data-cactivo="1"' + (CONT.activo ? ' checked' : '') + '><span>' + (CONT.activo ? 'Encendido' : 'En pausa') + '</span></label>' : '') + '</div>'
@@ -20676,6 +20682,7 @@ function pintaCalendario(cuerpo){
           + ' <button type="button" class="btn-linea" data-crecargadia="' + esc(CONT.dia) + '">Reintentar este día</button></p>'
         : lista === null ? '<p class="cfgnota"><span class="cargando"></span> Cargando el día…</p>'
         : lista.length ? '<div class="cont-lista">' + lista.map(x => tarjetaContenido(x, ROL_ACTUAL === 'admin')).join('') + '</div>'
+        : CRM_WEB_RECUPERADO ? '<p class="cfgnota">Nada programado ese día.</p>'
         : '<p class="cfgnota">Nada programado ese día. Puedes <button type="button" class="btn-linea" data-cirtab="subir" data-cfechasube="' + esc(CONT.dia) + '">subir algo tuyo para ese día</button></p>');
   }
   cuerpo.innerHTML = '<div class="cal-cab"><button type="button" class="btn-linea" data-cmes="-1" aria-label="Mes anterior">‹</button><b>' + esc(nombreMes) + '</b>'
