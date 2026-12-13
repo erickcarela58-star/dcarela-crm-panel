@@ -213,3 +213,23 @@ test('«Revisar etapas» no se ofrece en Limpieza y se explica', () => {
     assert.match(bloque, /CRM_WEB_RECUPERADO \? '<p class="aviso">Revisar y reparar etapas todavía no está abierto/, file);
   }
 });
+
+test('cobros automáticos: no se ofrece encender ni apagar, y si están encendidos se avisa', async () => {
+  for (const file of paginas) {
+    const codigo = trozo(lee(file), 'async function ccAutoVista(lista){', 'async function ccAutoCambia(activo){');
+    const pinta = async (recuperado, activo) => {
+      const caja = { innerHTML:'' };
+      const context = createContext({ CRM_WEB_RECUPERADO:recuperado, ROL_ACTUAL:'admin', esc, $:() => caja,
+        llama:async () => ({ ok:true, activo, filas:[], reglas:{ max:3, dias_entre:7, dias_ventana:120 } }) });
+      runInContext(codigo, context);
+      await context.ccAutoVista(false);
+      return caja.innerHTML;
+    };
+    for (const activo of [true, false]) {
+      assert.doesNotMatch(await pinta(true, activo), /data-ccauto-activo/, file);
+      assert.match(await pinta(false, activo), new RegExp('data-ccauto-activo="' + (activo ? 0 : 1) + '"'));
+    }
+    assert.match(await pinta(true, true), /desde este servidor no se pueden apagar/);
+    assert.doesNotMatch(await pinta(true, false), /no se pueden apagar/);
+  }
+});
