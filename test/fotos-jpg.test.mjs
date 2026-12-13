@@ -9,17 +9,21 @@ for (const pagina of ['index.html', 'v2.html']) {
     assert.ok(hallado, 'no se encontró en ' + pagina + ': ' + re);
     return hallado[0];
   };
-  const piezas = () => new Function(
-    trozo(/const FOTOS_NUMERADAS = [\s\S]*?(?=\/\/ La foto de un mensaje)/)
-    + 'return { numeroDeFoto, nombreDeFoto, comoJpg };')();
-  const almacen = () => { const d = {}; return { getItem: k => d[k] ?? null, setItem: (k, v) => { d[k] = v; } }; };
+  const piezas = () => new Function('fechaDeMensaje', 'instanteMsg',
+    trozo(/function mimeBase\(mime\)\{[^\n]*\n/) + trozo(/function mimeDeMensaje\(m\)\{[\s\S]*?\n}\n/)
+    + trozo(/function esFotoDelHilo[\s\S]*?(?=\/\/ La foto de un mensaje)/)
+    + 'return { nombreDeFoto, comoJpg };')(m => new Date(m.created_at), m => Date.parse(m.created_at));
 
-  test(pagina + ': las fotos de un chat se numeran en orden y cada una conserva su número', () => {
-    const { numeroDeFoto, nombreDeFoto } = piezas(), a = almacen();
-    assert.deepEqual(['x', 'y', 'x', 'z'].map(id => numeroDeFoto('chat1', id, a)), [1, 2, 1, 3]);
-    assert.equal(numeroDeFoto('chat2', 'x', a), 1);
-    assert.equal(nombreDeFoto('Ana / Pérez.', 2), 'Ana Pérez 02.jpg');
-    assert.equal(nombreDeFoto('', 11), 'Foto 11.jpg');
+  test(pagina + ': el número sale del orden en el chat, no del orden en que se descarga', () => {
+    const { nombreDeFoto } = piezas();
+    const foto = (id, hora, extra = {}) => ({ id, direction: 'in', msg_type: 'image', created_at: '2026-12-13T' + hora, ...extra });
+    const hilo = [foto('b', '10:05:00'), foto('a', '10:00:00'), foto('s', '10:01:00', { msg_type: 'sticker' }),
+      foto('ayer', '10:00:00', { created_at: '2026-12-12T10:00:00' }), foto('mia', '10:02:00', { direction: 'out' })];
+    const [b, a, , ayer, mia] = hilo;
+    assert.equal(nombreDeFoto('Ana / Pérez.', b, hilo), 'Ana Pérez 13-12 02.jpg');
+    assert.equal(nombreDeFoto('Ana', a, hilo), 'Ana 13-12 01.jpg');
+    assert.equal(nombreDeFoto('', ayer, hilo), 'Foto 12-12 01.jpg');
+    assert.equal(nombreDeFoto('Ana', mia, hilo), 'Ana 13-12 enviada 01.jpg');
   });
 
   test(pagina + ': un JPG se guarda tal cual y lo que no se puede leer no se disfraza de JPG', async () => {
@@ -28,9 +32,10 @@ for (const pagina of ['index.html', 'v2.html']) {
     assert.equal(await comoJpg(new Blob(['a']), 'image/heic'), null);
   });
 
-  test(pagina + ': varias fotos bajan sueltas en JPG y «Guardar como» fija la extensión', () => {
+  test(pagina + ': varias fotos van en JPG dentro del ZIP y «Guardar como» fija la extensión', () => {
     assert.match(html, /const foto = await fotoDeMensaje\(blob, m, tipo\);/);
-    assert.match(html, /if\(listos\.length>1&&listos\.every\(f=>f\.foto\)\)/);
+    assert.match(html, /zipArchivosChat\(listos\)/);
+    assert.match(html, /encode\(\(a\.foto\?''/);
     assert.match(html, /description: 'Foto JPG', accept: \{ 'image\/jpeg': \['\.jpg'\] \}/);
   });
 }

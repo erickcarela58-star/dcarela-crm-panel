@@ -42,7 +42,7 @@ test('guardar, o bajar a Descargas, devuelve true', async () => {
 // La descarga de la selección de mensajes, con la red y la ventana simuladas.
 async function bajaSeleccion({ guarda, cuantos = 3, sonFotos = false }) {
   const cuerpo = trozo(/if\(descargandoSeleccion\|\|!a\.conArchivo\.length\)return;[\s\S]*?\n    return;\n/);
-  const avisos = [], estado = { salio: false, sueltas: [] };
+  const avisos = [], estado = { salio: false };
   let n = 0;
   const a ={ conArchivo: Array.from({ length: cuantos }, (_, i) => ({ id: 'm' + i })) };
   const stubs = {
@@ -56,7 +56,7 @@ async function bajaSeleccion({ guarda, cuantos = 3, sonFotos = false }) {
     descargaConNombre: async () => guarda, descargaComoArchivo: async () => guarda, zipArchivosChat: () => new Blob(['z']),
     saleSeleccion: () => { estado.salio = true; },
     fotoDeMensaje: async blob => sonFotos ? { blob, nombre: 'Ana 0' + (++n) + '.jpg' } : null,
-    bajaSuelta: (blob, nombre) => estado.sueltas.push(nombre), setTimeout: ok => ok(),
+    MSGS: [],
   };
   await new AsyncFunction(...Object.keys(stubs), cuerpo)(...Object.values(stubs));
   return { avisos, ...estado };
@@ -77,10 +77,10 @@ test('si se guarda, avisa «3 de 3» y sale de la selección', async () => {
   assert.match(r.avisos.join(), /3 de 3 archivos descargados/);
 });
 
-test('varias fotos bajan sueltas y en el orden del chat, sin ZIP ni ventana', async () => {
+test('varias fotos van en un ZIP y cancelar no las da por descargadas', async () => {
   const r = await bajaSeleccion({ guarda: false, sonFotos: true });
-  assert.deepEqual(r.sueltas, ['Ana 01.jpg', 'Ana 02.jpg', 'Ana 03.jpg']);
-  assert.equal(r.salio, true);
+  assert.equal(r.salio, false);
+  assert.match(r.avisos.join(), /Descarga cancelada/);
 });
 
 // La descarga en lote del banco de flyers.

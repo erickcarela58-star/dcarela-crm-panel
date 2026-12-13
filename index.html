@@ -10638,20 +10638,16 @@ function fechaDeMensaje(m){
   return Number.isFinite(t) && t < Number.MAX_SAFE_INTEGER ? new Date(t) : new Date();
 }
 // ---- Fotos en JPG y numeradas
-// Las fotos de un chat se guardan como «Cliente 01.jpg», «Cliente 02.jpg»…: el mismo mensaje conserva su número.
-const FOTOS_NUMERADAS = 'dc_fotos_num';
-function numeroDeFoto(chatId, msgId, almacen = localStorage){
-  let todo = {};
-  try { todo = JSON.parse(almacen.getItem(FOTOS_NUMERADAS) || '{}') || {}; } catch (e) { todo = {}; }
-  const ids = Array.isArray(todo[chatId]) ? todo[chatId] : [];
-  const i = ids.indexOf(msgId);
-  if (i >= 0) return i + 1;
-  try { almacen.setItem(FOTOS_NUMERADAS, JSON.stringify({ ...todo, [chatId]: [...ids, msgId] })); } catch (e) { /* sin espacio: la foto se guarda igual */ }
-  return ids.length + 1;
-}
-function nombreDeFoto(cliente, n){
+// «Cliente 13-12 01.jpg»: el número es el lugar de la foto entre las de ese día en el chat, así sale igual en cualquier PC.
+function esFotoDelHilo(x){ return x.msg_type !== 'sticker' && (x.msg_type === 'image' || mimeDeMensaje(x).startsWith('image/')); }
+function nombreDeFoto(cliente, m, hilo){
+  const dos = n => String(n).padStart(2, '0');
+  const dia = x => { const f = fechaDeMensaje(x); return dos(f.getDate()) + '-' + dos(f.getMonth() + 1); };
+  const id = x => x.id || x.wamid;
+  const delDia = hilo.filter(x => x.direction === m.direction && esFotoDelHilo(x) && dia(x) === dia(m));
+  const fotos = (delDia.some(x => id(x) === id(m)) ? delDia : [...delDia, m]).sort((a, b) => instanteMsg(a) - instanteMsg(b));
   const limpio = String(cliente || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 60);
-  return (limpio || 'Foto') + ' ' + String(n).padStart(2, '0') + '.jpg';
+  return (limpio || 'Foto') + ' ' + dia(m) + (m.direction === 'out' ? ' enviada ' : ' ') + dos(fotos.findIndex(x => id(x) === id(m)) + 1) + '.jpg';
 }
 // Un JPEG se guarda tal cual; PNG, WebP o GIF se redibujan. Lo que el navegador no sabe leer (HEIC) queda como vino.
 async function comoJpg(blob, tipo){
@@ -10666,23 +10662,14 @@ async function comoJpg(blob, tipo){
   } catch (e) { return null; }
 }
 // La foto de un mensaje, ya en JPG y con su nombre; null si el archivo no es una foto.
-async function fotoDeMensaje(blob, m, tipo, chatAbierto = sel){
+async function fotoDeMensaje(blob, m, tipo, chatAbierto = sel, hilo = MSGS){
   const msgId = m && (m.id || m.wamid);
   if (!msgId || !String(tipo).startsWith('image/')) return null;
   const jpg = await comoJpg(blob, tipo);
   if (!jpg) return null;
   const chatId = m.conversation_id || chatAbierto;
   const chat = [...CONVS_TODAS, ...CONVS, ...CONVS_REDES].find(c => c.id === chatId);
-  return { blob: jpg, nombre: nombreDeFoto(chat ? nombreDe(chat) : '', numeroDeFoto(chatId, msgId)) };
-}
-// Baja directo a Descargas, sin ventana: para varias fotos seguidas.
-function bajaSuelta(blob, nombre){
-  const url = URL.createObjectURL(new Blob([blob], { type: 'application/octet-stream' }));
-  const enlace = Object.assign(document.createElement('a'), { href: url, download: nombre, rel: 'noopener' });
-  document.body.appendChild(enlace);
-  enlace.click();
-  enlace.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return { blob: jpg, nombre: nombreDeFoto(chat ? nombreDe(chat) : '', m, hilo) };
 }
 // Guarda un archivo con su nombre ORIGINAL y su formato (las fotos de un mensaje, en JPG y numeradas). El blob que sirve el servidor llega como
 // application/octet-stream si no es foto, video o audio, asi que el formato se saca de los primeros
@@ -11066,7 +11053,7 @@ function zipArchivosChat(archivos){
   const bloques=[],central=[];let offset=0,tamanoCentral=0;
   const cab=n=>{const b=new Uint8Array(n);return{b,v:new DataView(b.buffer)}};
   for(let i=0;i<archivos.length;i++){
-    const a=archivos[i],nombre=new TextEncoder().encode(String(i+1).padStart(2,'0')+'_'+String(a.nombre||'archivo').replace(/[\\/<>:"|?*\x00-\x1f]/g,'_').slice(0,180)),b=a.bytes,c=crc(b),h=cab(30),z=cab(46);
+    const a=archivos[i],nombre=new TextEncoder().encode((a.foto?'':String(i+1).padStart(2,'0')+'_')+String(a.nombre||'archivo').replace(/[\\/<>:"|?*\x00-\x1f]/g,'_').slice(0,180)),b=a.bytes,c=crc(b),h=cab(30),z=cab(46);
     h.v.setUint32(0,0x04034b50,true);h.v.setUint16(4,20,true);h.v.setUint16(6,0x800,true);h.v.setUint32(14,c,true);h.v.setUint32(18,b.length,true);h.v.setUint32(22,b.length,true);h.v.setUint16(26,nombre.length,true);bloques.push(h.b,nombre,b);
     z.v.setUint32(0,0x02014b50,true);z.v.setUint16(4,20,true);z.v.setUint16(6,20,true);z.v.setUint16(8,0x800,true);z.v.setUint32(16,c,true);z.v.setUint32(20,b.length,true);z.v.setUint32(24,b.length,true);z.v.setUint16(28,nombre.length,true);z.v.setUint32(42,offset,true);central.push(z.b,nombre);tamanoCentral+=46+nombre.length;offset+=30+nombre.length+b.length;
   }
@@ -11161,7 +11148,7 @@ async function accionSeleccion(op){
   if (op === 'descargar') {
     if(descargandoSeleccion||!a.conArchivo.length)return;
     if(a.conArchivo.length>DESCARGA_TOPE_ARCHIVOS)return avisa('Selecciona hasta '+DESCARGA_TOPE_ARCHIVOS+' archivos por descarga');
-    descargandoSeleccion=true;pintaBarraSeleccion();const chat=sel,fallos=[];let total=0;
+    descargandoSeleccion=true;pintaBarraSeleccion();const chat=sel,hilo=MSGS,fallos=[];let total=0;
     try{
       const bajados=await porTandas(a.conArchivo,DESCARGAS_A_LA_VEZ,async m=>{
         try{
@@ -11180,13 +11167,10 @@ async function accionSeleccion(op){
         // En el orden del hilo: así la numeración sigue la conversación.
         const listos=[];
         for(const f of archivos){
-          const foto=await fotoDeMensaje(f.blob,f.m,f.tipo,chat);
+          const foto=await fotoDeMensaje(f.blob,f.m,f.tipo,chat,hilo);
           listos.push(foto?{...f,...foto,bytes:new Uint8Array(await foto.blob.arrayBuffer()),foto:true}:f);
         }
-        let guardado=true;
-        if(listos.length>1&&listos.every(f=>f.foto)){
-          for(const f of listos){bajaSuelta(f.blob,f.nombre);await new Promise(sigue=>setTimeout(sigue,300));}
-        }else guardado=a.conArchivo.length===1?await descargaComoArchivo(listos[0].blob,listos[0].nombre):await descargaComoArchivo(zipArchivosChat(listos),'dcarela-archivos-chat.zip');
+        const guardado=a.conArchivo.length===1?await descargaComoArchivo(listos[0].blob,listos[0].nombre):await descargaComoArchivo(zipArchivosChat(listos),'dcarela-archivos-chat.zip');
         if(!guardado){avisa('Descarga cancelada','No se guardó ningún archivo. La selección se conserva para reintentar.');return;}
       }
       avisa(archivos.length+' de '+a.conArchivo.length+' archivos descargados',fallos.length?fallos.length+' no disponibles. La selección se conserva para reintentar. '+[...new Set(fallos)].join('. '):'');
