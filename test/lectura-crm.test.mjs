@@ -569,6 +569,11 @@ test('lo que el servidor guarda en un chat antiguo no se revierte en la siguient
     assert.equal(ficha.ignored_kind,'familia');
     ficha=await cambia({action:'ignore',operation:'unmark',alcance:'ficha'},{ok:true,hechas:1});
     assert.equal(ficha.ignored_at,null);
+    // El «Ignorar» rápido marca por número: tampoco puede revertirse en un chat antiguo.
+    ficha=await cambia({action:'ignore',operation:'mark',alcance:'numero',kind:'otro'},{ok:true,hechas:1});
+    assert.ok(ficha.ignored_at);
+    ficha=await cambia({action:'ignore',operation:'unmark',alcance:'numero'},{ok:true,hechas:0,fallos:[{error:'demo'}]});
+    assert.ok(ficha.ignored_at,'sin ninguna ficha hecha no se cambia nada');
     // Una ficha que el padrón no tiene no se inventa.
     respuesta={ok:true,updated:['lifecycle_stage']};
     await context.llama({action:'updateLead',conversation_id:'desconocido',fields:{lifecycle_stage:'cliente'}});

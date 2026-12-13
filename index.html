@@ -4726,7 +4726,7 @@ function parchaPadronCrmWeb(cuerpo, r){
     copia(['mode','bot_paused','human_handoff_required','human_handoff_soft','human_handoff_reason','bot_pause_reason','bot_devuelto_at']);
   } else if (cuerpo.action === 'confirmSessionCompleted') {
     copia(['session_status','lifecycle_stage','attended_at','entrega']);
-  } else if (cuerpo.alcance === 'ficha' && ['mark','unmark'].includes(cuerpo.operation)) {
+  } else if (['mark','unmark'].includes(cuerpo.operation) && !(r.fallos?.length && !r.hechas)) {
     const marca = cuerpo.operation === 'mark';
     campos.ignored_at = marca ? new Date().toISOString() : null;
     campos.ignored_kind = marca ? cuerpo.kind : null;
