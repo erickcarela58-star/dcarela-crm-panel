@@ -59,3 +59,28 @@ test('el envío masivo no marca chats del 5644 en el servidor recuperado y sigue
     assert.match((await abre(false, [qr])).html, /data-mmsel="qr-demo"/);
   }
 });
+
+test('una cotización aprobada no ofrece «Enviar a la Caja» en el servidor recuperado', () => {
+  for (const file of paginas) {
+    const codigo = trozo(lee(file), 'function pintaCotizaciones(){', '// ---- Catálogo de la Caja');
+    const pinta = (recuperado, estado, negocio = 'dcarela') => {
+      const cuerpo = { innerHTML:'' };
+      const context = createContext({ CRM_WEB_RECUPERADO:recuperado, NEGOCIO:negocio, ROL_ACTUAL:'agent', esc, $:() => cuerpo,
+        COTZ:{ filtro:'activas', q:'', sel:new Set(), lista:[{ id:'q1', estado, etiqueta:estado, total:100 }] },
+        pintaFiltrosCotz(){}, cotzDinero:v => String(v), cotzCuando:() => '' });
+      runInContext(codigo, context);
+      context.pintaCotizaciones();
+      return cuerpo.innerHTML;
+    };
+    for (const estado of ['aprobada', 'en_caja']) {
+      const html = pinta(true, estado);
+      assert.doesNotMatch(html, /data-ccaja/, file);
+      assert.match(html, /hazla en la Caja|hazlo en la Caja/);
+      assert.match(pinta(false, estado), /data-ccaja="q1"/);
+    }
+    assert.doesNotMatch(pinta(true, 'enviada'), /en la Caja/);
+    assert.doesNotMatch(pinta(true, 'aprobada', 'plaza-artesanal'), /data-ccaja|hazla en la Caja/);
+    const cabecera = trozo(lee(file), 'function montaCotizaciones(){', '<div class="cotz-barra" id="cotzFiltros">');
+    assert.match(cabecera, /CRM_WEB_RECUPERADO/);
+  }
+});

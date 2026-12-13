@@ -25764,7 +25764,8 @@ function montaCotizaciones(){
     montadas.add('cotizaciones');
     hueco('cotizaciones', '<div class="hoja"><h1>Cotizaciones</h1>'
       + (NEGOCIO !== 'plaza-artesanal'
-        ? '<p class="bajada">Las cotizaciones que mandas desde un chat o que se hacen en la Caja. Cuando el cliente la aprueba, <b>Enviar a la Caja</b> la baja allá con todos sus montos hechos. '
+        ? '<p class="bajada">Las cotizaciones que mandas desde un chat o que se hacen en la Caja. '
+          + (CRM_WEB_RECUPERADO ? 'Cuando el cliente la aprueba, la cotización se hace en la Caja. ' : 'Cuando el cliente la aprueba, <b>Enviar a la Caja</b> la baja allá con todos sus montos hechos. ')
           + 'Lo que la Caja factura vuelve aquí solo.</p>'
         // v382 · Plaza cotiza con los precios de su Caja; mandar a la Caja se abre cuando se valide con la Caja de Plaza.
         : '<p class="bajada">Las cotizaciones de Plaza Artesanal, con los precios de su propia Caja. Se ven solo en Plaza. Por ahora, la venta aprobada se registra a mano en la Caja.</p>')
@@ -25834,8 +25835,9 @@ function pintaCotizaciones(){
     if (['enviada', 'rechazada'].includes(q.estado)) acciones.push('<button type="button" class="btn-linea" data-cestado="aprobada" data-cid="' + esc(q.id) + '">✓ Aprobada por el cliente</button>');
     if (q.estado === 'enviada') acciones.push('<button type="button" class="btn-linea" data-cestado="rechazada" data-cid="' + esc(q.id) + '">Rechazada</button>');
     // v382 · en Plaza «Enviar a la Caja» sigue cerrado hasta validarlo con su Caja.
-    if (q.estado === 'aprobada' && NEGOCIO !== 'plaza-artesanal') acciones.push('<button type="button" class="btn-solido" data-ccaja="' + esc(q.id) + '">Enviar a la Caja →</button>');
-    if (q.estado === 'en_caja' && NEGOCIO !== 'plaza-artesanal') acciones.push('<button type="button" class="btn-linea" data-ccaja="' + esc(q.id) + '" title="Vuelve a mandarla con los montos actuales">Reenviar a la Caja</button>');
+    // El servidor recuperado todavía no escribe en la Caja: en vez del botón se dice dónde hacerlo.
+    if (q.estado === 'aprobada' && NEGOCIO !== 'plaza-artesanal') acciones.push(CRM_WEB_RECUPERADO ? '<small class="cont-sub">Enviarla a la Caja desde aquí todavía no está abierto: hazla en la Caja.</small>' : '<button type="button" class="btn-solido" data-ccaja="' + esc(q.id) + '">Enviar a la Caja →</button>');
+    if (q.estado === 'en_caja' && NEGOCIO !== 'plaza-artesanal') acciones.push(CRM_WEB_RECUPERADO ? '<small class="cont-sub">Para cambiar sus montos, hazlo en la Caja.</small>' : '<button type="button" class="btn-linea" data-ccaja="' + esc(q.id) + '" title="Vuelve a mandarla con los montos actuales">Reenviar a la Caja</button>');
     if (puedeGestionar && q.estado !== 'facturada') acciones.push('<button type="button" class="btn-linea" data-cborrar="' + esc(q.id) + '">' + (q.estado === 'anulada' ? 'Eliminar definitivamente' : 'Borrar') + '</button>');
     const partidas = q.partidas && q.partidas.length
       ? '<details class="cotz-det"><summary>Ver montos</summary><table class="cotz-tabla"><thead><tr><th>Concepto</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead><tbody>'
