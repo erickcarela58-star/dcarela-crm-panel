@@ -18414,11 +18414,15 @@ async function abreMensajesMasivos(origen){
     lista = CONVS.filter(c => (c.lifecycle_stage || 'nuevo') === clave); titulo = 'Etapa «' + String(clave).replace(/_/g, ' ') + '»';
   }
   lista = [...lista].sort((a, b) => llevaDormido(a) - llevaDormido(b));
-  const bloqueadas = lista.map(c => ({ c, motivo: mmBloqueo(c) }));
+  // El servidor recuperado rechaza la cola del 5644: se apartan antes, con su motivo, y no ocupan sitio en la tanda.
+  const cerrado5644 = 'el envío masivo por el 5644 no está abierto en este servidor';
+  const bloqueadas = lista.map(c => ({ c, motivo: mmBloqueo(c) || (CRM_WEB_RECUPERADO && canalDe(c) === 'whatsapp_qr' ? cerrado5644 : '') }));
   const tanda = bloqueadas.filter(x => !x.motivo).map(x => x.c).slice(0, MM_TOPE);
   const sinEnviar = bloqueadas.filter(x => x.motivo);
   const quedan = bloqueadas.filter(x => !x.motivo).length - tanda.length;
-  if (!tanda.length) return avisa('Nadie para escribirle ahora', sinEnviar.length ? sinEnviar.length + ' ya recibieron un mensaje reciente, escribieron hace poco o no quieren mensajes.' : 'La lista está vacía.');
+  const del5644 = sinEnviar.filter(x => x.motivo === cerrado5644).length;
+  if (!tanda.length) return avisa('Nadie para escribirle ahora', del5644 ? del5644 + ' son del 5644 y ' + cerrado5644 + ': escríbeles desde su chat.' + (sinEnviar.length > del5644 ? ' A los demás no toca escribirles ahora.' : '')
+    : sinEnviar.length ? sinEnviar.length + ' ya recibieron un mensaje reciente, escribieron hace poco o no quieren mensajes.' : 'La lista está vacía.');
   const tpls = ((await cargaPlantillas()) || []).filter(t => /approved/i.test(String(t.meta_status || t.status || '')) && t.active !== false);
   const variablesDe = (t, c) => (Array.isArray(t.parameter_keys) ? t.parameter_keys : []).map(k => {
     const mapa = { nombre: nombreReal(c), cliente: nombreReal(c), combo: c.selected_combo_name || '', categoria: c.interested_category || '', interes: c.interested_category || c.selected_combo_name || '' };
