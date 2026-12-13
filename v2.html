@@ -4442,7 +4442,7 @@ const callFn = cuerpo => llama(cuerpo);
 // trae y desde ahi se deshace.
 let CONVS = [], CONVS_TODAS = [], CONVS_OCULTAS = [], CONVS_IGNORADAS = [], MSGS = [], sel = null;
 let citaHistorial = null, turnoCita = 0, citasLeidas = new Map();
-let paraConvs = null, paraPendientesCrm = null, paraAgendaManualCrm = null, sondeoConvs = null, reintentoConvs = null;
+let paraConvs = null, paraPendientesCrm = null, paraAgendaManualCrm = null, paraOtrasRedesCrm = null, sondeoConvs = null, reintentoConvs = null;
 let paraMsgs = null, sondeoMsgs = null, reintentoMsgs = null, escuchaMsgId = '';
 let sondeoConvsEnCurso = false, revisionConvs = 0, revisionMsgs = 0;
 const sondeoMsgsEnCurso = new Set();
@@ -4735,6 +4735,25 @@ function escuchaAgendaManualCrmWeb(){
     if (actual.rows.size) aplicaPadronCrmWeb(actual, s.metadata, 'agenda en vivo');
   });
 }
+function detieneOtrasRedesCrmWeb(){
+  if (paraOtrasRedesCrm) { paraOtrasRedesCrm(); paraOtrasRedesCrm = null; }
+}
+// La consulta viva principal y la de no leídos solo miran WhatsApp: sin esta escucha, lo nuevo de
+// Marketplace, Instagram y Facebook no aparecía hasta recargar. No toca «recientes».
+function escuchaOtrasRedesCrmWeb(){
+  if (!CRM_WEB_RECUPERADO || paraOtrasRedesCrm) return;
+  const uid = auth.currentUser?.uid;
+  const q = query(collection(db,'crm_conversations'), where('business_id','==',NEGOCIO),
+    where('source','in',['marketplace','instagram','facebook']), select(...CAMPOS_CRM_WEB),
+    orderBy('last_message_at','desc'), limit(120));
+  paraOtrasRedesCrm = onSnapshot(q, s => {
+    if (auth.currentUser?.uid !== uid || s?.metadata?.fromCache === true) return;
+    const actual = padronCrmWeb();
+    for (const doc of s.docs) actual.rows.set(doc.id, doc);
+    // Antes de la lista principal pintaría una bandeja solo con estas redes.
+    if (actual.recientes.size) aplicaPadronCrmWeb(actual, s.metadata, 'en vivo');
+  });
+}
 function escuchaPendientesCrmWeb(){
   if (!CRM_WEB_RECUPERADO || paraPendientesCrm) return;
   const uid = auth.currentUser?.uid;
@@ -4821,6 +4840,7 @@ function escuchaConversaciones(){
   });
   escuchaPendientesCrmWeb();
   escuchaAgendaManualCrmWeb();
+  escuchaOtrasRedesCrmWeb();
 }
 function detieneRespaldoMsgs(){
   if (sondeoMsgs) { clearInterval(sondeoMsgs); sondeoMsgs = null; }
@@ -31061,6 +31081,7 @@ onAuthStateChanged(auth, async u => {
   STQ.urls.clear();
   detienePendientesCrmWeb();
   detieneAgendaManualCrmWeb();
+  detieneOtrasRedesCrmWeb();
   if (!u) {
     copiaDeConversaciones?.clear();
     juntaConversaciones.cancela(); MSGS_RECIENTES.vacia(); BORRADORES.olvida();

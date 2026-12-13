@@ -484,3 +484,47 @@ test('un token que el servidor ya no admite se renueva una vez; si la sesión mu
   assert.deepEqual(await caso(true),{r:'ok',usados:['viejo','nuevo'],cerrada:false});
   assert.deepEqual(await caso(false),{r:401,usados:['viejo'],cerrada:true});
 });
+
+test('Marketplace, Instagram y Facebook entran en la bandeja en vivo sin recargar', () => {
+  for (const file of ['index.html','v2.html']) {
+    const html=readFileSync(new URL('../'+file,import.meta.url),'utf8');
+    const escuchas=[];
+    let aplicadas=[];
+    const context=createContext({CRM_WEB_RECUPERADO:true,NEGOCIO:'dcarela',db:{},
+      auth:{currentUser:{uid:'owner'}},convsDesdeServidor:true,revisionConvs:0,paraConvs:null,
+      paraPendientesCrm:null,paraAgendaManualCrm:null,paraOtrasRedesCrm:null,sondeoConvs:null,reintentoConvs:null,
+      fallosRespaldoConvs:0,proximoRespaldoConvs:0,
+      collection:(_,name)=>name,where:(field,op,value)=>({field,op,value}),
+      select:(...fields)=>({select:fields}),orderBy:(field,direction)=>({orderBy:[field,direction]}),
+      limit:value=>({limit:value}),query:(name,...constraints)=>({name,constraints}),
+      onSnapshot:(q,...args)=>{const escucha={q,next:args.find(a=>typeof a==='function'),activa:true};escuchas.push(escucha);return()=>{escucha.activa=false;};},
+      getDocs:()=>new Promise(()=>{}),aplicaConversaciones:s=>{aplicadas=s.docs;}});
+    const start=html.indexOf('const CAMPOS_CRM_WEB =');
+    const end=html.indexOf('function detieneRespaldoMsgs()',start);
+    runInContext(html.slice(start,end),context);
+    context.escuchaConversaciones();
+    const redes=escuchas.find(e=>e.q.constraints.some(c=>c.field==='source'&&c.value?.includes?.('marketplace')));
+    assert.ok(redes,'falta la escucha viva de las otras redes en '+file);
+    const c=JSON.parse(JSON.stringify(redes.q.constraints));
+    assert.deepEqual(c.filter(x=>x.field),[
+      {field:'business_id',op:'==',value:'dcarela'},
+      {field:'source',op:'in',value:['marketplace','instagram','facebook']},
+    ]);
+    assert.deepEqual(c.find(x=>x.orderBy)?.orderBy,['last_message_at','desc']);
+    assert.equal(c.find(x=>x.limit)?.limit,120);
+    const ficha=(id,source,texto)=>({id,data:()=>({source,last_message_preview:texto})});
+    // Antes de la lista principal no se pinta nada: dejaría la bandeja solo con estas redes.
+    redes.next({docs:[ficha('mk1','marketplace','uno')],metadata:{fromCache:false}});
+    assert.equal(aplicadas.length,0);
+    context.aplicaConvsCrmWeb({docs:[ficha('qr1','whatsapp_qr','hola')],metadata:{fromCache:false}},'en vivo');
+    redes.next({docs:[ficha('mk1','marketplace','dos')],metadata:{fromCache:false}});
+    assert.equal(aplicadas.find(row=>row.id==='mk1').data().last_message_preview,'dos');
+    redes.next({docs:[ficha('mk1','marketplace','vieja')],metadata:{fromCache:true}});
+    assert.equal(aplicadas.find(row=>row.id==='mk1').data().last_message_preview,'dos');
+    assert.equal(runInContext('rosterCrmWeb.recientes.has("mk1")',context),false);
+    context.detieneOtrasRedesCrmWeb();
+    assert.equal(redes.activa,false);
+    const sesion=html.slice(html.indexOf('onAuthStateChanged(auth, async u => {'),html.indexOf("let identidad = SUCURSAL_CONFIG_VALIDA"));
+    assert.match(sesion,/detieneOtrasRedesCrmWeb\(\);/);
+  }
+});
