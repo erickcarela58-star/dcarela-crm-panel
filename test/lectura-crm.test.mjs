@@ -528,3 +528,50 @@ test('Marketplace, Instagram y Facebook entran en la bandeja en vivo sin recarga
     assert.match(sesion,/detieneOtrasRedesCrmWeb\(\);/);
   }
 });
+
+test('lo que el servidor guarda en un chat antiguo no se revierte en la siguiente actualización', async () => {
+  for (const file of ['index.html','v2.html']) {
+    const html=readFileSync(new URL('../'+file,import.meta.url),'utf8').replace(/\r\n/g,'\n');
+    let aplicadas=[], respuesta;
+    const context=createContext({CRM_WEB_RECUPERADO:true,convsDesdeServidor:true,auth:{currentUser:{uid:'owner'}},
+      window:{},crypto,llamaInterna:async()=>respuesta,getDocs:()=>new Promise(()=>{}),
+      aplicaConversaciones:s=>{aplicadas=s.docs;},db:{},NEGOCIO:'dcarela',collection(){},query(){},where(){},select(){},orderBy(){},limit(){}});
+    const llamada=html.slice(html.indexOf('const ENVIOS_OFICIALES'), html.indexOf('\n}\n', html.indexOf('async function llama(')) + 3);
+    const padron=html.slice(html.indexOf('let rosterCrmWeb = null;'),html.indexOf('function detieneRespaldoConvs()'));
+    runInContext(`${llamada}\nconst CAMPOS_CRM_WEB=[];\n${padron}`,context);
+    const doc=(id,fields)=>({id,data:()=>({source:'whatsapp_qr',...fields})});
+    const reciente=()=>context.aplicaConvsCrmWeb({docs:[doc('reciente',{})],metadata:{fromCache:false}},'en vivo');
+    const fila=id=>aplicadas.find(r=>r.id===id)?.data();
+    reciente();
+    runInContext(`rosterCrmWeb.rows.set('antiguo',{id:'antiguo',data:()=>({source:'whatsapp_qr',lifecycle_stage:'nuevo',unread:2,mode:'bot'})})`,context);
+    const cambia=async(cuerpo,r)=>{respuesta=r;await context.llama({conversation_id:'antiguo',...cuerpo});reciente();return fila('antiguo');};
+    const fields={lifecycle_stage:'interesado',atendido_at:'2026-12-01T10:00:00.000Z',labels:['demo'],follow_up_at:'',unread:0};
+    let ficha=await cambia({action:'updateLead',fields},{ok:false,status:503});
+    assert.equal(ficha.lifecycle_stage,'nuevo');
+    ficha=await cambia({action:'updateLead',fields},{ok:true,updated:Object.keys(fields)});
+    assert.equal(ficha.lifecycle_stage,'interesado');
+    assert.equal(ficha.atendido_at,fields.atendido_at);
+    assert.deepEqual([...ficha.labels],['demo']);
+    assert.equal(ficha.follow_up_at,null);
+    assert.equal(ficha.unread,2,'unread tiene su propio camino');
+    ficha=await cambia({action:'mode',mode:'human'},{ok:true,mode:'human',bot_paused:true,human_handoff_required:true});
+    assert.equal(ficha.mode,'human');
+    assert.equal(ficha.bot_paused,true);
+    assert.equal(ficha.human_handoff_required,true);
+    assert.equal(ficha.bot_pause_reason,'manual');
+    ficha=await cambia({action:'mode',mode:'bot'},{ok:true,mode:'bot',bot_paused:false,human_handoff_required:false,bot_pause_reason:null});
+    assert.equal(ficha.bot_pause_reason,null);
+    ficha=await cambia({action:'confirmSessionCompleted'},{ok:true,session_status:'asistio',lifecycle_stage:'cliente',attended_at:'2026-12-01T11:00:00.000Z'});
+    assert.equal(ficha.session_status,'asistio');
+    assert.equal(ficha.lifecycle_stage,'cliente');
+    ficha=await cambia({action:'ignore',operation:'mark',alcance:'ficha',kind:'familia',reason:''},{ok:true,hechas:1});
+    assert.ok(ficha.ignored_at);
+    assert.equal(ficha.ignored_kind,'familia');
+    ficha=await cambia({action:'ignore',operation:'unmark',alcance:'ficha'},{ok:true,hechas:1});
+    assert.equal(ficha.ignored_at,null);
+    // Una ficha que el padrón no tiene no se inventa.
+    respuesta={ok:true,updated:['lifecycle_stage']};
+    await context.llama({action:'updateLead',conversation_id:'desconocido',fields:{lifecycle_stage:'cliente'}});
+    assert.equal(runInContext(`rosterCrmWeb.rows.has('desconocido')`,context),false);
+  }
+});

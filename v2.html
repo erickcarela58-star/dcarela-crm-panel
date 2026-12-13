@@ -4371,6 +4371,7 @@ async function llama(original, opciones = {}){
   const { clave, cuerpo } = conIdentificador(original, opciones);
   const result = await llamaInterna(cuerpo, opciones);
   if (clave && (result?.ok || result?.status === 409)) ENVIOS_OFICIALES.delete(clave);
+  if (result?.ok && ['updateLead','mode','confirmSessionCompleted','ignore'].includes(cuerpo?.action)) parchaPadronCrmWeb(cuerpo, result);
   if (!result?.ok) window.DcarelaDiagnostics?.record('api_error', {
     component:'crmApi', action:cuerpo?.action, status:result?.status,
     code:result?.code || (result?.tiempo ? 'TimeoutError' : result?.red ? 'NetworkError' : result?.abortado ? 'AbortError' : 'Error'),
@@ -4705,6 +4706,34 @@ function aplicaPadronCrmWeb(actual, metadata, modo){
     return {id:doc.id, data:() => ({...ficha, ...campos})};
   });
   aplicaConversaciones({docs, metadata}, modo);
+}
+// El servidor ya guardó el cambio: se copia en la ficha que conserva el padrón. Sin esto, un chat
+// fuera de los 120 recientes volvía a su estado anterior en la siguiente actualización.
+function parchaPadronCrmWeb(cuerpo, r){
+  const actual = rosterCrmWeb, id = cuerpo.conversation_id;
+  const previo = actual && actual.uid === auth.currentUser?.uid ? actual.rows.get(id) : null;
+  if (!previo) return;
+  const campos = {};
+  const copia = claves => { for (const k of claves) if (r[k] !== undefined) campos[k] = r[k]; };
+  if (cuerpo.action === 'updateLead') {
+    // Solo lo que el servidor confirma. «unread» tiene su propio camino.
+    for (const k of Array.isArray(r.updated) ? r.updated : []) {
+      if (k !== 'unread' && cuerpo.fields && k in cuerpo.fields) campos[k] = cuerpo.fields[k] === '' ? null : cuerpo.fields[k];
+    }
+  } else if (cuerpo.action === 'mode') {
+    if (r.mode !== cuerpo.mode) return;
+    campos.bot_pause_reason = cuerpo.mode === 'human' ? 'manual' : null;
+    copia(['mode','bot_paused','human_handoff_required','human_handoff_soft','human_handoff_reason','bot_pause_reason','bot_devuelto_at']);
+  } else if (cuerpo.action === 'confirmSessionCompleted') {
+    copia(['session_status','lifecycle_stage','attended_at','entrega']);
+  } else if (cuerpo.alcance === 'ficha' && ['mark','unmark'].includes(cuerpo.operation)) {
+    const marca = cuerpo.operation === 'mark';
+    campos.ignored_at = marca ? new Date().toISOString() : null;
+    campos.ignored_kind = marca ? cuerpo.kind : null;
+  }
+  if (!Object.keys(campos).length) return;
+  const datos = {...previo.data(), ...campos};
+  actual.rows.set(id, {id, data:() => datos});
 }
 function aplicaPendientesCrmWeb(s){
   if (s?.metadata?.fromCache === true || !auth.currentUser) return;
