@@ -105,3 +105,29 @@ test('desde la Agenda, elegir WhatsApp Web no vuelve a preguntar la línea', asy
     assert.match((await abre(true)).html, /Desconectado ahora/);
   }
 });
+
+// Selectores que las reglas de «servidor recuperado» dejan sin pintar.
+const ocultos = () => [...lee('crm-rediseno.css').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{\s*display\s*:\s*none[^}]*\}/g)]
+  .flatMap(m => m[1].split(','))
+  .map(s => s.trim()).filter(s => s.startsWith('.wa-web-recuperado '))
+  .map(s => s.slice('.wa-web-recuperado '.length));
+const exige = (lista, html) => {
+  for (const [selector, marca] of lista) {
+    assert.ok(ocultos().includes(selector), 'falta ocultar ' + selector);
+    assert.ok(html.includes(marca), 'el panel ya no pinta ' + marca);
+  }
+};
+const conserva = selectores => {
+  for (const selector of selectores) assert.ok(!ocultos().includes(selector), 'se ocultó algo que sí funciona: ' + selector);
+};
+
+test('en lote y en Ajustes no se ofrecen desinterés, análisis con IA ni apagar marketing', () => {
+  for (const file of paginas) {
+    const html = lee(file);
+    exige([['[data-lote="desinteres"]', 'data-lote="desinteres"'], ['[data-lote="analizar"]', 'data-lote="analizar"'],
+      ['[data-lote="apagar"]', 'data-lote="apagar"'], ['#anPrevia', 'id="anPrevia"'], ['#anLoteCfg', 'id="anLoteCfg"']], html);
+    conserva(['[data-lote="atendido"]', '[data-lote="etq"]', '[data-lote="ignorar"]', '[data-lote="nada"]']);
+    assert.match(html, /crm-rediseno\.css\?v=530/);
+    assert.match(trozo(html, 'function analisisCfg(){', 'async function pintaUsoAnalisis(){'), /CRM_WEB_RECUPERADO/);
+  }
+});
