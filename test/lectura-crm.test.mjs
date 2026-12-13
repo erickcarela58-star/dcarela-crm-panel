@@ -574,6 +574,28 @@ test('lo que el servidor guarda en un chat antiguo no se revierte en la siguient
     assert.ok(ficha.ignored_at);
     ficha=await cambia({action:'ignore',operation:'unmark',alcance:'numero'},{ok:true,hechas:0,fallos:[{error:'demo'}]});
     assert.ok(ficha.ignored_at,'sin ninguna ficha hecha no se cambia nada');
+    ficha=await cambia({action:'saveContact',nombre:'Nombre nuevo'},{ok:true,solo_crm:true,nombre:'Nombre nuevo'});
+    assert.equal(ficha.customer_name,'Nombre nuevo',file);
+    assert.equal(ficha.display_name,'Nombre nuevo');
+    const anclado='2026-12-01T12:00:00.000Z', silencio='2026-12-02T12:00:00.000Z';
+    ficha=await cambia({action:'chatPin',pin:true},{ok:true,pinned_at:anclado,solo_crm:true});
+    assert.equal(ficha.pinned_at,anclado);
+    ficha=await cambia({action:'chatFlags',mute:'8h'},{ok:true,muted_until:silencio,solo_crm:true});
+    assert.equal(ficha.muted_until,silencio);
+    assert.equal(ficha.pinned_at,anclado);
+    ficha=await cambia({action:'chatFlags',pin:false},{ok:true,pinned_at:null,solo_crm:true});
+    assert.equal(ficha.pinned_at,null);
+    ficha=await cambia({action:'chatFlags',unread:true},{ok:true,unread:1,solo_crm:true});
+    assert.equal(ficha.unread,2,'unread tiene su propio camino');
+    // «Dejar fuera» en Hoy: cada chat queda marcado con su propio último mensaje.
+    runInContext(`for (const [id,fecha] of [['viejo1','2026-11-20T09:00:00.000Z'],['viejo2','2026-11-21T09:00:00.000Z']])
+      rosterCrmWeb.rows.set(id,{id,data:()=>({source:'whatsapp_qr',last_message_at:fecha})})`,context);
+    respuesta={ok:true,hechas:2};
+    await context.llama({action:'colaOmitir',ids:['viejo1','desconocido','viejo2']});
+    reciente();
+    assert.equal(fila('viejo1').cola_omitida_at,'2026-11-20T09:00:00.000Z');
+    assert.equal(fila('viejo2').cola_omitida_at,'2026-11-21T09:00:00.000Z');
+    assert.equal(fila('desconocido'),undefined);
     // Una ficha que el padrón no tiene no se inventa.
     respuesta={ok:true,updated:['lifecycle_stage']};
     await context.llama({action:'updateLead',conversation_id:'desconocido',fields:{lifecycle_stage:'cliente'}});
