@@ -165,3 +165,18 @@ test('el Planificador no ofrece crear, subir, revisar semana, reagendar ni ajust
     assert.deepEqual(pinta(true, 'crear', { editorDocumento:{} }).llamadas, ['crear']);
   }
 });
+
+test('no se ofrecen vencidos, desinteresados, tandas, reenvío al iPhone ni conectar TikTok, y cada bloque lo explica', () => {
+  for (const file of paginas) {
+    const html = lee(file);
+    exige([['#recProcesar', 'id="recProcesar"'], ['#recoEscanear', 'id="recoEscanear"'], ['#limDescartar', 'id="limDescartar"'],
+      ['#atSimular', 'id="atSimular"'], ['#atEnviar', 'id="atEnviar"'], ['#etSimular', 'id="etSimular"'], ['#etAplicar', 'id="etAplicar"'],
+      ['[data-tar="avisar"]', 'data-tar="avisar"'], ['[data-ctiktok="app"]', 'data-ctiktok="app"'], ['[data-ctiktokconecta]', 'data-ctiktokconecta='],
+      ['[data-ctiktokquita]', 'data-ctiktokquita='], ['.guia-tiktok', 'class="guia-tiktok"']], html);
+    conserva(['[data-tar="hecha"]', '[data-tar="manana"]', '[data-tar="editar"]', '[data-tar="cancelar"]', '#limProgramar', '#limEnviarAhora']);
+    for (const aviso of ['Procesar los vencidos todavía no está abierto', 'Buscar candidatos todavía no está abierto',
+      'Las tandas de plantillas todavía no están abiertas', 'Las etiquetas en lote todavía no están abiertas', 'Conectar TikTok todavía no está abierto']) {
+      assert.ok(html.includes("CRM_WEB_RECUPERADO ? '") && html.includes(aviso), file + ': ' + aviso);
+    }
+  }
+});

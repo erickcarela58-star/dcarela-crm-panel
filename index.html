@@ -14852,9 +14852,8 @@ function montaRecordatorios(){
       // entonces disparaba un envio masivo en vez de mandar el audio.
       +   '<button class="btn-solido" id="recProcesar">Procesar los vencidos ahora</button>'
       + '</div>'
-      + '<p class="aviso" style="margin:0 0 16px">Abrir esta pantalla no envía nada. Al pulsar, '
-      +   'el servidor revisa uno por uno el consentimiento, el canal y la ventana de 24 horas '
-      +   'antes de cada envío, y respeta la norma de los dos intentos.</p>'
+      + '<p class="aviso" style="margin:0 0 16px">' + (CRM_WEB_RECUPERADO ? 'Procesar los vencidos todavía no está abierto en este servidor: abre cada chat y escríbele desde ahí.'
+      :   'Abrir esta pantalla no envía nada. Al pulsar, el servidor revisa uno por uno el consentimiento, el canal y la ventana de 24 horas antes de cada envío, y respeta la norma de los dos intentos.') + '</p>'
       + '<div id="recLista"></div>'
       // Las tareas del iPhone van EN ESTA MISMA pantalla, debajo de los seguimientos del CRM
       // y no en una vista aparte: son la misma jornada. En dos pantallas distintas habria que
@@ -24959,6 +24958,7 @@ function pintaRedes(cuerpo){
     + fila('Instagram', no('A mano por ahora'), 'Publicará a su hora con la cola de Instagram del CRM. La clave está en Canales → Conexiones («Instagram · publicar fotos»).')
     + fila('Página de Facebook', no('A mano por ahora'), 'Publicará en la Página a su hora. Necesita que la Página esté conectada con el permiso de <b>publicar</b> (pages_manage_posts). Si una publicación dice que falta el permiso: Canales → Facebook → volver a conectar y aceptar «Administrar publicaciones de la Página».')
     + fila('Estados de WhatsApp', no('A mano por ahora'), 'Saldrán por la PC del negocio (el puente de WhatsApp), con la audiencia que elegiste. La PC tiene que estar encendida a esa hora.')
+    + (CRM_WEB_RECUPERADO ? '<p class="aviso">Conectar TikTok todavía no está abierto en este servidor.</p>' : '')
     + fila('TikTok', t.conectado ? ok('Conectado') : no(t.app_configurada ? 'Falta conectar' : 'Sin conectar'),
       'El flyer se convierte en un video corto (8 s, 1080×1920) y llega como <b>borrador</b> a la bandeja de TikTok: lo abres, le pones la música del momento y lo publicas. '
       + 'TikTok no deja publicar directo a una app sin su auditoría. Sin conexión, la pieza queda «Lista para subir»: la descargas y la subes tú.',
@@ -25995,12 +25995,14 @@ function montaLimpieza(){
       +   'de meses: gente que hoy cuenta en las métricas y no debería.</p>'
       + '<div class="acciones" style="margin-bottom:14px">'
       +   '<button class="btn-linea" id="recoEscanear">Buscar candidatos</button></div>'
+      + (CRM_WEB_RECUPERADO ? '<p class="aviso">Buscar candidatos todavía no está abierto en este servidor.</p>' : '')
       + '<div id="recoCuerpo"></div>'
       + '</div></details>'
 
       + '<details class="grupo"><summary>Auto bot · plantillas en tanda</summary><div class="dentro">'
       + '<p class="bajada">Manda la plantilla aprobada a los leads que llevan rato callados. '
       +   'Siempre se puede <b>simular primero</b>: dice a cuántos alcanzaría sin mandar nada.</p>'
+      + (CRM_WEB_RECUPERADO ? '<p class="aviso">Las tandas de plantillas todavía no están abiertas en este servidor.</p>' : '')
       + '<div class="par">'
       +   '<div class="campo"><label>A quién</label><select id="atPurpose">'
       +     '<option value="both">Seguimientos y recordatorios</option>'
@@ -26032,6 +26034,7 @@ function montaLimpieza(){
       + '<details class="grupo"><summary>Etiquetas en lote</summary><div class="dentro">'
       + '<p class="bajada">Reclasifica y etiqueta muchas conversaciones de una vez, con reglas y '
       +   'con IA. Simula primero para ver cuántas cambiarían antes de tocar nada.</p>'
+      + (CRM_WEB_RECUPERADO ? '<p class="aviso">Las etiquetas en lote todavía no están abiertas en este servidor: etiqueta desde la bandeja, seleccionando chats.</p>' : '')
       + '<div class="par">'
       +   '<div class="campo"><label>Cuántas como máximo</label>'
       +     '<input id="etLimite" type="number" min="1" max="500" value="200"></div>'
