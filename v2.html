@@ -4984,7 +4984,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-13-crm-v537-fotos-jpg';
+const VERSION_CARGADA = '2026-12-13-crm-v538-fotos-jpg';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -10664,7 +10664,8 @@ async function comoJpg(blob, tipo){
 // La foto de un mensaje, ya en JPG y con su nombre; null si el archivo no es una foto.
 async function fotoDeMensaje(blob, m, tipo, chatAbierto = sel, hilo = MSGS){
   const msgId = m && (m.id || m.wamid);
-  if (!msgId || !String(tipo).startsWith('image/')) return null;
+  // Solo lo que cuenta para la numeración: un sticker no puede tomar el nombre de una foto.
+  if (!msgId || !esFotoDelHilo(m) || !String(tipo).startsWith('image/')) return null;
   const jpg = await comoJpg(blob, tipo);
   if (!jpg) return null;
   const chatId = m.conversation_id || chatAbierto;

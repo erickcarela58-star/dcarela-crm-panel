@@ -26,6 +26,15 @@ for (const pagina of ['index.html', 'v2.html']) {
     assert.equal(nombreDeFoto('Ana', mia, hilo), 'Ana 13-12 enviada 01.jpg');
   });
 
+  test(pagina + ': un sticker no toma el número ni el nombre de una foto', async () => {
+    const fotoDeMensaje = new Function('esFotoDelHilo', 'comoJpg', 'nombreDeFoto', 'numeroDeFoto', 'nombreDe', 'sel', 'MSGS', 'CONVS', 'CONVS_TODAS', 'CONVS_REDES',
+      trozo(/async function fotoDeMensaje[\s\S]*?\n}\n/) + 'return fotoDeMensaje;')(
+      m => m.msg_type === 'image', async b => b, () => 'Ana 13-12 01.jpg', null, () => 'Ana', 'c1', [], [], [], []);
+    const blob = new Blob(['a'], { type: 'image/webp' });
+    assert.equal(await fotoDeMensaje(blob, { id: 's', msg_type: 'sticker' }, 'image/webp'), null);
+    assert.equal((await fotoDeMensaje(blob, { id: 'f', msg_type: 'image' }, 'image/webp')).nombre, 'Ana 13-12 01.jpg');
+  });
+
   test(pagina + ': un JPG se guarda tal cual y lo que no se puede leer no se disfraza de JPG', async () => {
     const { comoJpg } = piezas(), foto = new Blob(['a'], { type: 'image/jpeg' });
     assert.equal(await comoJpg(foto, 'image/jpeg'), foto);
