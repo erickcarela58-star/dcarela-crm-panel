@@ -15481,7 +15481,7 @@ async function abreChatAgenda(c, boton = null){
   abreModal('<div class="mtapa"><b>Escribirle a ' + esc(nombreDe(c)) + '</b><button class="cerrarm" data-cerrar>×</button></div>'
     + '<div class="mcuerpo"><p class="bajada">Todavía no le has escrito. Elige por cuál WhatsApp quieres iniciar la conversación.</p>'
     + '<div class="agcanales">'
-    + '<button class="agcanal web" data-agcanal="web" aria-label="Abrir por WhatsApp Web"><span class="agcanal-ico">' + LOGO_WA + '<em>WEB</em></span><span><b>WhatsApp Web</b><small>Usa el número conectado al puente.</small></span></button>'
+    + '<button class="agcanal web" data-agcanal="web" aria-label="Abrir por WhatsApp Web"><span class="agcanal-ico">' + LOGO_WA + '<em>WEB</em></span><span><b>WhatsApp Web</b><small>' + (webCaido() ? '<b>Desconectado ahora:</b> no saldrá nada hasta vincularlo en Canales.' : 'Usa el número conectado al puente.') + '</small></span></button>'
     + '<button class="agcanal api" data-agcanal="api" aria-label="Abrir por WhatsApp API"><span class="agcanal-ico">' + LOGO_WA + '<em>API</em></span><span><b>WhatsApp API</b><small>Usa el número oficial ' + TEL_TXT.oficial + '.</small></span></button>'
     + '</div><p class="cfgnota">Elegir un canal no envía ningún mensaje todavía.</p></div>');
   $('modal').querySelector('.agcanales').onclick = async ev => {
@@ -15491,7 +15491,7 @@ async function abreChatAgenda(c, boton = null){
     if (opcion.dataset.agcanal === 'web') {
       cierraModal();
       ve('conversations');
-      return iniciaChat(r.phone || tel, nombreDe(c));
+      return iniciaChat(r.phone || tel, nombreDe(c), 'web');
     }
     const oficial = await llama({ action:'agendaCanales', operation:'official', conversation_id:id });
     if (!oficial.ok) { opcion.disabled = false; return avisa('No se pudo abrir WhatsApp API', oficial.error || 'Inténtalo de nuevo.'); }

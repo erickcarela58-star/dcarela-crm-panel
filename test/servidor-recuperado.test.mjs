@@ -84,3 +84,24 @@ test('una cotización aprobada no ofrece «Enviar a la Caja» en el servidor rec
     assert.match(cabecera, /CRM_WEB_RECUPERADO/);
   }
 });
+
+test('desde la Agenda, elegir WhatsApp Web no vuelve a preguntar la línea', async () => {
+  for (const file of paginas) {
+    const codigo = trozo(lee(file), 'async function abreChatAgenda(c, boton = null){', 'function montaAgenda(){');
+    const abre = async caido => {
+      let html = '', clic; const chats = [];
+      const context = createContext({ esc, telefonoParaChat:v => v, nombreDe:() => 'Cliente demo', TEL_TXT:{oficial:'849-000-0000'}, LOGO_WA:'',
+        llama:async () => ({ ok:true, escrito:false, phone:'18095550101' }), webCaido:() => caido, avisa(){}, cierraModal(){}, ve(){},
+        abreModal:h => { html = h; }, $:() => ({ querySelector:() => ({ set onclick(f){ clic = f; } }) }),
+        iniciaChat:(...args) => chats.push(args), abreConversacionAgenda(){} });
+      runInContext(codigo, context);
+      await context.abreChatAgenda({ id:'demo', wa_phone:'18095550101' });
+      await clic({ target:{ closest:() => ({ dataset:{ agcanal:'web' } }) } });
+      return { html, chats };
+    };
+    const vivo = await abre(false);
+    assert.deepEqual(vivo.chats, [['18095550101', 'Cliente demo', 'web']], file);
+    assert.doesNotMatch(vivo.html, /Desconectado ahora/);
+    assert.match((await abre(true)).html, /Desconectado ahora/);
+  }
+});
