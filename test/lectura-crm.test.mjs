@@ -574,7 +574,7 @@ test('una cita de la Caja se ve en la Agenda con nombre y combo: semana, día y 
         selected_combo_name:'Combo Uno + Combo Dos',scheduled_at:'2026-12-20T19:00:00.000Z',session_status:'confirmada',reservation_status:'confirmado'}],
       $:()=>cuerpo,esc:v=>String(v??''),nombreDe:c=>c.customer_name,citasGoogle:()=>[],graficaAgendaHtml:()=>'',
       LEYENDA_AGENDA:[],estadoCita,puntosDelDia});
-    runInContext([html.match(/\nconst soloDiaAg = .*\n/)[0].replace('const ','var '),...['instanteRD','instanteAg','diaAg','claveDiaAg','mismoDia','horaAg','citasDe','filasAgenda','filaCita',
+    runInContext([html.match(/\nconst soloDiaAg = .*\n/)[0].replace('const ','var '),...['instanteRD','instanteAg','diaAg','claveDiaAg','mismoDia','horaAg','citasDe','filasAgenda','nombreCita','posibleDuplicada','filaCita',
       'navAgenda','pintaAgendaSemana','pintaAgendaDia','pintaAgendaCalendario'].map(funcion),
       html.match(/\nconst porHoraAg = .*\n/)[0].replace('const ','var ')].join('\n'),context);
     for (const vista of ['pintaAgendaSemana','pintaAgendaDia','pintaAgendaCalendario']) {
@@ -583,6 +583,32 @@ test('una cita de la Caja se ve en la Agenda con nombre y combo: semana, día y 
       assert.match(cuerpo.innerHTML,/<b>Cliente Ficticio<\/b><small>[^<]*Combo Uno \+ Combo Dos<\/small>/,file+' '+vista);
       assert.match(cuerpo.innerHTML,/Confirmada|¿Se hizo\?/,file+' '+vista);
     }
+  }
+});
+
+test('la cita de la Caja en un chat de WhatsApp muestra el nombre del cajero y señala la posible duplicada', () => {
+  for (const file of ['index.html','v2.html']) {
+    const html=readFileSync(new URL('../'+file,import.meta.url),'utf8').replace(/\r\n/g,'\n');
+    const funcion=nombre=>{
+      const desde=html.indexOf('\nfunction '+nombre+'(');
+      assert.ok(desde>=0,nombre);
+      return html.slice(desde,html.indexOf('\n}\n',desde)+3);
+    };
+    for (const campo of ['caja_cliente_nombre','caja_cita','caja_posible_duplicado'])
+      assert.ok(html.match(/const CAMPOS_CRM_WEB = .*/)[0].includes("'"+campo+"'"),campo);
+    const futura=new Date(Date.now()+5*86400000).toISOString(), pasada='2020-01-05T19:00:00.000Z';
+    const chat={_id:'wa1',source:'whatsapp_qr',contact_name:'~La Reina~',caja_cliente_nombre:'Josefina Perez',
+      caja_cita:futura,scheduled_at:futura,caja_posible_duplicado:['wa2']};
+    const context=createContext({CONVS:[chat,{_id:'wa2',session_status:'confirmada'}],CONVS_OCULTAS:[],CONVS_REDES:[],
+      nombreDe:c=>c.contact_name,esc:v=>String(v??''),horaAg:()=>'3:00',estadoCita,canalDe:()=>'',CANALES:{},filaGoogle:()=>''});
+    runInContext(['nombreCita','posibleDuplicada','filaCita'].map(funcion).join('\n')+'\nfunction instanteRD(v){return new Date(v);}',context);
+    const fila=c=>context.filaCita({c,iso:c.scheduled_at,firme:true,tipo:'sesion'});
+    assert.match(fila(chat),/<b>Josefina Perez<\/b>/,file);
+    assert.match(fila(chat),/¿Duplicada\?/,file);
+    context.CONVS[1].session_status='cancelada';
+    assert.doesNotMatch(fila(chat),/¿Duplicada\?/,file);
+    // Meses después el mismo chat reservó otra cosa: la fila es la de siempre.
+    assert.match(fila({...chat,caja_cita:pasada}),/<b>~La Reina~<\/b>/,file);
   }
 });
 

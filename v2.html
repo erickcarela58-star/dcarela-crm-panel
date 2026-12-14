@@ -4676,7 +4676,7 @@ function dibujaConversaciones(s){
     vigilaAtencion();
     vigilaLlamadas();
 }
-const CAMPOS_CRM_WEB = ['id','ultimo_dir','ultimo_quien','ultimo_entrega','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_soft','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','anuncio_id','anuncio_clid','anuncio_titular','anuncio_categoria','anuncio_visto_en','bot_datos','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad'];
+const CAMPOS_CRM_WEB = ['id','ultimo_dir','ultimo_quien','ultimo_entrega','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_soft','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','anuncio_id','anuncio_clid','anuncio_titular','anuncio_categoria','anuncio_visto_en','bot_datos','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad','caja_cliente_nombre','caja_cita','caja_posible_duplicado'];
 let rosterCrmWeb = null;
 const FUENTES_WHATSAPP_CRM = ['whatsapp_qr','whatsapp_cloud','whatsapp'];
 const CAMPOS_PENDIENTES_CRM = ['unread','unread_count','last_message_at','last_message_preview',
@@ -5081,7 +5081,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-13-crm-v540-agenda-caja';
+const VERSION_CARGADA = '2026-12-13-crm-v541-agenda-caja';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -15222,7 +15222,7 @@ function exportaAgendaEventos(){
   const ahora = selloICS(new Date().toISOString());
   const lineas = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DCarela CRM//ES', 'CALSCALE:GREGORIAN'];
   for (const f of filas) {
-    const quien = nombreDe(f.c);
+    const quien = f.tipo === 'sesion' ? nombreCita(f.c) : nombreDe(f.c);
     const titulo = (f.firme ? 'Sesión · ' : 'Sesión tentativa · ') + quien;
     const detalle = [
       f.c.wa_phone ? 'Teléfono: +' + f.c.wa_phone : '',
@@ -15257,7 +15257,7 @@ function exportaAgendaICS(){
   const ahora = selloICS(new Date().toISOString());
   const lineas = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DCarela CRM//ES', 'CALSCALE:GREGORIAN'];
   for (const f of filas) {
-    const quien = nombreDe(f.c);
+    const quien = f.tipo === 'sesion' ? nombreCita(f.c) : nombreDe(f.c);
     const titulo = f.tipo === 'sesion'
       ? (f.firme ? 'Sesión · ' : 'Sesión tentativa · ') + quien
       : 'Seguimiento · ' + quien;
@@ -15760,6 +15760,22 @@ function pintaAgenda(){
   }).join('');
 }
 
+// Cita puesta al facturar en la Caja: manda el nombre que escribió el cajero, no el apodo de WhatsApp.
+// Si el chat ya pasó a otra reserva después de aquella sesión, vuelve a mandar el de siempre.
+function nombreCita(c){
+  const suya = c.caja_cliente_nombre && (c.source === 'agenda_caja'
+    || Date.parse(c.scheduled_at) === Date.parse(c.caja_cita) || Date.parse(c.caja_cita) > Date.now() - 86400000);
+  return suya ? c.caja_cliente_nombre : nombreDe(c);
+}
+// La Caja no junta citas que no coinciden: las señala mientras la otra siga abierta.
+function posibleDuplicada(c){
+  if (!Array.isArray(c.caja_posible_duplicado) || c.session_status === 'cancelada') return false;
+  return c.caja_posible_duplicado.some(id => {
+    const otra = [...CONVS, ...CONVS_OCULTAS, ...CONVS_REDES].find(x => x._id === id);
+    return !otra || (otra.session_status !== 'cancelada' && !otra.merged_into);
+  });
+}
+
 function filaCita(fila){
   if (fila && fila.tipo === 'google') return filaGoogle(fila);
   const {c, iso, desvinculada, redOculta: deRedOculta} = fila;
@@ -15772,9 +15788,11 @@ function filaCita(fila){
     + '<span class="agestado-cita"><i class="tarea"></i>Seguimiento</span></div>';
   return '<div class="agcita" data-agconv="' + esc(c._id) + '">'
     + '<span class="agh">' + esc(horaAg(iso) || '—') + '</span>'
-    + '<span class="agn"><b>' + esc(nombreDe(c)) + '</b>'
+    + '<span class="agn"><b>' + esc(nombreCita(c)) + '</b>'
     +   '<small>' + esc(c.interested_category || 'sin categoría')
     +   (c.selected_combo_name ? ' · ' + esc(c.selected_combo_name) : '') + '</small></span>'
+    + (posibleDuplicada(c) ? '<i class="chip medio" title="La Caja no la juntó sola: hay otra cita abierta '
+        + 'de este cliente. Revise y cancele la que sobre.">¿Duplicada?</i>' : '')
     + (desvinculada ? '<i class="chip mal" title="Su chat es de la línea ' + esc(telefonoLegible(c.business_number))
         + ', que ya no está vinculada">línea desvinculada</i>' : '')
     // La cita se conserva, pero hay que decir por donde se le escribe a esa persona: su chat se
@@ -15782,7 +15800,7 @@ function filaCita(fila){
     + (deRedOculta ? '<i class="chip medio" title="Su chat entró por una red oculta en el CRM: '
         + 'se le contesta desde la bandeja de Meta">' + esc(CANALES[canalDe(c)]?.corto || 'red') + ' · oculto</i>' : '')
     + (estado.clase === 'espera' ? '<button type="button" class="agestado-cita agconfirm" data-agconfirm="' + esc(c._id)
-        + '" title="Confirmar esta sesión" aria-label="Confirmar la sesión de ' + esc(nombreDe(c)) + '"><i class="espera"></i>Por confirmar</button>'
+        + '" title="Confirmar esta sesión" aria-label="Confirmar la sesión de ' + esc(nombreCita(c)) + '"><i class="espera"></i>Por confirmar</button>'
       : estado.sinMarcar ? '<button type="button" class="agestado-cita agconfirm" data-aghecha="' + esc(c._id)
         + '" title="Ya pasó: marcar que se hizo"><i class="firme"></i>¿Se hizo?</button>'
       : '<span class="agestado-cita"><i class="' + estado.clase + '"></i>' + estado.texto + '</span>')
@@ -15911,7 +15929,7 @@ function pintaAgendaCalendario(todas){
       + (elegido ? ' sel' : '') + '" data-agdia="' + claveDiaAg(d) + 'T12:00:00">'
       + '<span class="agnum">' + d.getDate() + '</span>'
       + (citas.length
-          ? puntosDelDia(citas, { esc, hora: horaAg, nombre: nombreDe })
+          ? puntosDelDia(citas, { esc, hora: horaAg, nombre: nombreCita })
           : '')
       + '</button>';
   }
