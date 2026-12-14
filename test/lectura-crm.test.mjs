@@ -614,6 +614,33 @@ test('la cita de la Caja en un chat de WhatsApp muestra el nombre del cajero y s
   }
 });
 
+test('Agendar desde Central no ofrece la ficha que creó la agenda de Plaza', () => {
+  for (const file of ['index.html','v2.html']) {
+    const html=readFileSync(new URL('../'+file,import.meta.url),'utf8').replace(/\r\n/g,'\n');
+    assert.ok(html.match(/const CAMPOS_CRM_WEB = .*/)[0].includes("'sucursal'"),file);
+    const desde=html.indexOf('\nfunction abreAgendar(');
+    const funcion=html.slice(desde,html.indexOf('\n}\n',desde)+3);
+    const elementos={};
+    const $=id=>elementos[id]??=({value:'',innerHTML:'',querySelectorAll:()=>[]});
+    const plaza={_id:'agenda-caja-p',source:'agenda_caja',sucursal:'plaza-artesanal',contact_name:'Persona Plaza',wa_phone:'18095550001'};
+    const central={_id:'agenda-caja-c',source:'agenda_caja',contact_name:'Persona Central',wa_phone:'18095550002'};
+    const context=createContext({$,CONVS:[plaza,central],CONVS_TODAS:[plaza,central],
+      CLIENTES_CAJA:{filas:[{name:'Persona de Caja',phone:'18095550001'}]},clientesDeCaja(){},telefonoParaChat:v=>v,
+      coincideContacto:()=>true,soloDigitos:v=>String(v||''),nombreDe:c=>c.contact_name,esc:v=>String(v??''),telefonoLegible:v=>v,
+      fechaLocal:()=>'2026-12-20T10:00',abreModal(){},comboPickerHtml:()=>'',canalRecordatorioHtml:()=>'',
+      puedeAvisarReservaAhora:()=>false,montaComboPicker(){},cierraModal(){}});
+    runInContext(funcion,context);
+    context.abreAgendar();
+    $('agBusca').value='Persona';
+    $('agBusca').oninput();
+    const lista=$('agRes').innerHTML;
+    assert.doesNotMatch(lista,/Persona Plaza/,file);
+    assert.match(lista,/Persona Central/,file);
+    // El mismo teléfono como cliente de la caja de Central, sin chat propio, sigue saliendo.
+    assert.match(lista,/data-ag-caja="18095550001"/,file);
+  }
+});
+
 test('lo que el servidor guarda en un chat antiguo no se revierte en la siguiente actualización', async () => {
   for (const file of ['index.html','v2.html']) {
     const html=readFileSync(new URL('../'+file,import.meta.url),'utf8').replace(/\r\n/g,'\n');
