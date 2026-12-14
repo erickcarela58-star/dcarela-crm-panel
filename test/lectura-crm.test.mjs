@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createContext, runInContext } from 'node:vm';
 import { memoriaReciente, mismasFilas } from '../panel-fluidez.mjs';
+import { puntosDelDia, estadoCita } from '../panel-vistas.mjs';
 
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const original = page.slice(page.indexOf('function instante(v)'), page.indexOf('// Un mensaje sin fecha legible'));
@@ -556,6 +557,32 @@ test('las citas agendadas en la Caja entran en vivo y no llenan la bandeja de ch
     runInContext(html.slice(html.indexOf('function filtradas(){'),html.indexOf('/* ---- Buscar dentro de los mensajes')),bandeja);
     assert.deepEqual([...bandeja.filtradas().map(c=>c._id)].sort(),['escrita','manual']);
     assert.match(html,/detieneAgendaManualCrmWeb\(\);\s*detieneAgendaCajaCrmWeb\(\);/);
+  }
+});
+
+test('una cita de la Caja se ve en la Agenda con nombre y combo: semana, día y el día pulsado del mes', () => {
+  for (const file of ['index.html','v2.html']) {
+    const html=readFileSync(new URL('../'+file,import.meta.url),'utf8').replace(/\r\n/g,'\n');
+    const funcion=nombre=>{
+      const desde=html.indexOf('\nfunction '+nombre+'(');
+      assert.ok(desde>=0,nombre);
+      return html.slice(desde,html.indexOf('\n}\n',desde)+3);
+    };
+    const cuerpo={innerHTML:''};
+    const context=createContext({CONVS_OCULTAS:[],CONVS_REDES:[],agMes:new Date(2026,11,1),agDia:new Date(2026,11,20,12),
+      CONVS:[{_id:'agenda-caja-1',source:'agenda_caja',customer_name:'Cliente Ficticio',wa_phone:'',lifecycle_stage:'reservado',
+        selected_combo_name:'Combo Uno + Combo Dos',scheduled_at:'2026-12-20T19:00:00.000Z',session_status:'confirmada',reservation_status:'confirmado'}],
+      $:()=>cuerpo,esc:v=>String(v??''),nombreDe:c=>c.customer_name,citasGoogle:()=>[],graficaAgendaHtml:()=>'',
+      LEYENDA_AGENDA:[],estadoCita,puntosDelDia});
+    runInContext([html.match(/\nconst soloDiaAg = .*\n/)[0].replace('const ','var '),...['instanteRD','instanteAg','diaAg','claveDiaAg','mismoDia','horaAg','citasDe','filasAgenda','filaCita',
+      'navAgenda','pintaAgendaSemana','pintaAgendaDia','pintaAgendaCalendario'].map(funcion),
+      html.match(/\nconst porHoraAg = .*\n/)[0].replace('const ','var ')].join('\n'),context);
+    for (const vista of ['pintaAgendaSemana','pintaAgendaDia','pintaAgendaCalendario']) {
+      cuerpo.innerHTML='';
+      context[vista](context.filasAgenda());
+      assert.match(cuerpo.innerHTML,/<b>Cliente Ficticio<\/b><small>[^<]*Combo Uno \+ Combo Dos<\/small>/,file+' '+vista);
+      assert.match(cuerpo.innerHTML,/Confirmada|¿Se hizo\?/,file+' '+vista);
+    }
   }
 });
 
