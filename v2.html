@@ -3923,7 +3923,7 @@ import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc,
 import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
 import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=529';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
-import { createBotView } from './bot-view.mjs?v=513';
+import { createBotView } from './bot-view.mjs?v=541';
 import { createConfigView } from './config-view.mjs?v=513';
 import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=526';
 import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos, horaCorta, cuandoEnLista, rotuloDia } from './panel-fluidez.mjs?v=513';
@@ -4371,7 +4371,8 @@ async function llama(original, opciones = {}){
   const { clave, cuerpo } = conIdentificador(original, opciones);
   const result = await llamaInterna(cuerpo, opciones);
   if (clave && (result?.ok || result?.status === 409)) ENVIOS_OFICIALES.delete(clave);
-  if (result?.ok && ['updateLead','mode','confirmSessionCompleted','ignore','colaOmitir','saveContact','chatPin','chatFlags'].includes(cuerpo?.action)) parchaPadronCrmWeb(cuerpo, result);
+  if (result?.ok && ['updateLead','mode','confirmSessionCompleted','ignore','colaOmitir','saveContact','chatPin','chatFlags'].includes(cuerpo?.action)
+    || result?.ok && cuerpo?.action === 'crmSeguimiento' && cuerpo.operation === 'cancelar') parchaPadronCrmWeb(cuerpo, result);
   if (!result?.ok) window.DcarelaDiagnostics?.record('api_error', {
     component:'crmApi', action:cuerpo?.action, status:result?.status,
     code:result?.code || (result?.tiempo ? 'TimeoutError' : result?.red ? 'NetworkError' : result?.abortado ? 'AbortError' : 'Error'),
@@ -4676,7 +4677,7 @@ function dibujaConversaciones(s){
     vigilaAtencion();
     vigilaLlamadas();
 }
-const CAMPOS_CRM_WEB = ['id','ultimo_dir','ultimo_quien','ultimo_entrega','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_soft','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','anuncio_id','anuncio_clid','anuncio_titular','anuncio_categoria','anuncio_visto_en','bot_datos','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad','caja_cliente_nombre','caja_cita','caja_posible_duplicado','caja_sucursal','sucursal'];
+const CAMPOS_CRM_WEB = ['id','seguimiento_auto','ultimo_dir','ultimo_quien','ultimo_entrega','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_soft','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','anuncio_id','anuncio_clid','anuncio_titular','anuncio_categoria','anuncio_visto_en','bot_datos','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad','caja_cliente_nombre','caja_cita','caja_posible_duplicado','caja_sucursal','sucursal'];
 let rosterCrmWeb = null;
 const FUENTES_WHATSAPP_CRM = ['whatsapp_qr','whatsapp_cloud','whatsapp'];
 const CAMPOS_PENDIENTES_CRM = ['unread','unread_count','last_message_at','last_message_preview',
@@ -4729,6 +4730,8 @@ function parchaFichaCrmWeb(id, cuerpo, r){
     copia(['mode','bot_paused','human_handoff_required','human_handoff_soft','human_handoff_reason','bot_pause_reason','bot_devuelto_at']);
   } else if (cuerpo.action === 'confirmSessionCompleted') {
     copia(['session_status','lifecycle_stage','attended_at','entrega']);
+  } else if (cuerpo.action === 'crmSeguimiento') {
+    campos.seguimiento_auto = null;
   } else if (cuerpo.action === 'colaOmitir') {
     // El servidor marca cada chat con su propio último mensaje y solo devuelve cuántos.
     campos.cola_omitida_at = String(previo.data().last_message_at || new Date().toISOString());
@@ -5081,7 +5084,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-13-crm-v541-agenda-caja';
+const VERSION_CARGADA = '2026-12-14-crm-v542-agenda-seguimiento';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -13446,6 +13449,10 @@ function resumenTratoFicha(c){
   pon('Presupuesto', c.budget_range);
   pon('Cotizado', Number(c.last_quote_total_centavos) > 0 ? 'RD$' + Math.round(Number(c.last_quote_total_centavos) / 100).toLocaleString('en-US') + (c.last_quote_at ? ' · ' + fechaCorta(c.last_quote_at) : '') : '');
   pon('Seguimiento', c.follow_up_at ? esCuando(c.follow_up_at) : '');
+  // Lo que el sistema va a escribir solo (aparte del recordatorio que ponen las personas).
+  const auto = c.seguimiento_auto;
+  if (auto?.por_que) filas.push('<div><dt>Seguimiento automático</dt><dd>' + esc((auto.estado === 'manual' ? 'Le toca a una persona' : 'Se escribe ' + esCuando(auto.cuando)) + ' · ' + auto.por_que)
+    + ' <button type="button" class="fc-copia" data-fcseguimiento title="No escribirle automáticamente">Cancelar</button></dd></div>');
   pon('Próximo paso', c.next_step_suggested);
   return filas.length ? '<dl class="fc-trato">' + filas.join('') + '</dl>' : '';
 }
@@ -13472,6 +13479,15 @@ function tarjetaClienteFicha(c){
     + accion('recordar', '<circle cx="12" cy="13" r="7.500"/><path d="M12 9v4.300l2.800 1.700M4.500 5.500L7 3.500M19.500 5.500L17 3.500"/>', 'Recordar')
     + accion('ignorar', '<circle cx="12" cy="12" r="8.500"/><path d="M6 6l12 12"/>', ignorada(c) ? 'Restaurar' : 'Ignorar')
     + '</div>' + caminoEtapa(c) + resumenTratoFicha(c) + (filas.length ? '<div class="fc-datos">' + filas.join('') + '</div>' : '') + '</section>';
+}
+async function cancelaSeguimiento(id){
+  if (!await confirmaAqui('No se le escribirá automáticamente. Si la persona vuelve a escribir, se calcula de nuevo.', { si:'Cancelar seguimiento' })) return;
+  const r = await llama({ action:'crmSeguimiento', operation:'cancelar', conversation_id:id });
+  if (!r?.ok) return avisa('No se pudo cancelar', r?.error || 'Sin respuesta del servidor.');
+  const c = CONVS_TODAS.find(x => (x.id || x._id) === id);
+  if (c) c.seguimiento_auto = null;
+  if (sel === id) document.querySelector('[data-fcseguimiento]')?.closest('div')?.remove();
+  avisa('Seguimiento cancelado', 'A esta persona no se le escribirá automáticamente.');
 }
 // Actividad reciente: las fechas que la ficha ya guarda, de la más nueva a la más vieja. Sale de la conversación (no de los mensajes cargados,
 // que al abrir la ficha todavía pueden ser los del cliente anterior). Lo que está por venir (sesión, seguimiento) se marca como programado.
@@ -13628,6 +13644,7 @@ function pintaFicha(c){
     else if (accion === 'cotizar') $('adjCotiza')?.click();
     else if (accion === 'combos') $('adjCombo')?.click();
     else if (accion === 'ignorar') ignorarRapido(sel);
+    else if (ev.target.closest('[data-fcseguimiento]')) cancelaSeguimiento(sel);
   };
   resuelveAvatares();
   // Copiar el número o el correo de la tarjeta del cliente.
@@ -15190,6 +15207,9 @@ function citasDe(){
     if (c.follow_up_at && !['cerrado', 'perdido', 'desinteresado'].includes(c.lifecycle_stage)) {
       filas.push({ c, iso: String(c.follow_up_at), firme: false, tipo: 'recordatorio' });
     }
+    if (c.seguimiento_auto?.cuando) {
+      filas.push({ c, iso: String(c.seguimiento_auto.cuando), firme: false, tipo: 'recordatorio', auto: c.seguimiento_auto });
+    }
   }
   return filas.sort((a, b) => a.iso.localeCompare(b.iso));
 }
@@ -15252,7 +15272,8 @@ function exportaAgendaEventos(){
 }
 
 function exportaAgendaICS(){
-  const filas = citasDe().filter(f => selloICS(f.iso));
+  // Los seguimientos automáticos no son tareas: los escribe el sistema.
+  const filas = citasDe().filter(f => !f.auto && selloICS(f.iso));
   if (!filas.length) return avisa('Nada que exportar', 'No hay sesiones ni recordatorios con fecha.');
   const ahora = selloICS(new Date().toISOString());
   const lineas = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DCarela CRM//ES', 'CALSCALE:GREGORIAN'];
@@ -15784,8 +15805,8 @@ function filaCita(fila){
   // No ofrece confirmar/cancelar reserva ni repite el ID del menu de esa sesion.
   if (fila.tipo === 'recordatorio') return '<div class="agcita" data-agconv="' + esc(c._id) + '">'
     + '<span class="agh">' + esc(horaAg(iso) || '—') + '</span>'
-    + '<span class="agn"><b>' + esc(nombreDe(c)) + '</b><small>Tarea interna</small></span>'
-    + '<span class="agestado-cita"><i class="tarea"></i>Seguimiento</span></div>';
+    + '<span class="agn"><b>' + esc(nombreDe(c)) + '</b><small>' + (fila.auto ? esc(fila.auto.por_que) : 'Tarea interna') + '</small></span>'
+    + '<span class="agestado-cita"><i class="tarea"></i>' + (!fila.auto ? 'Seguimiento' : fila.auto.estado === 'manual' ? 'Escríbele tú' : 'Automático') + '</span></div>';
   return '<div class="agcita" data-agconv="' + esc(c._id) + '">'
     + '<span class="agh">' + esc(horaAg(iso) || '—') + '</span>'
     + '<span class="agn"><b>' + esc(nombreCita(c)) + '</b>'
