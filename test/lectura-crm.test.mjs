@@ -594,7 +594,7 @@ test('la cita de la Caja en un chat de WhatsApp muestra el nombre del cajero y s
       assert.ok(desde>=0,nombre);
       return html.slice(desde,html.indexOf('\n}\n',desde)+3);
     };
-    for (const campo of ['caja_cliente_nombre','caja_cita','caja_posible_duplicado'])
+    for (const campo of ['caja_cliente_nombre','caja_cita','caja_posible_duplicado','caja_sucursal'])
       assert.ok(html.match(/const CAMPOS_CRM_WEB = .*/)[0].includes("'"+campo+"'"),campo);
     const futura=new Date(Date.now()+5*86400000).toISOString(), pasada='2020-01-05T19:00:00.000Z';
     const chat={_id:'wa1',source:'whatsapp_qr',contact_name:'~La Reina~',caja_cliente_nombre:'Josefina Perez',
@@ -604,6 +604,8 @@ test('la cita de la Caja en un chat de WhatsApp muestra el nombre del cajero y s
     runInContext(['nombreCita','posibleDuplicada','filaCita'].map(funcion).join('\n')+'\nfunction instanteRD(v){return new Date(v);}',context);
     const fila=c=>context.filaCita({c,iso:c.scheduled_at,firme:true,tipo:'sesion'});
     assert.match(fila(chat),/<b>Josefina Perez<\/b>/,file);
+    assert.doesNotMatch(fila(chat),/>Plaza<\/i>/,file);
+    assert.match(fila({...chat,caja_sucursal:'plaza-artesanal'}),/>Plaza<\/i>/,file);
     assert.match(fila(chat),/¿Duplicada\?/,file);
     context.CONVS[1].session_status='cancelada';
     assert.doesNotMatch(fila(chat),/¿Duplicada\?/,file);
