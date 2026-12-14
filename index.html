@@ -4774,6 +4774,24 @@ function escuchaAgendaManualCrmWeb(){
     if (actual.rows.size) aplicaPadronCrmWeb(actual, s.metadata, 'agenda en vivo');
   });
 }
+let paraAgendaCajaCrm = null;
+function detieneAgendaCajaCrmWeb(){
+  if (paraAgendaCajaCrm) { paraAgendaCajaCrm(); paraAgendaCajaCrm = null; }
+}
+// Citas puestas al facturar en la Caja, sobre fichas nuevas o antiguas: sin esta escucha no salían en la Agenda hasta recargar.
+function escuchaAgendaCajaCrmWeb(){
+  if (!CRM_WEB_RECUPERADO || paraAgendaCajaCrm) return;
+  const uid = auth.currentUser?.uid;
+  const q = query(collection(db,'crm_conversations'), where('business_id','==',NEGOCIO),
+    where('caja_agenda','==',true), select(...CAMPOS_CRM_WEB), orderBy('caja_marcada_en','desc'), limit(120));
+  paraAgendaCajaCrm = onSnapshot(q, s => {
+    if (auth.currentUser?.uid !== uid || s?.metadata?.fromCache === true) return;
+    const actual = padronCrmWeb();
+    for (const doc of s.docs) actual.rows.set(doc.id, doc);
+    // Antes de la lista principal pintaría una bandeja solo con estas fichas.
+    if (actual.recientes.size) aplicaPadronCrmWeb(actual, s.metadata, 'en vivo');
+  });
+}
 function detieneOtrasRedesCrmWeb(){
   if (paraOtrasRedesCrm) { paraOtrasRedesCrm(); paraOtrasRedesCrm = null; }
 }
@@ -4879,6 +4897,7 @@ function escuchaConversaciones(){
   });
   escuchaPendientesCrmWeb();
   escuchaAgendaManualCrmWeb();
+  escuchaAgendaCajaCrmWeb();
   escuchaOtrasRedesCrmWeb();
 }
 function detieneRespaldoMsgs(){
@@ -5062,7 +5081,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-13-crm-v539-arreglos-panel';
+const VERSION_CARGADA = '2026-12-13-crm-v540-agenda-caja';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -7243,6 +7262,8 @@ function filtradas(){
         : CONVS;
   return base.filter(c => {
     if (!buscandoEnTodo) {
+      // Una cita cobrada en la Caja sin mensajes vive en la Agenda, no en la bandeja.
+      if (c.source === 'agenda_caja' && !c.last_message_at) return false;
       if (filtro === 'sinleer' && !(Number(c.unread || 0) > 0)) return false;
       if (filtro === 'sinresp' && !sinContestar(c)) return false;
       if (filtro === 'humano' && !atiendePersona(c)) return false;
@@ -7489,7 +7510,8 @@ function pintaChats(){
   if (filtro.startsWith('lin:') && !CONVS_OCULTAS.some(c => claveOculta(c) === filtro.slice(4))) filtro = 'todos';
   // Lo mismo con 'Ignorados' cuando ya no queda ninguna (se deshizo la ultima).
   if (filtro === 'ignorados' && !CONVS_IGNORADAS.length) filtro = 'todos';
-  const cuenta = f => (f === 'todos' ? [...CONVS, ...CONVS_IGNORADAS, ...CONVS_OCULTAS.filter(anclado)] : CONVS).filter(c =>
+  const enBandeja = c => !(c.source === 'agenda_caja' && !c.last_message_at);
+  const cuenta = f => (f === 'todos' ? [...CONVS, ...CONVS_IGNORADAS, ...CONVS_OCULTAS.filter(anclado)] : CONVS).filter(enBandeja).filter(c =>
     f === 'todos' ? true
     : f === 'sinleer' ? Number(c.unread||0) > 0
     : f === 'sinresp' ? sinContestar(c)
@@ -7540,7 +7562,7 @@ function pintaChats(){
     .map(([f,n]) => {
       const n2 = f.startsWith('etq:') ? CONVS.filter(c => etiquetasDe(c).includes(f.slice(4))).length
         : f.startsWith('can:') ? (redesOcultasEnBarra.get(f.slice(4))
-            || CONVS.filter(c => canalDe(c) === f.slice(4)).length)
+            || CONVS.filter(c => canalDe(c) === f.slice(4) && enBandeja(c)).length)
         : f.startsWith('lin:') ? (ocultasPorLinea.get(f.slice(4)) || 0)
         : f === 'ignorados' ? CONVS_IGNORADAS.length
         : f === 'llamadas' ? nLlamadas
@@ -31177,6 +31199,7 @@ onAuthStateChanged(auth, async u => {
   STQ.urls.clear();
   detienePendientesCrmWeb();
   detieneAgendaManualCrmWeb();
+  detieneAgendaCajaCrmWeb();
   detieneOtrasRedesCrmWeb();
   if (!u) {
     copiaDeConversaciones?.clear();

@@ -529,6 +529,36 @@ test('Marketplace, Instagram y Facebook entran en la bandeja en vivo sin recarga
   }
 });
 
+test('las citas agendadas en la Caja entran en vivo y no llenan la bandeja de chats vacíos', () => {
+  for (const file of ['index.html','v2.html']) {
+    const html=readFileSync(new URL('../'+file,import.meta.url),'utf8');
+    let escucha, aplicadas=[];
+    const context=createContext({CRM_WEB_RECUPERADO:true,NEGOCIO:'dcarela',db:{},auth:{currentUser:{uid:'owner'}},convsDesdeServidor:true,
+      collection:(_,name)=>name,where:(field,op,value)=>({field,op,value}),select:(...fields)=>({select:fields}),
+      orderBy:(field,direction)=>({orderBy:[field,direction]}),limit:value=>({limit:value}),query:(name,...constraints)=>({name,constraints}),
+      onSnapshot:(q,next)=>{escucha={q,next,activa:true};return()=>{escucha.activa=false;};},
+      getDocs:()=>new Promise(()=>{}),aplicaConversaciones:s=>{aplicadas=s.docs;}});
+    runInContext(html.slice(html.indexOf('const CAMPOS_CRM_WEB ='),html.indexOf('function detieneRespaldoConvs()')),context);
+    context.escuchaAgendaCajaCrmWeb();
+    assert.deepEqual(JSON.parse(JSON.stringify(escucha.q.constraints.filter(x=>x.field))),[
+      {field:'business_id',op:'==',value:'dcarela'},{field:'caja_agenda',op:'==',value:true}]);
+    const cita={id:'agenda-caja-1',data:()=>({source:'agenda_caja',scheduled_at:'2026-12-20T19:00:00.000Z'})};
+    escucha.next({docs:[cita],metadata:{fromCache:false}});
+    assert.equal(aplicadas.length,0);
+    context.aplicaConvsCrmWeb({docs:[{id:'qr1',data:()=>({source:'whatsapp_qr'})}],metadata:{fromCache:false}},'en vivo');
+    escucha.next({docs:[cita],metadata:{fromCache:false}});
+    assert.ok(aplicadas.some(row=>row.id==='agenda-caja-1'));
+    context.detieneAgendaCajaCrmWeb();
+    assert.equal(escucha.activa,false);
+    const bandeja=createContext({$:()=>({value:''}),filtro:'todos',CONVS_REDES:[],CONVS_IGNORADAS:[],CONVS_OCULTAS:[],anclado:()=>false,
+      coincideContacto:()=>true,canalDe:()=>'whatsapp_cloud',
+      CONVS:[{_id:'vacia',source:'agenda_caja'},{_id:'escrita',source:'agenda_caja',last_message_at:'2026-12-13T10:00:00Z'},{_id:'manual',source:'agenda_manual'}]});
+    runInContext(html.slice(html.indexOf('function filtradas(){'),html.indexOf('/* ---- Buscar dentro de los mensajes')),bandeja);
+    assert.deepEqual([...bandeja.filtradas().map(c=>c._id)].sort(),['escrita','manual']);
+    assert.match(html,/detieneAgendaManualCrmWeb\(\);\s*detieneAgendaCajaCrmWeb\(\);/);
+  }
+});
+
 test('lo que el servidor guarda en un chat antiguo no se revierte en la siguiente actualización', async () => {
   for (const file of ['index.html','v2.html']) {
     const html=readFileSync(new URL('../'+file,import.meta.url),'utf8').replace(/\r\n/g,'\n');
