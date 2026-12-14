@@ -2,7 +2,7 @@
 // Regla: un archivo de la cola = un identificador = como mucho un envío. Si algo queda en duda se
 // consulta el estado con ese mismo identificador; nunca se manda otro por su cuenta.
 export const TROZO_WEB = 1048576;
-export const TOPES_WEB_MB = Object.freeze({ image: 8, video: 16, audio: 16, voice: 16, document: 32 });
+export const TOPES_WEB_MB = Object.freeze({ image: 8, video: 16, audio: 16, voice: 16, document: 100 });
 
 const MOTIVOS = {
   media_download: 'el equipo que envía no pudo bajar el archivo',
