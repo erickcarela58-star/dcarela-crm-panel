@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {avisoDeLinea, pintaBot} from '../bot-view.mjs';
+import {avisoDeLinea, pintaBot, pintaSeguimiento} from '../bot-view.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const ahora = Date.parse('2026-12-07T15:00:00Z');
@@ -46,4 +46,13 @@ test('un envío oficial repetido tras un corte conserva su identificador', async
 
 test('v2.html es la misma aplicación que index.html', () => {
   assert.equal(readFileSync(new URL('../v2.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n'), html);
+});
+
+test('el seguimiento automático se ve, se cancela y no sale si el servidor no lo tiene', () => {
+  assert.equal(pintaSeguimiento(null, esc), '');
+  assert.equal(pintaSeguimiento({ok:false}, esc), '');
+  const html = pintaSeguimiento({ok:true,puedeCambiar:false,activo:true,pendientes:[{conversation_id:'c1',nombre:'<img>',por_que:'Recibió los combos',estado:'programado',cuando:'2026-12-14T15:00:00Z'}]}, esc);
+  assert.doesNotMatch(html, /<img/);
+  assert.match(html, /data-seg-cancela="c1"/);
+  assert.equal(html.match(/data-seg="[a-z]+"[^>]* disabled/g).length, 2);
 });

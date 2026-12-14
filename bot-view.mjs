@@ -63,8 +63,21 @@ export function pintaBot(datos, esperan, esc, ahora = Date.now()) {
     + lista('Qué hizo el bot', datos.actividad.map(filaHecha).join(''), 'Todavía no ha contestado ningún chat.') + '</div>';
 }
 
+// Seguimiento automático: a quién se le va a escribir, por qué, y su propio interruptor.
+export function pintaSeguimiento(seg, esc) {
+  if (!seg?.ok) return '';
+  const boton = (operacion, nombre, on) => '<button type="button" data-seg="' + operacion + '" aria-pressed="' + on + '"' + (on ? ' class="on"' : '') + (seg.puedeCambiar ? '' : ' disabled') + '>' + nombre + '</button>';
+  const fila = p => '<li><button type="button" data-bot-chat="' + esc(p.conversation_id) + '"><b>' + esc(p.nombre || 'Contacto') + '</b><span>' + esc(p.por_que) + '</span><time>'
+    + esc(p.estado === 'manual' ? 'le toca a una persona' : cuando(p.cuando)) + '</time></button>'
+    + '<button type="button" class="btn-linea" data-seg-cancela="' + esc(p.conversation_id) + '">Cancelar</button></li>';
+  return '<section class="bot-lista"><h2>Seguimiento automático' + (seg.pendientes.length ? ' · ' + seg.pendientes.length : '') + '</h2>'
+    + '<div class="segmento" role="group" aria-label="Seguimiento automático">' + boton('apagar', 'Apagado', !seg.activo) + boton('encender', 'Encendido', seg.activo) + '</div>'
+    + '<p class="bot-vacio">Obedece el modo de cada línea: en prueba solo escribe a su chat.</p>'
+    + (seg.pendientes.length ? '<ul>' + seg.pendientes.map(fila).join('') + '</ul>' : '<p class="bot-vacio">No hay ninguno programado.</p>') + '</section>';
+}
+
 export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abreChat, visible }) {
-  let raiz = null, datos = null, turno = 0, parte = 'trabajo', conTrabajo = true;
+  let raiz = null, datos = null, seg = null, turno = 0, parte = 'trabajo', conTrabajo = true;
   const empleado = createEmpleado({ esc, llama, avisa, confirma, abreChat, visible: () => visible() && parte === 'trabajo', sinPermiso: () => { conTrabajo = false; muestra('atencion'); } });
   function muestra(cual) {
     parte = conTrabajo ? cual : 'atencion';
@@ -74,14 +87,25 @@ export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abr
     raiz.querySelector('[data-bot-cuerpo]').hidden = parte !== 'atencion';
     void (parte === 'trabajo' ? empleado.carga() : carga());
   }
-  const pinta = () => { raiz.querySelector('[data-bot-cuerpo]').innerHTML = pintaBot(datos, esperan(), esc); };
+  const pinta = () => { raiz.querySelector('[data-bot-cuerpo]').innerHTML = pintaBot(datos, esperan(), esc) + pintaSeguimiento(seg, esc); };
   async function carga() {
     const mio = ++turno, r = await llama({ action:'crmBot', operation:'status' });
     if (mio !== turno) return;
-    if (r?.ok) { datos = r; pinta(); return; }
+    if (r?.ok) { datos = r; pinta(); void cargaSeguimiento(mio); return; }
     if (datos) { pinta(); avisa('No se actualizó el bot', r?.error || 'Se muestra el último estado conocido.'); return; }
     raiz.querySelector('[data-bot-cuerpo]').innerHTML = '<div class="bot-vacio" role="alert"><p>No se pudo consultar el bot. ' + esc(r?.error || 'Sin respuesta del servidor.')
       + '</p><button type="button" class="btn-linea" data-bot-reintenta>Reintentar</button></div>';
+  }
+  // Con un servidor que todavía no lo tiene, la sección simplemente no sale.
+  async function cargaSeguimiento(mio) {
+    const r = await llama({ action:'crmSeguimiento', operation:'estado' });
+    if (mio !== turno || !r?.ok) return;
+    seg = r; pinta();
+  }
+  async function mandaSeguimiento(cuerpo, hecho) {
+    const r = await llama({ action:'crmSeguimiento', ...cuerpo });
+    if (r?.ok) { seg = r; pinta(); }
+    avisa(r?.ok ? hecho : 'No se pudo cambiar', r?.ok ? 'Seguimiento automático.' : r?.error || 'Sin respuesta del servidor.');
   }
   async function cambia(linea, modo) {
     const reactiva = linea === 'oficial' && datos.nube?.apagadoPorDueno;
@@ -104,6 +128,8 @@ export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abr
         if (boton.dataset.empParte) return muestra(boton.dataset.empParte);
         if (boton.dataset.botChat) return abreChat(boton.dataset.botChat);
         if (boton.dataset.botModo) return void cambia(boton.dataset.botLinea, boton.dataset.botModo);
+        if (boton.dataset.seg) return void mandaSeguimiento({ operation:boton.dataset.seg }, 'Cambio guardado');
+        if (boton.dataset.segCancela) return void mandaSeguimiento({ operation:'cancelar', conversation_id:boton.dataset.segCancela }, 'Seguimiento cancelado');
         if ('botReintenta' in boton.dataset) void carga();
       });
       setInterval(() => { if (visible() && datos && parte === 'atencion') void carga(); }, 60_000);
