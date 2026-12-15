@@ -29,6 +29,8 @@ test('cada cita es un punto con el color que pidió el dueño', () => {
   assert.equal(estadoCita(cita('', false)).clase, 'espera');
   assert.equal(estadoCita(cita('cancelada')).clase, 'fuera');
   assert.equal(estadoCita(cita('confirmada'), { pasada: () => true }).sinMarcar, true);
+  assert.equal(estadoCita(cita('confirmada'), { pasada: () => true }).clase, 'espera');
+  assert.equal(estadoCita(cita('asistio'), { pasada: () => true }).clase, 'hecha');
   const h = puntosDelDia([cita('asistio'), ...Array.from({ length: 13 }, () => cita('confirmada'))], { esc, hora: () => '10:00', nombre: c => c.n });
   assert.match(h, /<i class="hecha" title="10:00 · Ana &lt;b&gt; · Realizada">/);
   assert.match(h, /<em>\+2<\/em>/);

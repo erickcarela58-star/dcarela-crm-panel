@@ -3829,7 +3829,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
-<link rel="stylesheet" href="./crm-rediseno.css?v=530">
+<link rel="stylesheet" href="./crm-rediseno.css?v=531">
 <link rel="stylesheet" href="./crm-chat.css?v=523">
 <link rel="stylesheet" href="./config-view.css?v=513">
 <script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=529","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=529","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=529"}}</script>
@@ -3894,7 +3894,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
       <span class="quien" id="quien"></span>
       <button class="btn-linea" id="btnAvisos" hidden>Activar avisos</button>
       <button class="btn-linea" id="btnTema" aria-label="Activar modo oscuro" title="Activar modo oscuro"></button>
-      <a class="btn-linea" href="./manual-v2.html" target="_blank" rel="noopener">Manual</a>
+
     </div>
   </header>
 
@@ -3925,14 +3925,14 @@ import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadG
 import { installVersionUpdater } from './crm-version.mjs?v=513';
 import { createBotView } from './bot-view.mjs?v=541';
 import { createConfigView } from './config-view.mjs?v=513';
-import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=526';
+import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=543';
 import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos, horaCorta, cuandoEnLista, rotuloDia } from './panel-fluidez.mjs?v=513';
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { creaMiniaturas } from './contenido-minis.mjs?v=524';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
 import { creaCanales } from './canales-view.mjs?v=529';
-import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=513';
+import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=543';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=542';
 
@@ -5084,7 +5084,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-14-crm-v542-agenda-seguimiento';
+const VERSION_CARGADA = '2026-12-15-crm-v543-pendientes';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5603,12 +5603,12 @@ const ST_PALETA = ['#0b5c3a', '#6e267b', '#c1a03f', '#ae8774', '#792138', '#8294
 // 3 Bryndan, 4 Bebas, 5 Oswald). Se aproximan con fuentes del sistema: el número es lo que
 // viaja a WhatsApp y lo que ve el cliente en su teléfono.
 const ST_FUENTES = [
-  "'Segoe UI',Helvetica,Arial,sans-serif",
-  "Georgia,'Times New Roman',serif",
-  "'Segoe Script','Brush Script MT',cursive",
-  "'Segoe Print','Comic Sans MS',cursive",
-  "Impact,'Arial Narrow',sans-serif",
-  "'Arial Black','Segoe UI Black',sans-serif",
+  "'CRM Emoji','Segoe UI',Helvetica,Arial,sans-serif",
+  "'CRM Emoji',Georgia,'Times New Roman',serif",
+  "'CRM Emoji','Segoe Script','Brush Script MT',cursive",
+  "'CRM Emoji','Segoe Print','Comic Sans MS',cursive",
+  "'CRM Emoji',Impact,'Arial Narrow',sans-serif",
+  "'CRM Emoji','Arial Black','Segoe UI Black',sans-serif",
 ];
 // Cuánto se ve cada foto o texto. Un vídeo dura lo que dura (con tope de un minuto).
 const ST_DURACION_MS = 6000;
@@ -6779,7 +6779,7 @@ function montaConversaciones(){
       const quedan = etiquetasEnLaBarra().filter(e => e !== fuera);
       // Si era la ultima, la lista queda vacia y eso significa "automatico", no "ninguna".
       // Se dice, porque volver al automatico no es lo mismo que quedarse sin barra.
-      if (!await guardaAjuste('etiquetas_filtro', quedan.join(','))) return;
+      if (!await guardaEtiquetasBarra(quedan)) return;
       if (filtro === 'etq:' + fuera) filtro = 'todos';
       pintaChats();
       avisa('Etiqueta quitada de la barra', quedan.length
@@ -7409,14 +7409,15 @@ function pintaEntrega(c){
     : e.estado === 'en_produccion' ? (jefe || esColab ? '<button type="button" class="btn-solido" data-entrega="produccion">Producción completada</button>' : '<small>Lo marca un colaborador designado.</small>')
     : e.estado === 'listo' ? (jefe || esColab ? '<button type="button" class="btn-solido" data-entrega="entregado">Trabajo entregado</button>' : '')
     : '<small>Entregado el ' + esc(fechaLocal(e.entregado_at || '').replace('T', ' ')) + '</small>';
+  const accion = CRM_WEB_RECUPERADO && e.estado !== 'entregado' ? '<small>Marcar la entrega todavía no está abierto en este servidor.</small>' : boton;
   caja.hidden = false;
   caja.className = 'entrega-caja est-' + e.estado + (vencida ? ' vencida' : '');
   caja.innerHTML = '<b>Entrega · ' + esc(ENTREGA_NOMBRES[e.estado]) + '</b>'
     + (e.estado === 'digitales_pendientes' ? '<span>' + (vencida ? 'Venció el plazo de 3 días' : quedan != null ? 'Plazo: ' + (quedan <= 1 ? 'hoy o mañana' : quedan + ' días') : '') + ' · a tu nombre</span>' : '')
-    + (e.estado === 'digitales_pendientes' && e.requiere_produccion && ROL_ACTUAL === 'admin' ? '<span>Después de las digitales habrá producción · <button type="button" class="btn-linea cmb-chico" data-entrega-colabs="1">Configurar colaboradores</button></span>' : '')
-    + (e.estado === 'en_produccion' ? '<span>Con ' + esc((e.colaboradores || []).map(telefonoLegible).join(', ') || 'el equipo') + (e.codigo ? ' · código ' + esc(e.codigo) : '') + (ROL_ACTUAL === 'admin' ? ' · <button type="button" class="btn-linea cmb-chico" data-entrega-colabs="1">Colaboradores</button>' : '') + '</span>' : '')
+    + (e.estado === 'digitales_pendientes' && e.requiere_produccion && ROL_ACTUAL === 'admin' ? '<span>Después de las digitales habrá producción' + (CRM_WEB_RECUPERADO ? '' : ' · <button type="button" class="btn-linea cmb-chico" data-entrega-colabs="1">Configurar colaboradores</button>') + '</span>' : '')
+    + (e.estado === 'en_produccion' ? '<span>Con ' + esc((e.colaboradores || []).map(telefonoLegible).join(', ') || 'el equipo') + (e.codigo ? ' · código ' + esc(e.codigo) : '') + (ROL_ACTUAL === 'admin' && !CRM_WEB_RECUPERADO ? ' · <button type="button" class="btn-linea cmb-chico" data-entrega-colabs="1">Colaboradores</button>' : '') + '</span>' : '')
     + (e.estado !== 'entregado' ? '<span class="entrega-nota">La encuesta de satisfacción espera a la entrega.</span>' : '')
-    + boton;
+    + accion;
 }
 async function avanzaEntrega(paso){
   const c = sel; if (!c) return;
@@ -7531,6 +7532,7 @@ function pintaChats(){
   // eligio. El automatico solo entra cuando no ha elegido ninguna: acierta a menudo, pero
   // la etiqueta que importa esta semana no tiene por que ser la mas usada del historico.
   const porEtiqueta = etiquetasEnLaBarra().map(e => ['etq:' + e, e]);
+  const editaBarra = puedeEditarBarra();
   // Solo se ofrecen los canales que de verdad tienen conversaciones: un filtro que
   // siempre devuelve cero es ruido.
   const porCanal = Object.keys(CANALES)
@@ -7574,7 +7576,7 @@ function pintaChats(){
       // lista elegida, y como en automatico nunca la hay, no aparecia nunca: el dueno paso el
       // cursor por encima y no salio nada. Quitar una en automatico deja fijada la lista
       // actual menos esa, que es exactamente lo que espera quien pulsa la x.
-      const quitable = f.startsWith('etq:');
+      const quitable = editaBarra && f.startsWith('etq:');
       return '<button class="filtro' + (filtro===f?' on':'') + (f.startsWith('etq:')?' etqf':'')
         + '" data-filtro="' + esc(f) + '">' + esc(n) + '<b>' + n2 + '</b>'
         + (quitable ? '<i class="quitaetq" data-quitaetq="' + esc(f.slice(4))
@@ -7583,8 +7585,8 @@ function pintaChats(){
     }).join('')
     // El + va al final, siempre. Elegir que etiquetas se ven estaba solo en Configuracion,
     // a cuatro clics de donde se usan: quien filtra esta mirando la barra, no los ajustes.
-    + '<button class="filtro masetq" id="masEtq" title="Elegir etiquetas de la barra" '
-    +   'aria-label="Elegir etiquetas de la barra">+</button>';
+    + (editaBarra ? '<button class="filtro masetq" id="masEtq" title="Elegir etiquetas de la barra" '
+    +   'aria-label="Elegir etiquetas de la barra">+</button>' : '');
   if ($('filtros')._barra !== barra) { $('filtros')._barra = barra; $('filtros').innerHTML = barra; }
 
   const filas = filtradas();
@@ -13709,7 +13711,7 @@ function montaPlantillasVista(){
     hueco('plantillas',
       '<div class="hoja"><h1>Plantillas</h1>'
       + '<p class="bajada">Lo único que WhatsApp entrega cuando han pasado más de 24 horas desde el '
-      +   'último mensaje del cliente. Se aprueban en Meta; aquí se sincronizan y se activan.</p>'
+      +   'último mensaje del cliente. ' + (CRM_WEB_RECUPERADO ? 'Se aprueban en Meta. Crear, sincronizar y activar todavía no está abierto en este servidor.' : 'Se aprueban en Meta; aquí se sincronizan y se activan.') + '</p>'
       + '<div class="acciones" style="display:flex;gap:9px;margin-bottom:18px">'
       +   '<button class="btn-solido" id="btnNuevaTpl">＋ Crear plantilla</button>'
       +   '<button class="btn-linea" id="btnSyncTpl">Sincronizar con Meta</button>'
@@ -13816,7 +13818,7 @@ async function pintaTablaTpl(forzar){
   const lista = await cargaPlantillas(forzar);
   if (!lista) { cont.innerHTML = '<p class="bajada">No se pudieron cargar.</p>'; return; }
   if (!lista.length) {
-    cont.innerHTML = '<p class="bajada">Todavía no hay plantillas. Pulsa «Sincronizar con Meta».</p>';
+    cont.innerHTML = '<p class="bajada">Todavía no hay plantillas.' + (CRM_WEB_RECUPERADO ? '' : ' Pulsa «Sincronizar con Meta».') + '</p>';
     return;
   }
   cont.innerHTML = '<div class="tabla"><div class="fila cabecera">'
@@ -13829,8 +13831,8 @@ async function pintaTablaTpl(forzar){
         +   '<small>' + esc(t.template_name) + ' · ' + esc(t.language_code || 'es') + '</small></span>'
         + '<span><i class="chip ' + cls + '">' + esc(estado) + '</i></span>'
         + '<span>' + ((t.parameter_keys || []).join(', ') || '—') + '</span>'
-        + '<span><button class="interruptor' + (t.active !== false ? ' on' : '') + '" data-tpl="' + i + '">'
-        +   (t.active !== false ? 'sí' : 'no') + '</button></span>'
+        + '<span>' + (CRM_WEB_RECUPERADO ? (t.active !== false ? 'sí' : 'no')
+          : '<button class="interruptor' + (t.active !== false ? ' on' : '') + '" data-tpl="' + i + '">' + (t.active !== false ? 'sí' : 'no') + '</button>') + '</span>'
         + '</div>';
     }).join('') + '</div>';
   cont.onclick = async ev => {
@@ -15797,6 +15799,13 @@ function posibleDuplicada(c){
   });
 }
 
+// Día de la República Dominicana (UTC-4) anterior a hoy.
+function diaYaPasado(v){
+  const dia = t => new Date(t - 4 * 3600e3).toISOString().slice(0, 10);
+  const t = instanteRD(v).getTime();
+  return Number.isFinite(t) && dia(t) < dia(Date.now());
+}
+
 function filaCita(fila){
   if (fila && fila.tipo === 'google') return filaGoogle(fila);
   const {c, iso, desvinculada, redOculta: deRedOculta} = fila;
@@ -15821,10 +15830,10 @@ function filaCita(fila){
     // atiende en la bandeja de Meta, no aqui.
     + (deRedOculta ? '<i class="chip medio" title="Su chat entró por una red oculta en el CRM: '
         + 'se le contesta desde la bandeja de Meta">' + esc(CANALES[canalDe(c)]?.corto || 'red') + ' · oculto</i>' : '')
-    + (estado.clase === 'espera' ? '<button type="button" class="agestado-cita agconfirm" data-agconfirm="' + esc(c._id)
+    + (estado.clase === 'espera' && !estado.sinMarcar ? '<button type="button" class="agestado-cita agconfirm" data-agconfirm="' + esc(c._id)
         + '" title="Confirmar esta sesión" aria-label="Confirmar la sesión de ' + esc(nombreCita(c)) + '"><i class="espera"></i>Por confirmar</button>'
       : estado.sinMarcar ? '<button type="button" class="agestado-cita agconfirm" data-aghecha="' + esc(c._id)
-        + '" title="Ya pasó: marcar que se hizo"><i class="firme"></i>¿Se hizo?</button>'
+        + '" title="Ya pasó: marcar que se hizo"><i class="espera"></i>¿Se hizo?</button>'
       : '<span class="agestado-cita"><i class="' + estado.clase + '"></i>' + estado.texto + '</span>')
     // Control total desde la Agenda: abrir el chat, mover/cambiar de día o cancelar, sin tener que entrar a la conversación.
     // `data-menu-flotante` NO es decorativo: el listener global de clic cierra los menús flotantes
@@ -15951,7 +15960,7 @@ function pintaAgendaCalendario(todas){
       + (elegido ? ' sel' : '') + '" data-agdia="' + claveDiaAg(d) + 'T12:00:00">'
       + '<span class="agnum">' + d.getDate() + '</span>'
       + (citas.length
-          ? puntosDelDia(citas, { esc, hora: horaAg, nombre: nombreCita })
+          ? puntosDelDia(citas, { esc, hora: horaAg, nombre: nombreCita, pasada: diaYaPasado })
           : '')
       + '</button>';
   }
@@ -17007,8 +17016,23 @@ async function cargaAjustes(){
   const r = await llama({ action:'data', table:'settings', operation:'select', limit: 200 });
   if (!r.ok) return false;
   (r.data || r.rows || []).forEach(f => { if (f?.key) AJUSTES[f.key] = f.value; });
+  await cargaAjustesPropios();
+  return true;
+}
+// La barra de etiquetas solo la entrega crmAjustes: el servidor recuperado no la incluye en «settings».
+async function cargaAjustesPropios(){
   const propios = await llama({ action:'crmAjustes', operation:'lee' });
   if (propios?.ok) aplicaAjustes(propios.valores);
+}
+// En el servidor recuperado solo el dueño o un administrador de Central guarda la configuración.
+function puedeEditarBarra(){
+  return !CRM_WEB_RECUPERADO || ROL_ACTUAL === 'admin' && NEGOCIO === NEGOCIO_PRINCIPAL;
+}
+async function guardaEtiquetasBarra(lista){
+  if (!CRM_WEB_RECUPERADO) return guardaAjuste('etiquetas_filtro', lista.join(','));
+  const r = await llama({ action:'crmAjustes', operation:'guarda', cambios:{ etiquetas_filtro: lista } });
+  if (!r?.ok) { avisa('No se pudo guardar', r?.error || 'Sin respuesta del servidor.'); return false; }
+  aplicaAjustes(r.valores);
   return true;
 }
 // Las etiquetas de la barra se guardan con el resto de la configuración.
@@ -19848,7 +19872,7 @@ function pintaBancoFlyers(cuerpo){
     + '.gal-badge{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(124,92,255,.2);color:#9b86ff;margin-left:6px;vertical-align:middle}.gal-lista{margin:8px 0 12px;padding-left:18px;font-size:13px}'
     + '.gal-redes{display:grid;grid-template-columns:1fr;margin-top:8px}.gal-red{display:flex;flex-direction:row;align-items:center;gap:12px;padding:9px 4px;border:0;border-top:1px solid var(--line2);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .12s}.gal-red:hover:not(:disabled){background:var(--hover)}.gal-red:disabled{opacity:.4;cursor:default}.gal-red b{font-size:14px;display:block}.gal-red small{font-size:11px;opacity:.65;display:block}.gal-red-txt{display:flex;flex-direction:column}.gal-red-ico{width:26px;height:26px;flex:none;display:block}.gal-red-ico svg{width:100%;height:100%}.gal-red-instagram{--c:#d62976}.gal-red-tiktok{--c:#111}.gal-red-whatsapp{--c:#25d366}.gal-red-facebook{--c:#1877f2}.gal-red-marketplace{--c:#0a7cff}.gal-red-ico svg *{fill:var(--c)!important}.gal-red-ico svg [stroke]{stroke:var(--c)!important;fill:none!important}.gal-red-ico svg circle[fill="#fff"]{fill:var(--c)!important}'
     + '.gal-form{margin:0 0 14px}@media (max-width:560px){.gal-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.gal-tabs{grid-template-columns:1fr}}</style>'
-    + '<header class="gal-cab"><div><h1>Banco de flyers</h1><p class="cont-sub">Todos los flyers creados en el CRM de D\' Carela Compufoto se organizan aquí.</p></div>'
+    + '<header class="gal-cab"><div><h1>Banco de flyers</h1><p class="cont-sub">Todos los flyers creados en el CRM de D\' Carela Compufoto se organizan aquí.' + (CRM_WEB_RECUPERADO ? ' Crear flyers nuevos desde aquí todavía no está abierto en este servidor.' : '') + '</p></div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">'
     + (admin ? '<button type="button" class="btn-linea" data-bpanel="colab">Nueva colaboración</button><button type="button" class="btn-solido" data-bpanel="flyer">+ Crear nuevo flyer</button>' : '') + '</div></header>'
     + '<div class="gal-herr"><label class="gal-busca"><span aria-hidden="true">⌕</span><input id="galQ" type="search" placeholder="Buscar flyer por título, categoría o descripción…" value="' + esc(BANCO.q) + '"><kbd>Ctrl + K</kbd></label>'
@@ -19962,7 +19986,7 @@ function pintaEstrategia(cuerpo){
   if (!ESTR.datos && !ESTR.cargando && !ESTR.error && !ESTR.generando) void cargaEstrategia();
   const e = ESTR.datos, admin = ROL_ACTUAL === 'admin';
   const barra = '<div class="cont-acc" style="flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0">'
-    + (admin ? '<label class="cont-sub">Semanas <select id="estSem"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>'
+    + (admin && !CRM_WEB_RECUPERADO ? '<label class="cont-sub">Semanas <select id="estSem"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>'
       + '<button type="button" class="btn-solido" data-estgen="1"' + (ESTR.generando ? ' disabled' : '') + '>' + (ESTR.generando ? 'Pensando… (hasta 2 minutos)' : 'Generar estrategia') + '</button>' : '')
     + '</div>';
   const pilares = e ? '<div class="cont-acc" style="flex-wrap:wrap;gap:6px">' + e.pilares.map(p => '<span class="cont-marca" title="' + esc(p.objetivo) + '">' + esc(ESTR_PILARES[p.nombre] || p.nombre) + ' · ' + p.porcentaje + '%</span>').join('') + '</div>' : '';
@@ -19973,11 +19997,12 @@ function pintaEstrategia(cuerpo){
       + '<div style="overflow-x:auto"><table class="cont-sub" style="width:100%;border-collapse:collapse"><thead><tr><th align="left">Día</th><th align="left">Red</th><th align="left">Formato</th><th align="left">Gancho</th><th align="left">Idea</th></tr></thead><tbody>'
       + s.publicaciones.map(p => '<tr><td>' + esc(p.dia) + '</td><td>' + esc(ESTR_RED[p.canal] || p.canal) + '</td><td>' + esc(p.formato.replace('_', ' ')) + ' · ' + esc(p.categoria) + '</td><td><b>' + esc(p.gancho) + '</b></td><td>' + esc(p.idea) + '</td></tr>').join('')
       + '</tbody></table></div>'
-      + (admin && hist.length ? '<button type="button" class="btn-linea" style="margin-top:8px" data-estcrear="' + s.semana + '" data-estcuenta="' + esc(JSON.stringify(cuenta)) + '">Crear las ' + hist.length + ' historias de esta semana</button>' : '')
+      + (admin && !CRM_WEB_RECUPERADO && hist.length ? '<button type="button" class="btn-linea" style="margin-top:8px" data-estcrear="' + s.semana + '" data-estcuenta="' + esc(JSON.stringify(cuenta)) + '">Crear las ' + hist.length + ' historias de esta semana</button>' : '')
       + '</section>';
   }).join('') : '';
   cuerpo.innerHTML = '<div class="plan-seccion-cab"><h2>Estrategia orgánica</h2><span class="cont-sub">' + (e ? 'Creada ' + esc(String(e.creada_at || '').slice(0, 10)) + ' con ' + esc(e.modelo || 'el modelo local') : 'Todavía no hay una estrategia') + '</span></div>'
     + '<p class="cont-sub">Un plan de publicaciones con ganchos, ideas y medidas, armado con el modelo grande de la PC y los datos reales del negocio. No publica nada: usted decide.</p>'
+    + (CRM_WEB_RECUPERADO ? '<p class="cont-sub">Generar la estrategia y crear sus historias todavía no está abierto en este servidor.</p>' : '')
     + barra
     + (ESTR.error ? '<div class="cont-aviso" role="alert">' + esc(ESTR.error) + '</div>' : '')
     + (ESTR.cargando ? '<p class="cfgnota">Cargando…</p>' : '')
@@ -20884,7 +20909,7 @@ async function investigaTendencias(){
   const canalesIdea = CONT.canales.filter(c => c.id !== 'paquete_grupos');
   const NOMBRE_CAT = { xv: 'Quince', cumpleanos: 'Cumpleaños', graduacion: 'Graduación', embarazadas: 'Embarazo', infantil: 'Infantil' };
   cuerpo.innerHTML = '<p class="cfgnota">El agente usa la IA local para proponer <b>temporadas, fechas de calendario e ideas evergreen</b> de las próximas semanas que sirven para tus sesiones. No consulta Internet ni presenta una moda como actual sin una fuente verificada. '
-    + 'Cada idea respeta tus reglas (sin precios, descuentos ni cupos inventados). «Usar idea» arma los creativos con tus fotos y quedan por aprobar.</p>'
+    + 'Cada idea respeta tus reglas (sin precios, descuentos ni cupos inventados). ' + (CRM_WEB_RECUPERADO ? 'Crear creativos desde una idea todavía no está abierto en este servidor.' : '«Usar idea» arma los creativos con tus fotos y quedan por aprobar.') + '</p>'
     + '<div class="cont-acc" style="margin:0 0 12px"><button type="button" class="btn-solido" data-cinvestiga="1"' + (CONT.investigando ? ' disabled' : '') + '>' + (CONT.investigando ? 'Investigando… (hasta un par de minutos)' : (t ? 'Investigar de nuevo' : 'Investigar temporadas y tendencias')) + '</button>'
     + (t && t.fecha ? '<span class="cont-sub" style="align-self:center">Última investigación: ' + esc(t.fecha) + '</span>' : '') + '</div>'
     + (CONT.tendenciaError ? '<p class="cont-aviso" role="alert">' + esc(CONT.tendenciaError) + '</p>' : '')
@@ -21113,7 +21138,7 @@ function pintaEstilos(cuerpo){
     + (admin && !['base','v6'].includes(e.origen) ? '<button type="button" class="btn-linea" data-cestilo="borrar" data-id="' + esc(e.id) + '" aria-label="Borrar estilo">×</button>' : '') + '</div>'
     + '</div></div>';
   const activos = CONT.estilos.filter(e => e.activo).length;
-  cuerpo.innerHTML = '<div class="plan-seccion-cab"><h2>Plantillas</h2><span class="cont-sub">' + activos + ' activas</span></div><p class="cfgnota">' + (CRM_WEB_RECUPERADO ? 'Crear plantillas desde una referencia o con IA todavía no está abierto en este servidor.' : 'Usa una referencia para definir la composición, o explora estilos con IA.') + '</p>'
+  cuerpo.innerHTML = '<div class="plan-seccion-cab"><h2>Plantillas</h2><span class="cont-sub">' + activos + ' activas</span></div><p class="cfgnota">' + (CRM_WEB_RECUPERADO ? 'Crear plantillas desde una referencia o con IA todavía no está abierto en este servidor, ni encenderlas, apagarlas o borrarlas.' : 'Usa una referencia para definir la composición, o explora estilos con IA.') + '</p>'
     + (CONT.amandine ? '' : '<p class="cont-aviso">El servidor todavía no tiene la Amandine (la copia la PC al desplegar): mientras tanto las muestras salen con Marcellus.</p>')
     + (CONT.ref ? '<div class="cont-form" role="status"><b>Referencia analizada: ' + esc(CONT.ref.nombre) + '</b>' + lecturaReferenciaHtml(CONT.ref.analisis, true) + '</div>' : '')
     + '<div class="plan-seccion-cab"><h3>Tus plantillas</h3><label class="plan-vistas">Categoría de la muestra<select data-cmuestracategoria="1" aria-label="Categoría de la muestra">'+CONT_CATEGORIAS.map(([id,t])=>'<option value="'+id+'"'+(CONT.muestraCategoria===id?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label></div><div class="estilos">' + CONT.estilos.map(tarjeta).join('') + '</div>'
@@ -25102,7 +25127,7 @@ function pintaPaquete(cuerpo){
       + '<button type="button" class="btn-solido" data-ccopia="' + esc(a.id) + '">Copiar texto</button><button type="button" class="btn-linea" data-cdescarga="' + esc(a.id) + '">Descargar cuadrado</button></div></div></div>').join('')
       : '<p class="cfgnota">Los cuadrados del set aparecen aquí después de aprobarlos.</p>')
     + (ROL_ACTUAL === 'admin' ? lotes.map((id,i) => '<form class="cont-form" data-cpautanavidad="' + esc(id) + '"><h4>Preparar pauta del lote ' + (i+1) + '</h4><div class="fila"><label>Presupuesto total máximo (USD)<input name="presupuesto_usd" type="number" min="1" step="0.01" required></label><label>Inicio (La Romana)<input name="desde" type="date" required></label><label>Último día<input name="hasta" type="date" required></label></div><div class="cont-acc"><button class="btn-solido" type="submit">Crear campaña pausada en Meta</button></div><p class="cfgnota" data-pautaresultado aria-live="polite"></p></form>').join('') : '')
-    + '<h3>Paquete del día para grupos</h3><p class="cfgnota">El paquete es el flyer y el texto del día para <b>Marketplace y tus grupos de Facebook</b>. Facebook no permite publicar ahí desde un programa, así que lo publicas tú: abre el grupo, pega el texto, sube la imagen y marca «Ya publiqué». '
+    + '<h3>Paquete del día para grupos</h3><p class="cfgnota">El paquete es el flyer y el texto del día para <b>Marketplace y tus grupos de Facebook</b>. Facebook no permite publicar ahí desde un programa, así que lo publicas tú: abre el grupo, pega el texto' + (CRM_WEB_RECUPERADO ? ' y sube la imagen. Anotar publicaciones y agregar grupos todavía no está abierto en este servidor. ' : ', sube la imagen y marca «Ya publiqué». ')
     + 'Los grupos que llevan más tiempo sin publicación salen primero, para que ninguno se quede atrás. Lee las reglas de cada grupo: muchos no aceptan anuncios.</p>'
     + (pieza ? '<div class="cont">' + (pieza.miniatura ? '<img class="cont-mini" src="' + esc(pieza.miniatura) + '" alt="" data-cver="' + esc(pieza.id) + '">' : '')
       + '<div class="cont-cuerpo"><div class="cont-cab"><b>' + esc(contDia(pieza.fecha)) + '</b><span>' + esc(pieza.categoria || '') + '</span></div><div class="cont-texto" style="max-height:none">' + esc(pieza.texto) + '</div>'
@@ -25119,7 +25144,7 @@ function pintaPaquete(cuerpo){
 }
 function pintaFechasNicho(cuerpo){
   cuerpo.innerHTML = '<p class="cfgnota">Las fechas del nicho que ya entraron en su ventana de publicación (festividades de República Dominicana y de la fotografía). Las marcadas «revisar» son enfoques que debes confirmar. '
-    + 'Puedes apagar las que no te sirven y agregar las tuyas (aniversario del estudio, una promoción que tú hayas autorizado).</p>'
+    + (CRM_WEB_RECUPERADO ? 'Apagar, agregar o quitar fechas todavía no está abierto en este servidor.' : 'Puedes apagar las que no te sirven y agregar las tuyas (aniversario del estudio, una promoción que tú hayas autorizado).') + '</p>'
     + (CONT.calendario.length ? CONT.calendario.map(e => '<div class="cont-evento"><b>' + esc(contDia(e.fecha)) + '</b><span>' + esc(e.nombre) + '</span><small>' + (e.faltan === 0 ? 'hoy' : 'en ' + e.faltan + ' d') + (e.revisar ? ' · revisar' : '') + '</small>'
       + (e.base !== 'propia' ? '<button type="button" class="btn-linea" data-cquitaev="' + esc(e.base) + '" style="margin-left:auto">No me sirve</button>' : '') + '</div>').join('') : '<p class="cfgnota">No hay fechas cerca.</p>')
     + (CONT.quitadas.length ? '<p class="cont-sub" style="margin-top:10px">Apagadas: ' + CONT.quitadas.map(b => esc(b) + ' <button type="button" class="btn-linea" data-crestaura="' + esc(b) + '">Volver a encender</button>').join(' · ') + '</p>' : '')
@@ -25992,11 +26017,11 @@ function pintaCatalogoCaja(){
   const r = CATCAJA.datos; const cuerpo = $('cotzCuerpo'); if (!cuerpo) return;
   pintaFiltrosCotz();
   if (!r) return void cargaCatalogoCaja();
-  const admin = ROL_ACTUAL === 'admin';
+  const admin = ROL_ACTUAL === 'admin', cambia = admin && !CRM_WEB_RECUPERADO;
   const chip = k => '<span class="cotz-est ' + ((CONF_CATCAJA[k] || [])[1] || '') + '">' + esc((CONF_CATCAJA[k] || [k])[0]) + '</span>';
   const opcion = (p, sel) => '<option value="' + esc(p.id) + '"' + (p.id === sel ? ' selected' : '') + '>' + esc(p.nombre + ' · ' + cotzDinero(p.precio)) + '</option>';
   const elige = (tipo, clave, actual, candidatos, todos, conf) => {
-    if (!admin || NEGOCIO === 'plaza-artesanal') return '';
+    if (!cambia || NEGOCIO === 'plaza-artesanal') return '';
     const vistos = new Set(); const lista = [...(candidatos || []), ...(todos || [])].filter(p => p && !vistos.has(p.id) && vistos.add(p.id));
     return '<select data-cmapa="1" data-tipo="' + tipo + '" data-clave="' + esc(clave) + '" aria-label="Producto de la Caja para ' + esc(clave) + '" style="max-width:100%">'
       + '<option value="">Automático (lo elige el CRM)</option>'
@@ -26011,7 +26036,7 @@ function pintaCatalogoCaja(){
     + '<td>' + (x.caja ? esc(cotzDinero(x.caja.precio)) + (x.difiere ? '<br><small style="color:var(--bad)">la web dice ' + esc(cotzDinero(x.precio_web)) + '</small>' : '') : '') + '</td>'
     + '<td>' + chip(x.confianza) + '</td><td>' + elige('combo', x.clave, x.caja ? x.caja.id : (x.confianza === 'ninguno' && x.fijado ? 'ninguno' : ''), x.candidatos, r.combos_caja, x.confianza) + '</td></tr>';
   const tabla = (titulo, filas, nota) => '<h3 style="margin:16px 0 6px">' + titulo + '</h3>' + (nota ? '<p class="cfgnota">' + nota + '</p>' : '')
-    + (filas ? '<div style="overflow-x:auto"><table class="cotz-tabla" style="width:100%"><thead><tr><th>En el cotizador</th><th>Producto de la Caja</th><th>Precio</th><th></th><th>' + (admin ? 'Cambiar' : '') + '</th></tr></thead><tbody>' + filas + '</tbody></table></div>' : '<p class="cfgnota">Nada.</p>');
+    + (filas ? '<div style="overflow-x:auto"><table class="cotz-tabla" style="width:100%"><thead><tr><th>En el cotizador</th><th>Producto de la Caja</th><th>Precio</th><th></th><th>' + (cambia ? 'Cambiar' : '') + '</th></tr></thead><tbody>' + filas + '</tbody></table></div>' : '<p class="cfgnota">Nada.</p>');
   const combosMal = (r.combos || []).filter(x => !x.caja || x.difiere || x.confianza === 'media');
   const combosBien = (r.combos || []).filter(x => !combosMal.includes(x));
   cuerpo.innerHTML = '<div class="cotz-barra"><label style="display:' + (NEGOCIO === 'plaza-artesanal' ? 'none' : 'flex') + ';gap:6px;align-items:center;font-size:13px">Sucursal <select data-ccatsuc="1"><option value="' + NEGOCIO_PRINCIPAL + '"' + (CATCAJA.sucursal === NEGOCIO_PRINCIPAL ? ' selected' : '') + '>Central</option>'
@@ -26019,7 +26044,7 @@ function pintaCatalogoCaja(){
     + '<button type="button" class="btn-linea" data-ccatrecarga="1">Volver a leer la Caja</button>'
     + '<small class="cont-sub">' + esc((r.productos_leidos || 0) + ' productos leídos' + (r.leido_at ? ' · ' + new Date(r.leido_at).toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' }) : '')) + '</small></div>'
     + '<p class="cfgnota">El cotizador solo usa productos de la Caja de cada sucursal (lo que su Caja no tiene, de la central). <b>Nada se inventa:</b> una pieza que la Caja no tiene sale «por confirmar» y un combo de la web que no está en la Caja no se ofrece. '
-    +   'Si cambias un precio o un producto en la Caja, se ve aquí y en la siguiente cotización.' + (admin ? ' Si el CRM eligió mal, fija el producto correcto en «Cambiar».' : '') + '</p>'
+    +   'Si cambias un precio o un producto en la Caja, se ve aquí y en la siguiente cotización.' + (cambia ? ' Si el CRM eligió mal, fija el producto correcto en «Cambiar».' : admin ? ' Cambiar qué producto se usa todavía no está abierto en este servidor.' : '') + '</p>'
     + ((r.anomalias || []).length ? '<div class="cotz" style="border-color:var(--bad)"><b>Revisa en la Caja</b><ul class="cotz-lineas">' + r.anomalias.map(a => '<li>' + esc(a.texto) + '</li>').join('') + '</ul></div>' : '')
     + tabla('Piezas sueltas', (r.piezas || []).map(filaPieza).join('') + (r.faltan || []).map(filaFalta).join(''), 'Cuadros, fotos, fotos digitales, llaveros, tazas y fondos: el producto de la Caja que se usa para cotizarlos.')
     + tabla('Combos que hay que revisar (' + combosMal.length + ')', combosMal.map(filaCombo).join(''), 'El contenido del combo sale de la web; el precio y el producto, de la Caja.')
@@ -26444,7 +26469,7 @@ function lineasMarketing(a, canal, id = ''){
 function chatsDeLineaMarketing(p, linea){
   const l = p?.audiencia?.por_linea?.[linea] || {}, ids = Array.isArray(l.ids) ? l.ids : [];
   const titulo = (linea === 'oficial' ? 'Número oficial' : 'Segundo número (5644)') + ' · ' + Number(l.total || 0) + ' chats';
-  if (!ids.length) return abreModal('<h2>' + esc(titulo) + '</h2><p class="bajada">Esta propuesta se analizó antes de que guardáramos la lista de chats. Pulsa «Analizar ahora» en Campañas y vuelve a tocar el número.</p><div class="acciones"><button type="button" class="btn-linea" data-cerrar>Cerrar</button></div>');
+  if (!ids.length) return abreModal('<h2>' + esc(titulo) + '</h2><p class="bajada">Esta propuesta se analizó antes de que guardáramos la lista de chats.' + (CRM_WEB_RECUPERADO ? '' : ' Pulsa «Analizar ahora» en Campañas y vuelve a tocar el número.') + '</p><div class="acciones"><button type="button" class="btn-linea" data-cerrar>Cerrar</button></div>');
   const filas = ids.map((id) => { const c = buscaConv(id);
     return c ? '<li><button type="button" class="mk-chat" data-mkchat="' + esc(id) + '"><b>' + esc(nombreDe(c)) + '</b><span>' + esc(String(c.last_message_preview || c.last_inbound_preview || '').slice(0, 90)) + '</span><small>' + esc(cuantoHace(c.last_message_at)) + '</small></button></li>'
       : '<li><span class="mk-chat ausente"><b>Chat ' + esc(String(id).slice(-6)) + '</b><span>No está entre las conversaciones cargadas en este panel.</span></span></li>'; }).join('');
@@ -26543,7 +26568,7 @@ function pintaMarketing(){
     : MK.ultima ? 'Analizó ' + esc(cuantoHace(MK.ultima)) + ' · ' + nuevas.length + (nuevas.length === 1 ? ' propuesta' : ' propuestas')
     : 'Todavía no ha analizado nada';
   c.innerHTML = '<section class="mk"><div class="mk-cabecera"><div><h2>Agente de marketing</h2>'
-    + '<p>Analiza tus conversaciones y ventas cada mañana y te propone qué campaña hacer. <b>No envía nada</b> hasta que tú lo apruebes.</p>'
+    + '<p>Analiza tus conversaciones y ventas cada mañana y te propone qué campaña hacer. <b>No envía nada</b> hasta que tú lo apruebes.' + (CRM_WEB_RECUPERADO ? ' Analizar, descartar o reabrir todavía no está abierto en este servidor.' : '') + '</p>'
     + '<small class="mk-est">' + estado + '</small></div>'
     + '<button class="btn-linea" data-mkacc="analizar"' + (MK.activo ? '' : ' disabled') + '>Analizar ahora</button></div>'
     + (MK.resumen ? '<div class="mk-resumen"><b>Lo que ve la IA</b><p>' + esc(MK.resumen) + '</p></div>' : '')
@@ -29740,7 +29765,7 @@ function abreEtiquetasBarra(){
     const marcadas = [...$('modal').querySelectorAll('.etqlista input:checked')].map(i => i.value);
     const boton = $('etqGuardar');
     boton.disabled = true;
-    const ok = await guardaAjuste('etiquetas_filtro', marcadas.join(','));
+    const ok = await guardaEtiquetasBarra(marcadas);
     boton.disabled = false;
     // Solo se cierra si guardo. Cerrar pase lo que pase es lo que hizo creer que las reglas
     // del negocio se habian guardado cuando no.
@@ -30159,6 +30184,14 @@ function etiquetaDe(c){
 }
 
 function montaPlanificacion(){
+  // Con el servidor recuperado solo se podría listar hilos (ni abrirlos, ni escribir, ni guardar reglas): #planning solo lo explica.
+  if (CRM_WEB_RECUPERADO) {
+    if (!montadas.has('planning')) {
+      montadas.add('planning');
+      hueco('planning', '<div class="hoja"><p class="cont-aviso" role="status">El asistente todavía no está abierto en este servidor: abre cada chat y escríbele desde ahí.</p></div>');
+    }
+    return;
+  }
   if (montadas.has('planning')) { pintaContexto(); pintaHilos(); return; }
   montadas.add('planning');
   hueco('planning',
@@ -30605,7 +30638,8 @@ function opcionesHilo(id){
 // reciente que tenga, o uno nuevo). Es la unica via por la que un chat llega al asistente, y
 // es explicita: abrir un chat en Conversaciones ya no cambia el contacto de ningun hilo.
 async function preguntaAlAsistente(c, texto = ''){
-  if (!c) return;
+  // Con el servidor recuperado el asistente no abre hilos: el chat ya quedó abierto y no se cambia de pantalla.
+  if (!c || CRM_WEB_RECUPERADO) return;
   // Una conversacion ignorada no se le cuenta al asistente: sus mensajes viajan a Google para
   // armar el contexto, y eso es justo lo que el dueño pidio evitar con la familia, sus propios
   // numeros y los colegas. El servidor tambien lo rechaza (409 conversacion_ignorada); aqui se
@@ -31299,6 +31333,8 @@ onAuthStateChanged(auth, async u => {
   // El historial se carga solo al entrar. No hay boton de "actualizar": la escucha
   // en vivo trae los cambios sin que nadie tenga que pedirlos.
   if (vistaHabilitada('conversations')) escuchaConversaciones();
+  // La barra de etiquetas guardada se lee al entrar, sin esperar a que se abra la Agenda o Configuración.
+  if (CRM_WEB_RECUPERADO && NEGOCIO === NEGOCIO_PRINCIPAL) void cargaAjustesPropios();
   // El estado de la linea llega en vivo y para cualquier rol. Antes se pedia una vez al entrar,
   // solo le contestaba a un admin, y cambiar algo en el puente obligaba a recargar.
   escuchaLineaQr();

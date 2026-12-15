@@ -574,7 +574,7 @@ test('una cita de la Caja se ve en la Agenda con nombre y combo: semana, día y 
         selected_combo_name:'Combo Uno + Combo Dos',scheduled_at:'2026-12-20T19:00:00.000Z',session_status:'confirmada',reservation_status:'confirmado'}],
       $:()=>cuerpo,esc:v=>String(v??''),nombreDe:c=>c.customer_name,citasGoogle:()=>[],graficaAgendaHtml:()=>'',
       LEYENDA_AGENDA:[],estadoCita,puntosDelDia});
-    runInContext([html.match(/\nconst soloDiaAg = .*\n/)[0].replace('const ','var '),...['instanteRD','instanteAg','diaAg','claveDiaAg','mismoDia','horaAg','citasDe','filasAgenda','nombreCita','posibleDuplicada','filaCita',
+    runInContext([html.match(/\nconst soloDiaAg = .*\n/)[0].replace('const ','var '),...['instanteRD','instanteAg','diaAg','claveDiaAg','mismoDia','horaAg','citasDe','filasAgenda','nombreCita','posibleDuplicada','diaYaPasado','filaCita',
       'navAgenda','pintaAgendaSemana','pintaAgendaDia','pintaAgendaCalendario'].map(funcion),
       html.match(/\nconst porHoraAg = .*\n/)[0].replace('const ','var ')].join('\n'),context);
     for (const vista of ['pintaAgendaSemana','pintaAgendaDia','pintaAgendaCalendario']) {

@@ -63,7 +63,7 @@ export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, prob
       + '<input type="checkbox" ' + attr + (marca ? ' checked' : '') + (motivo ? ' disabled' : '') + '></label>';
     r.querySelector('.ep-redes').innerHTML = '<label class="ep-red">' + svg('whatsapp') + '<span><b>WhatsApp · Estado</b><small>'
       + (S.error ? esc(S.error) : n == null ? 'Contando contactos…' : n.toLocaleString('en-US') + (n === 1 ? ' contacto' : ' contactos') + (S.conteo.listo ? '' : ' · sale al reconectar WhatsApp')) + '</small></span><input type="checkbox" checked disabled></label>'
-      + (S.tipo === 'foto' ? REDES.map(x => { const m = motivoDeRed(x, S); return fila(x.red, x.nombre, x.como, !m && S.marcadas.has(x.id), m, 'data-ep-red="' + x.id + '"'); }).join('') : '');
+      + (S.tipo === 'foto' ? REDES.filter(x => x.red !== 'tiktok' || S.redes?.tiktok?.lista).map(x => { const m = motivoDeRed(x, S); return fila(x.red, x.nombre, x.como, !m && S.marcadas.has(x.id), m, 'data-ep-red="' + x.id + '"'); }).join('') : '');
     const total = 1 + (S.tipo === 'foto' ? puestas().length : 0), b = r.parentElement.querySelector('[data-ep-publica]');
     b.disabled = S.ocupado || !n || Boolean(S.error);
     b.textContent = S.ocupado ? 'Preparando…' : total > 1 ? 'Publicar en ' + total + ' sitios' : 'Publicar';

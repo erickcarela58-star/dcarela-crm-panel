@@ -48,14 +48,15 @@ export function estadoCita(x, { pasada = () => false } = {}) {
   if (s === 'cancelada') return { clase: 'fuera', texto: 'Cancelada' };
   if (s === 'no_asistio') return { clase: 'fuera', texto: 'No asistió' };
   if (!x.firme || s === 'por_confirmar') return { clase: 'espera', texto: 'Por confirmar' };
-  return { clase: 'firme', texto: 'Confirmada', sinMarcar: pasada(x.iso) };
+  // El amarillo es para lo que todavía no llega; si ya pasó y nadie lo marcó, queda en gris.
+  return pasada(x.iso) ? { clase: 'espera', texto: 'Ya pasó, sin marcar', sinMarcar: true } : { clase: 'firme', texto: 'Confirmada', sinMarcar: false };
 }
 export const LEYENDA_AGENDA = [['hecha', 'Realizada'], ['firme', 'Confirmada'], ['espera', 'Por confirmar']];
 
 const PUNTOS_POR_DIA = 12;
-export function puntosDelDia(citas, { esc, hora, nombre }) {
+export function puntosDelDia(citas, { esc, hora, nombre, pasada }) {
   const dibujo = citas.slice(0, PUNTOS_POR_DIA).map(x => {
-    const cuando = x.tipo === 'google' && x.todoElDia ? 'todo el día' : hora(x.iso) || 'sin hora', e = estadoCita(x);
+    const cuando = x.tipo === 'google' && x.todoElDia ? 'todo el día' : hora(x.iso) || 'sin hora', e = estadoCita(x, { pasada });
     return '<i class="' + e.clase + '" title="' + esc(cuando + ' · ' + (x.tipo === 'google' ? x.g?.titulo || 'Google' : nombre(x.c)) + ' · ' + e.texto) + '"></i>';
   }).join('');
   return '<span class="agpuntos">' + dibujo + (citas.length > PUNTOS_POR_DIA ? '<em>+' + (citas.length - PUNTOS_POR_DIA) + '</em>' : '') + '</span>';
