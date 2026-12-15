@@ -3830,7 +3830,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
 <link rel="stylesheet" href="./crm-rediseno.css?v=531">
-<link rel="stylesheet" href="./crm-chat.css?v=523">
+<link rel="stylesheet" href="./crm-chat.css?v=544">
 <link rel="stylesheet" href="./config-view.css?v=513">
 <script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=529","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=529","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=529"}}</script>
 </head>
@@ -5084,7 +5084,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-15-crm-v543-pendientes';
+const VERSION_CARGADA = '2026-12-15-crm-v544-chat-ayudas';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -8044,13 +8044,18 @@ function menuAdjuntar(c){
 // El cuadro crece con el texto; con una sola línea vuelve a su alto.
 function ajustaCajaTexto(){
   const caja = $('texto'); if (!caja) return;
-  // Al abrir o cerrar la ficha cambia el ancho y el alto debe recalcularse.
+  const marco = caja.closest('.caja-msg') || caja;
+  // Al abrir o cerrar la ficha cambia el ancho y hay que recalcular. Se vigila el cuadro: su ancho no cambia al mover los iconos.
   if (!caja.vigilaAncho && window.ResizeObserver) {
-    let ancho = caja.clientWidth;
-    caja.vigilaAncho = new ResizeObserver(() => { if (caja.clientWidth !== ancho) { ancho = caja.clientWidth; ajustaCajaTexto(); } });
-    caja.vigilaAncho.observe(caja);
+    let ancho = marco.clientWidth;
+    caja.vigilaAncho = new ResizeObserver(() => { if (marco.clientWidth !== ancho) { ancho = marco.clientWidth; ajustaCajaTexto(); } });
+    caja.vigilaAncho.observe(marco);
   }
+  // Como WhatsApp: con varias líneas el texto usa todo el ancho y los iconos bajan a su fila. Se decide siempre con el
+  // ancho estrecho (iconos al lado); si se decidiera con el ancho completo, saltaría entre las dos formas.
+  marco.classList.remove('multilinea');
   caja.style.height = 'auto';
+  marco.classList.toggle('multilinea', !!caja.value && caja.scrollHeight > 48); // una fila mide 38 px; dos, 58
   if (caja.value) caja.style.height = Math.min(caja.scrollHeight, 160) + 'px';
 }
 function cierraAdjuntar(){
@@ -31154,7 +31159,7 @@ const AYUDAS = {
 };
 // Ayuda tipo Photoshop (12/10): al dejar el cursor quieto sobre una OPCION DEL MENU (o sobre el «?» de la pantalla) sale una tarjeta oscura con el video de la
 // accion arriba y debajo su nombre, una definicion corta, «Mas informacion» y «Ver video rapido» (el mismo video en grande). Si no hay video, no se enseña un hueco.
-function fuentesDeAyuda(id){ return '<source src="ayudas/' + id + '.webm" type="video/webm"><source src="ayudas/' + id + '.mp4" type="video/mp4">'; }
+function fuentesDeAyuda(id){ return '<source src="ayudas/' + id + '.webm?v=544" type="video/webm"><source src="ayudas/' + id + '.mp4" type="video/mp4">'; }
 function abreVideoAyuda(id){
   const a = AYUDAS[id]; if (!a) return;
   const m = abreModal('<div class="mtapa"><b>' + esc(a[0]) + '</b><span class="mod-nota">Así se usa, paso a paso</span><button class="cerrarm" data-cerrar>×</button></div>'

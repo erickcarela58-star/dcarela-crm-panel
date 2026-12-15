@@ -38,6 +38,10 @@
 #adjMas[aria-expanded="true"] svg{transform:rotate(45deg)}
 .escribir .caja-msg textarea,.escribir .caja-msg textarea:focus{flex:1 1 0;min-width:0;height:38px;min-height:38px;max-height:160px;padding:9px 8px;
   border:0;border-radius:0;background:transparent;box-shadow:none;outline:0;font-size:15px;line-height:20px}
+/* Varias líneas: como WhatsApp, el texto usa todo el ancho y los iconos bajan a su propia fila. */
+.caja-msg.multilinea:has(textarea:not(:placeholder-shown)){flex-wrap:wrap}
+.caja-msg.multilinea:has(textarea:not(:placeholder-shown)) textarea{order:-1;flex:0 0 100%}
+.caja-msg.multilinea:has(textarea:not(:placeholder-shown)) .adjuntos{margin-right:auto}
 .caja-msg .enviar{width:38px;height:38px;background:var(--ink);color:var(--on-ink)}
 .caja-msg .enviar:hover:not(:disabled){background:var(--ink);opacity:.88}
 /* Vacío: micrófono. Con texto o archivos: enviar. */
