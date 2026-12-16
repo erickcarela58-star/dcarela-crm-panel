@@ -8299,7 +8299,7 @@ function cableaEnvioManualWeb(c){
         const detalle=r.estado==='sin_confirmar'?'Sin confirmar. Pulsa Enviar otra vez: no se duplica.'
           :r.estado==='no_salio'?'No salió: '+r.error+'.':r.error;
         a.estado='error';a.error=String(detalle).slice(0,160);a.reintentable=true;
-        show(detalle);avisa('No se pudo enviar el archivo',detalle);
+        show(detalle);avisa(r.estado==='sin_confirmar'?'Envío sin confirmar':'No se pudo enviar el archivo',detalle);
         break;
       }
       // Un audio no lleva pie: el texto sale aparte, después de los archivos.
@@ -8390,7 +8390,7 @@ function avisaEnvioWeb(que, r){
   avisa(que + ': en cola', 'Sale en unos segundos. No lo repitas.');
 }
 function informaAvisoDeReserva(r){
-  if (!r?.ok) return avisa('La cita se guardó; el aviso no salió', traduceErrorMeta(r?.error || 'Sin respuesta del servidor', r?.code));
+  if (!r?.ok) return avisa(r?.code === 'meta_sin_confirmar' ? 'La cita se guardó; aviso sin confirmar' : 'La cita se guardó; el aviso no salió', traduceErrorMeta(r?.error || 'Sin respuesta del servidor', r?.code));
   if (r.status === 'review') return avisa('La cita se guardó; aviso sin confirmar', 'Revisa WhatsApp antes de repetirlo.');
   if (r.status === 'queued' || r.status === 'sending') return avisa('La cita se guardó; aviso en curso', 'El puente aún no confirmó la salida. No lo repitas.');
   if (r.status === 'expired' || r.status === 'canceled') return avisa('La cita se guardó; el aviso no salió', 'El despacho venció o se canceló.');
@@ -9969,7 +9969,7 @@ async function vaciaPendientes(){
       if (!r.ok && r.red) { setTimeout(vaciaPendientes, 15000); break; }      // sigue sin red de verdad: se reintenta luego
       PENDIENTES.shift(); guardaPendientes();
       if (r.ok) { if (porPuente) apuntaEnviando({ conv: p.conv, tipo: 'text', body: p.texto }); }
-      else avisa('Un mensaje pendiente no salió', nombreDe(c) + ': ' + traduceErrorMeta(r.error, r.code));
+      else avisa(tituloFalloEnvio(r.code, 'Un mensaje pendiente no salió'), nombreDe(c) + ': ' + traduceErrorMeta(r.error, r.code));
     }
   } finally {
     VACIANDO_PENDIENTES = false; pintaBannerRed();

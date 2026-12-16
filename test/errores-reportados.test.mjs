@@ -315,3 +315,14 @@ test('el botón de ayuda solo se ve donde hay ayuda', () => {
   assert.match(html, /addEventListener\('dcarela-vista'/);
   assert.match(fn('ve'), /dispatchEvent\(new CustomEvent\('dcarela-vista'\)\)/);
 });
+
+test('el aviso de reserva y la cola pendiente no dicen «no salió» si WhatsApp no confirmó', async () => {
+  const avisos = [];
+  const ctx = contexto({ avisa: (t, d) => avisos.push([t, d]), traduceErrorMeta: e => e }, fn('informaAvisoDeReserva'));
+  ctx.informaAvisoDeReserva({ ok: false, code: 'meta_sin_confirmar', error: 'WhatsApp no confirmó el envío.' });
+  ctx.informaAvisoDeReserva({ ok: false, code: '131047', error: 'Meta rechazó el envío' });
+  assert.equal(avisos[0][0], 'La cita se guardó; aviso sin confirmar');
+  assert.equal(avisos[1][0], 'La cita se guardó; el aviso no salió');
+  assert.match(html, /avisa\(tituloFalloEnvio\(r\.code, 'Un mensaje pendiente no salió'\)/);
+  assert.match(html, /avisa\(r\.estado==='sin_confirmar'\?'Envío sin confirmar':'No se pudo enviar el archivo',detalle\)/);
+});
