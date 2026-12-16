@@ -127,7 +127,7 @@ test('en lote y en Ajustes no se ofrecen desinterés, análisis con IA ni apagar
     exige([['[data-lote="desinteres"]', 'data-lote="desinteres"'], ['[data-lote="analizar"]', 'data-lote="analizar"'],
       ['[data-lote="apagar"]', 'data-lote="apagar"'], ['#anPrevia', 'id="anPrevia"'], ['#anLoteCfg', 'id="anLoteCfg"']], html);
     conserva(['[data-lote="atendido"]', '[data-lote="etq"]', '[data-lote="ignorar"]', '[data-lote="nada"]']);
-    assert.match(html, /crm-rediseno\.css\?v=531/);
+    assert.match(html, /crm-rediseno\.css\?v=547/);
     assert.match(trozo(html, 'function analisisCfg(){', 'async function pintaUsoAnalisis(){'), /CRM_WEB_RECUPERADO/);
   }
 });
@@ -334,7 +334,7 @@ test('el set navideño privado no ofrece crear el lote con el agente, y lo expli
 // Una función completa del panel, desde su cabecera hasta la llave que la cierra.
 const funcion = (html, cabecera) => trozo(html, cabecera, '\n}\n') + '\n}';
 
-test('no se ofrecen botones de Plantillas, iPhone, Planificador, Combos de la Plaza, marketing ni crear flyers', () => {
+test('no se ofrecen botones de Plantillas, iPhone, Planificador, Combos de la Plaza ni marketing', () => {
   for (const file of paginas) {
     const html = lee(file);
     exige([['#btnNuevaTpl', 'id="btnNuevaTpl"'], ['#btnSyncTpl', 'id="btnSyncTpl"'], ['[data-tihecha]', 'data-tihecha='], ['[data-tivuelve]', 'data-tivuelve='],
@@ -342,12 +342,11 @@ test('no se ofrecen botones de Plantillas, iPhone, Planificador, Combos de la Pl
       ['[data-cquitaev]', 'data-cquitaev='], ['[data-crestaura]', 'data-crestaura='], ['[data-cborraf]', 'data-cborraf='], ['[data-cidea]', 'data-cidea='],
       ['[data-cmbsucursal]', 'data-cmbsucursal='], ['[data-cmbsuc="plaza"]', "['plaza', 'Plaza Artesanal', 'whatsapp_plaza']"],
       ['[data-mkacc="analizar"]', 'data-mkacc="analizar"'], ['[data-mkacc="descartar"]', 'data-mkacc="descartar"'], ['[data-mkacc="reabrir"]', 'data-mkacc="reabrir"'],
-      ['[data-mkacc="desc"]', 'data-mkacc="desc"'], ['[data-mkacc="mant"]', 'data-mkacc="mant"'], ['[data-mkacc="descTodos"]', 'data-mkacc="descTodos"'],
-      ['[data-bpanel="flyer"]', 'data-bpanel="flyer"'], ['[data-hcrear]', 'data-hcrear=']], html);
+      ['[data-mkacc="desc"]', 'data-mkacc="desc"'], ['[data-mkacc="mant"]', 'data-mkacc="mant"'], ['[data-mkacc="descTodos"]', 'data-mkacc="descTodos"']], html);
     // Quitar un grupo sí lo admite el servidor; las campañas se quedan como estaban.
     conserva(['[data-cgquita]', '[data-mkacc="preparar"]', '[data-mkacc="meta"]', '[data-mkacc="ver"]', '[data-mkacc="linea"]',
-      '[data-bpanel="colab"]', '[data-cmuestra]', '[data-cmbsuc="central"]', '#btnRecargaTpl', '[data-tpl-propia]']);
-    assert.match(html, /crm-rediseno\.css\?v=531/);
+      '[data-bpanel="colab"]', '[data-bpanel="flyer"]', '[data-hcrear]', '[data-cmuestra]', '[data-cmbsuc="central"]', '#btnRecargaTpl', '[data-tpl-propia]']);
+    assert.match(html, /crm-rediseno\.css\?v=547/);
   }
 });
 
@@ -426,22 +425,24 @@ test('el catálogo de la Caja se lee, pero no ofrece cambiar el producto', () =>
   }
 });
 
-test('la estrategia se lee, pero no ofrece generarla ni crear sus historias', () => {
+test('la estrategia ofrece a administración generarla y crear sus historias', () => {
   for (const file of paginas) {
     const codigo = funcion(lee(file), 'function pintaEstrategia(cuerpo){');
-    const pinta = recuperado => {
+    const pinta = rol => {
       const cuerpo = { innerHTML:'' };
-      const context = createContext({ CRM_WEB_RECUPERADO:recuperado, ROL_ACTUAL:'admin', esc, cargaEstrategia(){},
+      const context = createContext({ CRM_WEB_RECUPERADO:true, ROL_ACTUAL:rol, esc, cargaEstrategia(){},
         ESTR_PILARES:{}, ESTR_RED:{}, ESTR_HISTORIAS:['xv'],
         ESTR:{ datos:{ pilares:[], medidas:[], semanas:[{ semana:1, foco:'XV', publicaciones:[{ dia:'lunes', canal:'ig', formato:'historia', categoria:'xv', gancho:'g', idea:'i' }] }] } } });
       runInContext(codigo, context);
       context.pintaEstrategia(cuerpo);
       return cuerpo.innerHTML;
     };
-    const cerrado = pinta(true);
-    assert.doesNotMatch(cerrado, /data-estgen|data-estcrear|id="estSem"/, file);
-    assert.match(cerrado, /Semana 1/);
-    assert.match(pinta(false), /data-estgen="1"[\s\S]*data-estcrear="1"/);
+    const admin = pinta('admin');
+    assert.match(admin, /id="estSem"[\s\S]*data-estgen="1"[\s\S]*data-estcrear="1"/, file);
+    assert.doesNotMatch(admin, /todavía no está abierto/);
+    const equipo = pinta('agent');
+    assert.doesNotMatch(equipo, /data-estgen|data-estcrear|id="estSem"/, file);
+    assert.match(equipo, /Semana 1/);
   }
 });
 

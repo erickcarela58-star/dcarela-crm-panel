@@ -3829,7 +3829,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
-<link rel="stylesheet" href="./crm-rediseno.css?v=531">
+<link rel="stylesheet" href="./crm-rediseno.css?v=547">
 <link rel="stylesheet" href="./crm-chat.css?v=544">
 <link rel="stylesheet" href="./config-view.css?v=513">
 <script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=529","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=529","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=529"}}</script>
@@ -5084,7 +5084,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-16-crm-v546-menos-consumo';
+const VERSION_CARGADA = '2026-12-16-crm-v547-historias-estrategia';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -19877,7 +19877,7 @@ function pintaBancoFlyers(cuerpo){
     + '.gal-badge{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(124,92,255,.2);color:#9b86ff;margin-left:6px;vertical-align:middle}.gal-lista{margin:8px 0 12px;padding-left:18px;font-size:13px}'
     + '.gal-redes{display:grid;grid-template-columns:1fr;margin-top:8px}.gal-red{display:flex;flex-direction:row;align-items:center;gap:12px;padding:9px 4px;border:0;border-top:1px solid var(--line2);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .12s}.gal-red:hover:not(:disabled){background:var(--hover)}.gal-red:disabled{opacity:.4;cursor:default}.gal-red b{font-size:14px;display:block}.gal-red small{font-size:11px;opacity:.65;display:block}.gal-red-txt{display:flex;flex-direction:column}.gal-red-ico{width:26px;height:26px;flex:none;display:block}.gal-red-ico svg{width:100%;height:100%}.gal-red-instagram{--c:#d62976}.gal-red-tiktok{--c:#111}.gal-red-whatsapp{--c:#25d366}.gal-red-facebook{--c:#1877f2}.gal-red-marketplace{--c:#0a7cff}.gal-red-ico svg *{fill:var(--c)!important}.gal-red-ico svg [stroke]{stroke:var(--c)!important;fill:none!important}.gal-red-ico svg circle[fill="#fff"]{fill:var(--c)!important}'
     + '.gal-form{margin:0 0 14px}@media (max-width:560px){.gal-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.gal-tabs{grid-template-columns:1fr}}</style>'
-    + '<header class="gal-cab"><div><h1>Banco de flyers</h1><p class="cont-sub">Todos los flyers creados en el CRM de D\' Carela Compufoto se organizan aquí.' + (CRM_WEB_RECUPERADO ? ' Crear flyers nuevos desde aquí todavía no está abierto en este servidor.' : '') + '</p></div>'
+    + '<header class="gal-cab"><div><h1>Banco de flyers</h1><p class="cont-sub">Todos los flyers creados en el CRM de D\' Carela Compufoto se organizan aquí.</p></div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">'
     + (admin ? '<button type="button" class="btn-linea" data-bpanel="colab">Nueva colaboración</button><button type="button" class="btn-solido" data-bpanel="flyer">+ Crear nuevo flyer</button>' : '') + '</div></header>'
     + '<div class="gal-herr"><label class="gal-busca"><span aria-hidden="true">⌕</span><input id="galQ" type="search" placeholder="Buscar flyer por título, categoría o descripción…" value="' + esc(BANCO.q) + '"><kbd>Ctrl + K</kbd></label>'
@@ -19991,7 +19991,7 @@ function pintaEstrategia(cuerpo){
   if (!ESTR.datos && !ESTR.cargando && !ESTR.error && !ESTR.generando) void cargaEstrategia();
   const e = ESTR.datos, admin = ROL_ACTUAL === 'admin';
   const barra = '<div class="cont-acc" style="flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0">'
-    + (admin && !CRM_WEB_RECUPERADO ? '<label class="cont-sub">Semanas <select id="estSem"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>'
+    + (admin ? '<label class="cont-sub">Semanas <select id="estSem"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>'
       + '<button type="button" class="btn-solido" data-estgen="1"' + (ESTR.generando ? ' disabled' : '') + '>' + (ESTR.generando ? 'Pensando… (hasta 2 minutos)' : 'Generar estrategia') + '</button>' : '')
     + '</div>';
   const pilares = e ? '<div class="cont-acc" style="flex-wrap:wrap;gap:6px">' + e.pilares.map(p => '<span class="cont-marca" title="' + esc(p.objetivo) + '">' + esc(ESTR_PILARES[p.nombre] || p.nombre) + ' · ' + p.porcentaje + '%</span>').join('') + '</div>' : '';
@@ -20002,12 +20002,11 @@ function pintaEstrategia(cuerpo){
       + '<div style="overflow-x:auto"><table class="cont-sub" style="width:100%;border-collapse:collapse"><thead><tr><th align="left">Día</th><th align="left">Red</th><th align="left">Formato</th><th align="left">Gancho</th><th align="left">Idea</th></tr></thead><tbody>'
       + s.publicaciones.map(p => '<tr><td>' + esc(p.dia) + '</td><td>' + esc(ESTR_RED[p.canal] || p.canal) + '</td><td>' + esc(p.formato.replace('_', ' ')) + ' · ' + esc(p.categoria) + '</td><td><b>' + esc(p.gancho) + '</b></td><td>' + esc(p.idea) + '</td></tr>').join('')
       + '</tbody></table></div>'
-      + (admin && !CRM_WEB_RECUPERADO && hist.length ? '<button type="button" class="btn-linea" style="margin-top:8px" data-estcrear="' + s.semana + '" data-estcuenta="' + esc(JSON.stringify(cuenta)) + '">Crear las ' + hist.length + ' historias de esta semana</button>' : '')
+      + (admin && hist.length ? '<button type="button" class="btn-linea" style="margin-top:8px" data-estcrear="' + s.semana + '" data-estcuenta="' + esc(JSON.stringify(cuenta)) + '">Crear las ' + hist.length + ' historias de esta semana</button>' : '')
       + '</section>';
   }).join('') : '';
   cuerpo.innerHTML = '<div class="plan-seccion-cab"><h2>Estrategia orgánica</h2><span class="cont-sub">' + (e ? 'Creada ' + esc(String(e.creada_at || '').slice(0, 10)) + ' con ' + esc(e.modelo || 'el modelo local') : 'Todavía no hay una estrategia') + '</span></div>'
     + '<p class="cont-sub">Un plan de publicaciones con ganchos, ideas y medidas, armado con el modelo grande de la PC y los datos reales del negocio. No publica nada: usted decide.</p>'
-    + (CRM_WEB_RECUPERADO ? '<p class="cont-sub">Generar la estrategia y crear sus historias todavía no está abierto en este servidor.</p>' : '')
     + barra
     + (ESTR.error ? '<div class="cont-aviso" role="alert">' + esc(ESTR.error) + '</div>' : '')
     + (ESTR.cargando ? '<p class="cfgnota">Cargando…</p>' : '')
