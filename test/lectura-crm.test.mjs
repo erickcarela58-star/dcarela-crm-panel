@@ -115,6 +115,7 @@ function fixture({historical=false} = {}) {
   const actions = [], reintentos = new Map();
   const context = createContext({
     CRM_WEB_RECUPERADO:true, sel:{ ...chat }, MSGS:[], document:{ hidden:false }, vistaActual:'conversations',
+    chatTapado:()=>false,
     NEGOCIO:'dcarela', escuchaMsgId:chat.id, msgsDesdeServidor:false, auth:{ currentUser:{} },
     rosterCrmWeb:{ rows }, sucursalEnConsulta:branch=>branch!=='dcarela',
     buscaConv:id=>id===documentId?chat:null, pintaCuentas(){}, pintaChats(){}, pintaMensajes(){}, pintaComboCatalogo(){},
@@ -130,6 +131,17 @@ function fixture({historical=false} = {}) {
   );
   return {context, chat, rows, actions, feed, last, documentId, reintentos};
 }
+
+test('en el teléfono, con la lista delante, el chat que quedó detrás no se da por leído', async () => {
+  const {context, actions, feed} = fixture();
+  context.chatTapado = () => true;
+  feed();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(actions.length, 0);
+  context.chatTapado = () => false;
+  await context.marcaLeidoCrm();
+  assert.equal(actions.length, 1);
+});
 
 test('carga visible y reciente confirma la lectura y actualiza la fila', async () => {
   const {context, actions, rows, chat, feed, last} = fixture();

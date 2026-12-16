@@ -8,7 +8,7 @@
   'use strict';
   const MAX = 50;
   const espera = r => !!(r?.red || r?.tiempo || r?.incompleta || r?.retryable || r?.status >= 500 || r?.status === 429
-    || ['estado_cola_llena', 'estado_pendiente', 'bridge_disconnected', 'bridge_paused', 'bridge_host_offline', 'bridge_host_stale', 'bridge_reconnect_only'].includes(r?.code));
+    || ['estado_cola_llena', 'estado_pendiente', 'bridge_disconnected', 'bridge_paused', 'bridge_host_offline', 'bridge_host_stale', 'bridge_reconnect_only', 'wa_web_offline'].includes(r?.code));
 
   function almacen(scope) {
     const prefix = scope + '|';
