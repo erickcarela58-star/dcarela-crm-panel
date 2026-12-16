@@ -6,7 +6,7 @@ import {runInNewContext} from 'node:vm';
 const pages = ['index.html', 'v2.html'];
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 
-function browserCall(page, body) {
+function browserCall(page, body, pedido = {action:'bridgeStatus'}) {
   const source = read(page);
   const start = source.indexOf('async function llamaInterna(');
   const end = source.indexOf('// Las llamadas a la IA', start);
@@ -17,8 +17,29 @@ function browserCall(page, body) {
     senalDeLlamada:()=>undefined,
     fetch:async()=>Response.json(body, {status:503}),
   };
-  return runInNewContext(source.slice(start,end) + '\nllamaInterna', context)({action:'bridgeStatus'});
+  return runInNewContext(source.slice(start,end) + '\nllamaInterna', context)(pedido);
 }
+
+test('los 503 de SERVICIOS al crear historias o la estrategia salen en español, no como service_unavailable', async () => {
+  const casos = [
+    [{action:'contenidoEstrategia', operation:'generar'}, /generar la estrategia.*Ollama/],
+    [{action:'contenidoEstrategia'}, /leer la estrategia/],
+    [{action:'contenidoHistoriasCrear'}, /crear las historias.*Revise el banco/],
+  ];
+  for (const page of pages) {
+    for (const [pedido, texto] of casos) {
+      // Sin la bandera en SERVICIOS: el motivo llega solo en code.
+      const cerrada = await browserCall(page, {error:'service_unavailable', code:'migration_in_progress'}, pedido);
+      assert.match(cerrada.error, /todavía no está disponible/, page);
+      assert.equal(cerrada.code, 'migration_in_progress');
+      // IA local apagada u otra caída: SERVICIOS no manda el motivo.
+      const caida = await browserCall(page, {error:'service_unavailable', code:null}, pedido);
+      assert.match(caida.error, texto, page);
+      assert.doesNotMatch(caida.error, /service_unavailable/);
+      assert.equal(caida.code, null);
+    }
+  }
+});
 
 test('ambas pantallas guardan el motivo conocido del 503 sin aceptar texto ajeno como código', async () => {
   for (const page of pages) {

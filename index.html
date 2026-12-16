@@ -3957,6 +3957,8 @@ const SUCURSAL_CONFIG_VALIDA = [NEGOCIO_PRINCIPAL, 'plaza-artesanal'].includes(N
   && (NEGOCIO !== 'plaza-artesanal' || (Array.isArray(CFG.enabledViews) && CFG.enabledViews.length > 0));
 const CRM_WEB_RECUPERADO = CFG.whatsAppWebRecovery === true;
 const GALERIA_BORRADORES = CFG.galleryCollaborationDrafts === true;
+// Crear historias y generar la estrategia: en el panel recuperado solo se ofrecen cuando el servidor ya las atiende.
+const MARKETING_ESCRITURA = !CRM_WEB_RECUPERADO || CFG.marketingWriteEnabled === true;
 if (CRM_WEB_RECUPERADO) document.documentElement.classList.add('wa-web-recuperado');
 const VISTAS_HABILITADAS = Array.isArray(CFG.enabledViews) ? new Set(CFG.enabledViews.map(String)) : null;
 const vistaHabilitada = id => !VISTAS_HABILITADAS || VISTAS_HABILITADAS.has(id);
@@ -4414,9 +4416,15 @@ async function llamaInterna(cuerpo, opciones = {}){
   // desconectado, PC sin latido, pausa, modo seguro), no por el texto. El asistente usa ademas
   // el estado HTTP, el codigo del proveedor de IA y si el servidor dice que se puede reintentar.
   // El servidor de entrada responde 503 con un codigo interno a lo que aun no se abre: se dice en claro.
-  const cerrada = r.status === 503 && j?.error === 'migration_in_progress';
+  const cerrada = r.status === 503 && (j?.error === 'migration_in_progress' || j?.code === 'migration_in_progress');
   const motivo503 = r.status === 503 && ['local_server_unavailable','local_server_disconnected','local_server_busy'].includes(j?.error) ? j.error : null;
-  if (!r.ok) return { ok:false, error: cerrada ? 'Esta función todavía no está disponible mientras termina el traslado del sistema. No se hizo ningún cambio.' : (j?.error || ('error ' + r.status)), code: cerrada ? 'migration_in_progress' : (j?.code || motivo503),
+  // SERVICIOS tapa el texto de sus fallos con «service_unavailable»: en marketing se explica en español.
+  const caida = j?.error !== 'service_unavailable' ? null
+    : cuerpo.action === 'contenidoHistoriasCrear' ? 'El servidor no pudo crear las historias. Revise el banco antes de repetirlo.'
+    : cuerpo.action !== 'contenidoEstrategia' ? null
+    : cuerpo.operation === 'generar' ? 'El servidor no pudo generar la estrategia. Revise que la IA local (Ollama) de la PC esté encendida y vuelva a intentarlo.'
+    : 'El servidor no pudo leer la estrategia. Vuelva a intentarlo en un momento.';
+  if (!r.ok) return { ok:false, error: cerrada ? 'Esta función todavía no está disponible mientras termina el traslado del sistema. No se hizo ningún cambio.' : (caida || j?.error || ('error ' + r.status)), code: cerrada ? 'migration_in_progress' : (j?.code || motivo503),
     status: r.status, provider_code: j?.provider_code || null, retryable: j?.retryable ?? null, detail: j?.detail || null };
   return { ok:true, ...j };
 }
@@ -19814,7 +19822,7 @@ function panelDescargaBanco(){
     + '<div class="gal-redes">' + botones + '</div></section></aside>';
 }
 function formularioCrearBanco(){
-  if (BANCO.panel === 'flyer') {
+  if (BANCO.panel === 'flyer' && MARKETING_ESCRITURA) {
     const pl = plantillasGaleria();
     return '<section class="gal-card gal-form"><h3>Crear nuevo flyer</h3><p class="cont-sub">Las fechas se asignan solas: día siguiente al último con historias programadas. Quedan «Por aprobar»; nada se publica solo.</p>'
       + '<div class="cont-acc" style="flex-wrap:wrap;gap:10px;align-items:center"><select id="hcCat"><option value="xv">XV años</option><option value="embarazadas">Embarazo</option><option value="infantil">Infantil</option><option value="graduacion">Graduación</option></select>'
@@ -19877,9 +19885,10 @@ function pintaBancoFlyers(cuerpo){
     + '.gal-badge{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(124,92,255,.2);color:#9b86ff;margin-left:6px;vertical-align:middle}.gal-lista{margin:8px 0 12px;padding-left:18px;font-size:13px}'
     + '.gal-redes{display:grid;grid-template-columns:1fr;margin-top:8px}.gal-red{display:flex;flex-direction:row;align-items:center;gap:12px;padding:9px 4px;border:0;border-top:1px solid var(--line2);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .12s}.gal-red:hover:not(:disabled){background:var(--hover)}.gal-red:disabled{opacity:.4;cursor:default}.gal-red b{font-size:14px;display:block}.gal-red small{font-size:11px;opacity:.65;display:block}.gal-red-txt{display:flex;flex-direction:column}.gal-red-ico{width:26px;height:26px;flex:none;display:block}.gal-red-ico svg{width:100%;height:100%}.gal-red-instagram{--c:#d62976}.gal-red-tiktok{--c:#111}.gal-red-whatsapp{--c:#25d366}.gal-red-facebook{--c:#1877f2}.gal-red-marketplace{--c:#0a7cff}.gal-red-ico svg *{fill:var(--c)!important}.gal-red-ico svg [stroke]{stroke:var(--c)!important;fill:none!important}.gal-red-ico svg circle[fill="#fff"]{fill:var(--c)!important}'
     + '.gal-form{margin:0 0 14px}@media (max-width:560px){.gal-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.gal-tabs{grid-template-columns:1fr}}</style>'
-    + '<header class="gal-cab"><div><h1>Banco de flyers</h1><p class="cont-sub">Todos los flyers creados en el CRM de D\' Carela Compufoto se organizan aquí.</p></div>'
+    + '<header class="gal-cab"><div><h1>Banco de flyers</h1><p class="cont-sub">Todos los flyers creados en el CRM de D\' Carela Compufoto se organizan aquí.' + (MARKETING_ESCRITURA ? '' : ' Crear flyers nuevos desde aquí todavía no está abierto en este servidor.') + '</p></div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">'
-    + (admin ? '<button type="button" class="btn-linea" data-bpanel="colab">Nueva colaboración</button><button type="button" class="btn-solido" data-bpanel="flyer">+ Crear nuevo flyer</button>' : '') + '</div></header>'
+    + (admin ? '<button type="button" class="btn-linea" data-bpanel="colab">Nueva colaboración</button>' : '')
+    + (admin && MARKETING_ESCRITURA ? '<button type="button" class="btn-solido" data-bpanel="flyer">+ Crear nuevo flyer</button>' : '') + '</div></header>'
     + '<div class="gal-herr"><label class="gal-busca"><span aria-hidden="true">⌕</span><input id="galQ" type="search" placeholder="Buscar flyer por título, categoría o descripción…" value="' + esc(BANCO.q) + '"><kbd>Ctrl + K</kbd></label>'
     + '<select id="galEstado" aria-label="Estado"><option value="">Todos los estados</option>' + Object.entries(BANCO_ESTADOS).map(([e, l]) => '<option value="' + e + '"' + (BANCO.estado === e ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>'
     + '<select id="galOrden" aria-label="Ordenar"><option value="recientes"' + (BANCO.orden === 'recientes' ? ' selected' : '') + '>Más recientes</option><option value="antiguos"' + (BANCO.orden === 'antiguos' ? ' selected' : '') + '>Más antiguos</option><option value="categoria"' + (BANCO.orden === 'categoria' ? ' selected' : '') + '>Categoría</option></select></div>'
@@ -19991,7 +20000,7 @@ function pintaEstrategia(cuerpo){
   if (!ESTR.datos && !ESTR.cargando && !ESTR.error && !ESTR.generando) void cargaEstrategia();
   const e = ESTR.datos, admin = ROL_ACTUAL === 'admin';
   const barra = '<div class="cont-acc" style="flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0">'
-    + (admin ? '<label class="cont-sub">Semanas <select id="estSem"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>'
+    + (admin && MARKETING_ESCRITURA ? '<label class="cont-sub">Semanas <select id="estSem"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>'
       + '<button type="button" class="btn-solido" data-estgen="1"' + (ESTR.generando ? ' disabled' : '') + '>' + (ESTR.generando ? 'Pensando… (hasta 2 minutos)' : 'Generar estrategia') + '</button>' : '')
     + '</div>';
   const pilares = e ? '<div class="cont-acc" style="flex-wrap:wrap;gap:6px">' + e.pilares.map(p => '<span class="cont-marca" title="' + esc(p.objetivo) + '">' + esc(ESTR_PILARES[p.nombre] || p.nombre) + ' · ' + p.porcentaje + '%</span>').join('') + '</div>' : '';
@@ -20002,11 +20011,12 @@ function pintaEstrategia(cuerpo){
       + '<div style="overflow-x:auto"><table class="cont-sub" style="width:100%;border-collapse:collapse"><thead><tr><th align="left">Día</th><th align="left">Red</th><th align="left">Formato</th><th align="left">Gancho</th><th align="left">Idea</th></tr></thead><tbody>'
       + s.publicaciones.map(p => '<tr><td>' + esc(p.dia) + '</td><td>' + esc(ESTR_RED[p.canal] || p.canal) + '</td><td>' + esc(p.formato.replace('_', ' ')) + ' · ' + esc(p.categoria) + '</td><td><b>' + esc(p.gancho) + '</b></td><td>' + esc(p.idea) + '</td></tr>').join('')
       + '</tbody></table></div>'
-      + (admin && hist.length ? '<button type="button" class="btn-linea" style="margin-top:8px" data-estcrear="' + s.semana + '" data-estcuenta="' + esc(JSON.stringify(cuenta)) + '">Crear las ' + hist.length + ' historias de esta semana</button>' : '')
+      + (admin && MARKETING_ESCRITURA && hist.length ? '<button type="button" class="btn-linea" style="margin-top:8px" data-estcrear="' + s.semana + '" data-estcuenta="' + esc(JSON.stringify(cuenta)) + '">Crear las ' + hist.length + ' historias de esta semana</button>' : '')
       + '</section>';
   }).join('') : '';
   cuerpo.innerHTML = '<div class="plan-seccion-cab"><h2>Estrategia orgánica</h2><span class="cont-sub">' + (e ? 'Creada ' + esc(String(e.creada_at || '').slice(0, 10)) + ' con ' + esc(e.modelo || 'el modelo local') : 'Todavía no hay una estrategia') + '</span></div>'
     + '<p class="cont-sub">Un plan de publicaciones con ganchos, ideas y medidas, armado con el modelo grande de la PC y los datos reales del negocio. No publica nada: usted decide.</p>'
+    + (MARKETING_ESCRITURA ? '' : '<p class="cont-sub">Generar la estrategia y crear sus historias todavía no está abierto en este servidor.</p>')
     + barra
     + (ESTR.error ? '<div class="cont-aviso" role="alert">' + esc(ESTR.error) + '</div>' : '')
     + (ESTR.cargando ? '<p class="cfgnota">Cargando…</p>' : '')

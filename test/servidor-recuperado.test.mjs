@@ -425,22 +425,67 @@ test('el catálogo de la Caja se lee, pero no ofrece cambiar el producto', () =>
   }
 });
 
-test('la estrategia ofrece a administración generarla y crear sus historias', () => {
+// La escritura de marketing solo se ofrece cuando crm-config.js dice que el servidor ya la atiende.
+const escrituraMarketing = (html, recuperado, cfg) => {
+  const context = createContext({ CRM_WEB_RECUPERADO:recuperado, CFG:cfg });
+  return runInContext(trozo(html, 'const MARKETING_ESCRITURA =', '\n') + '\nMARKETING_ESCRITURA', context);
+};
+
+test('la escritura de marketing del panel recuperado está apagada salvo que crm-config.js la encienda', () => {
+  for (const file of paginas) {
+    const html = lee(file);
+    assert.equal(escrituraMarketing(html, true, {}), false, file);
+    assert.equal(escrituraMarketing(html, true, { marketingWriteEnabled:'true' }), false, file);
+    assert.equal(escrituraMarketing(html, true, { marketingWriteEnabled:true }), true, file);
+    assert.equal(escrituraMarketing(html, false, {}), true, file);
+  }
+});
+
+test('la Galería ofrece crear historias solo a administración y con la escritura atendida', () => {
+  for (const file of paginas) {
+    const html = lee(file);
+    const codigo = funcion(html, 'function formularioCrearBanco(){') + '\n' + funcion(html, 'function pintaBancoFlyers(cuerpo){');
+    const pinta = (rol, escritura) => {
+      const cuerpo = { innerHTML:'' };
+      const context = createContext({ MARKETING_ESCRITURA:escritura, ROL_ACTUAL:rol, esc, cargaBancoFlyers(){}, tarjetaBanco:() => '',
+        panelDescargaBanco:() => '', plantillasGaleria:() => [], BANCO_CATS:{}, BANCO_TIPOS:{}, BANCO_ESTADOS:{}, GALERIA_BORRADORES:true,
+        BANCO:{ datos:null, cargando:true, marcadas:new Set(), panel:'flyer', pagina:0, q:'', cat:'', tipo:'', estado:'', orden:'recientes' } });
+      runInContext(codigo, context);
+      context.pintaBancoFlyers(cuerpo);
+      return cuerpo.innerHTML;
+    };
+    const abierta = pinta('admin', true);
+    assert.match(abierta, /data-hcrear="1"/, file);
+    assert.match(abierta, /data-bpanel="flyer"/);
+    assert.doesNotMatch(abierta, /todavía no está abierto/);
+    const cerrada = pinta('admin', false);
+    assert.doesNotMatch(cerrada, /data-hcrear|data-bpanel="flyer"/, file);
+    assert.match(cerrada, /data-bpanel="colab"/);
+    assert.match(cerrada, /todavía no está abierto/);
+    assert.doesNotMatch(pinta('agent', true), /data-bpanel="flyer"/, file);
+  }
+});
+
+test('la estrategia ofrece generarla y crear sus historias solo a administración y con la escritura atendida', () => {
   for (const file of paginas) {
     const codigo = funcion(lee(file), 'function pintaEstrategia(cuerpo){');
-    const pinta = rol => {
+    const pinta = (rol, escritura) => {
       const cuerpo = { innerHTML:'' };
-      const context = createContext({ CRM_WEB_RECUPERADO:true, ROL_ACTUAL:rol, esc, cargaEstrategia(){},
+      const context = createContext({ CRM_WEB_RECUPERADO:true, MARKETING_ESCRITURA:escritura, ROL_ACTUAL:rol, esc, cargaEstrategia(){},
         ESTR_PILARES:{}, ESTR_RED:{}, ESTR_HISTORIAS:['xv'],
         ESTR:{ datos:{ pilares:[], medidas:[], semanas:[{ semana:1, foco:'XV', publicaciones:[{ dia:'lunes', canal:'ig', formato:'historia', categoria:'xv', gancho:'g', idea:'i' }] }] } } });
       runInContext(codigo, context);
       context.pintaEstrategia(cuerpo);
       return cuerpo.innerHTML;
     };
-    const admin = pinta('admin');
+    const admin = pinta('admin', true);
     assert.match(admin, /id="estSem"[\s\S]*data-estgen="1"[\s\S]*data-estcrear="1"/, file);
     assert.doesNotMatch(admin, /todavía no está abierto/);
-    const equipo = pinta('agent');
+    const cerrada = pinta('admin', false);
+    assert.doesNotMatch(cerrada, /data-estgen|data-estcrear|id="estSem"/, file);
+    assert.match(cerrada, /todavía no está abierto/);
+    assert.match(cerrada, /Semana 1/);
+    const equipo = pinta('agent', true);
     assert.doesNotMatch(equipo, /data-estgen|data-estcrear|id="estSem"/, file);
     assert.match(equipo, /Semana 1/);
   }

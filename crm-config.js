@@ -50,5 +50,8 @@ window.CRM_CONFIG = window.DCARELA_CRM_CONFIG = {
   whatsAppWebRecovery: true,
   whatsAppManualSend: true,
   galleryCollaborationDrafts: true,
+  // Poner en true solo cuando SERVICIOS y la entrada ya atiendan crear historias y generar la estrategia
+  // (y subir el ?v= de crm-config.js en index.html y v2.html para que el navegador no use el archivo viejo).
+  marketingWriteEnabled: false,
   defaultView: "conversations"
 };
