@@ -757,3 +757,11 @@ test('un chat con más de 400 mensajes permite cargar los anteriores', async () 
     assert.match(pinta,/cargaAnteriores\(\)/);
   }
 });
+
+test('las peticiones POST no piden no-store (así el navegador guarda el preflight) y el sondeo con avisos en vivo es más espaciado', () => {
+  const raw = readFileSync(new URL('../nube-sdk/core.mjs', import.meta.url),'utf8');
+  assert.match(raw, /\.\.\.\(body===undefined\?\{cache:'no-store'\}:\{\}\)/);
+  assert.doesNotMatch(raw, /credentials:'omit',cache:'no-store'/);
+  assert.match(raw, /liveReady\?10000:1500/);
+  assert.match(raw, /liveReady\?20000:3000/);
+});

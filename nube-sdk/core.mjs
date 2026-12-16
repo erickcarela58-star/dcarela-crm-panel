@@ -16,7 +16,7 @@ function user(value){
 function save(value){session=value?{...value,expiresAt:Date.now()+Number(value.expiresIn||3600)*1000}:null;if(session)localStorage.setItem(SESSION,JSON.stringify(session));else localStorage.removeItem(SESSION);auth.currentUser=user(session?.user);for(const callback of listeners)queueMicrotask(()=>callback(auth.currentUser));}
 export async function rawApi(path,body,token,signal){
   let response;
-  try{response=await fetch(BASE()+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),credentials:'omit',cache:'no-store',signal});}
+  try{response=await fetch(BASE()+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),credentials:'omit',...(body===undefined?{cache:'no-store'}:{}),signal});}
   catch(error){
     const code=error?.name==='TimeoutError'?'deadline-exceeded':'network-request-failed';
     throw Object.assign(new Error(code==='deadline-exceeded'?'El servidor tardó demasiado':'No se pudo conectar con el servidor'),{code});
@@ -168,10 +168,11 @@ function pollWhenVisible(force=false){
   if(!pageVisible())return;
   void connectCrmLive();
   const now=Date.now();
-  if(force||now-lastMessagePoll>=(liveReady?4500:1500)){
+  // Con el aviso en vivo conectado, el sondeo es solo la red de seguridad: cada aviso ya lo adelanta.
+  if(force||now-lastMessagePoll>=(liveReady?10000:1500)){
     lastMessagePoll=now;void pollLane('messages');
   }
-  if(force||now-lastChatPoll>=(liveReady?9000:3000)){
+  if(force||now-lastChatPoll>=(liveReady?20000:3000)){
     lastChatPoll=now;void pollLane('chat');void pollLane('pending');void pollLane('aux');
   }
 }
