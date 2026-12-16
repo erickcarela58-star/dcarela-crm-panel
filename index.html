@@ -28,7 +28,7 @@
 <script src="./editor2-tools.js" defer></script>
 <script src="./estados-cola.js?v=513"></script>
 <script src="./crm-diagnostics.js?v=510"></script>
-<script src="./crm-config.js?v=473"></script>
+<script src="./crm-config.js?v=474"></script>
 <script src="./firebase-config.js"></script>
 <!-- opus-recorder graba OGG/Opus de verdad por WASM. MediaRecorder no sirve aqui: en
      Chrome produce webm o mp4-con-opus, y WhatsApp Cloud descarta los dos EN SILENCIO
@@ -20037,8 +20037,10 @@ async function clicEstrategia(ev){
   if (!await confirmaAqui('Se crearán ' + total + ' historias (' + Object.entries(cuenta).map(([k, v]) => v + ' de ' + (BANCO_CATS[k] || k)).join(', ') + ') para la semana ' + sem + '. Quedan «Por aprobar»; no se publica nada.', { si: 'Crear' })) return true;
   c.disabled = true; let n = 0;
   const inicio = estrFecha(e.desde, sem, ESTR_DIAS[new Date(e.desde + 'T12:00:00Z').getUTCDay()]);
+  // Una semana ya pasada no se programa hacia atrás: el servidor elige el siguiente día libre.
+  const hoyRD = new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10);
   for (const [cat, cant] of Object.entries(cuenta)) {
-    let r; try { r = await llama({ action: 'contenidoHistoriasCrear', categoria: cat, cantidad: cant, fecha: inicio }); } catch { r = null; }
+    let r; try { r = await llama({ action: 'contenidoHistoriasCrear', categoria: cat, cantidad: cant, fecha: inicio > hoyRD ? inicio : null }); } catch { r = null; }
     if (r && r.ok) n += r.creadas; else avisa('No se crearon las de ' + (BANCO_CATS[cat] || cat), (r && r.error) || 'Error desconocido');
   }
   c.disabled = false; if (n) avisa('Historias creadas', n + ' por aprobar en Revisar y en la Galería'); BANCO.datos = null; return true;
