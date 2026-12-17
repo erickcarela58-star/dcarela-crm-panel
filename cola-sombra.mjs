@@ -1,5 +1,5 @@
 // Seguimiento en SOMBRA: a quién tocaría seguir, cuándo y con qué texto. El panel solo lo enseña: abrir el chat o copiar el texto.
-import { LINEAS, rotulo, legible, numero, cuando } from './cola-textos.mjs?v=549';
+import { LINEAS, MOTIVOS, rotulo, legible, numero, cuando } from './cola-textos.mjs?v=549';
 
 const MUESTRA = 'Muestra de estilo. No se envió. El texto real se redactaría de nuevo.';
 const SIN_MUESTRA = Object.freeze({
@@ -33,7 +33,7 @@ function pintaMuestras(b) {
 function pintaCuentas(datos, esc) {
   const celda = (n, nombre) => '<div class="fe-etapa"><span class="fe-n">' + (numero(n) ?? '—') + '</span><span class="fe-t">' + nombre + '</span></div>';
   const dias = (datos.ultimos7 || []).map(d => '<li class="cola-vig"><span>' + esc(d.dia) + '</span><b>' + (numero(d.habria_salido) ?? '—') + ' habrían salido · ' + (numero(d.manual) ?? '—') + ' a mano</b></li>').join('');
-  const motivos = Object.entries(datos.no_por_motivo || {}).map(([m, n]) => '<li class="cola-vig"><span>' + esc(legible(m)) + '</span><b>' + (numero(n) ?? '—') + '</b></li>').join('');
+  const motivos = Object.entries(datos.no_por_motivo || {}).map(([m, n]) => '<li class="cola-vig"><span>' + esc(rotulo(MOTIVOS, m)) + '</span><b>' + (numero(n) ?? '—') + '</b></li>').join('');
   return '<div class="fe-etapas cola-etapas">' + celda(datos.hoy?.habria_salido, 'Habrían salido hoy') + celda(datos.hoy?.manual, 'A mano hoy') + '</div>'
     + (dias ? bloque('Últimos 7 días', 'En sombra: nada salió', '<ul>' + dias + '</ul>') : '')
     + (motivos ? bloque('A quién no se le sigue', 'Por motivo', '<ul>' + motivos + '</ul>') : '');

@@ -22,7 +22,8 @@ export function sinOcultas(resumen, ocultas = []) {
 
 function detalle(bandeja, b) {
   const n = k => numero(b?.[k]) ?? 0;
-  return bandeja === 'promesas' ? n('vencidas') + ' vencidas · ' + n('hoy') + ' de hoy · ' + n('futuras') + ' futuras'
+  const varias = (k, una, muchas) => n(k) + ' ' + (n(k) === 1 ? una : muchas);
+  return bandeja === 'promesas' ? varias('vencidas', 'vencida', 'vencidas') + ' · ' + n('hoy') + ' de hoy · ' + varias('futuras', 'futura', 'futuras')
     : n('hoy') + ' de hoy · ' + n('semana') + ' de la semana · ' + n('antes') + ' de antes';
 }
 function pintaFichas(resumen, activa, esc) {
@@ -91,10 +92,9 @@ function pintaPosponer(id, fecha, esc, ahora) {
 function pintaFila(x, bandeja, estado, esc, ahora) {
   const id = esc(x.conversation_id), nombre = String(x.nombre || 'Sin nombre'), pendiente = bandeja in BANDEJAS;
   const apartada = bandeja === 'promesas' && Date.parse(x.desde_at) > ahora;
-  const chips = (Array.isArray(x.chips) ? x.chips : []).map(c => '<i class="hoy-chip' + (c === 'reclamo' || c === 'pidio_persona' ? ' persona' : '') + '">' + esc(rotulo(CHIPS, c)) + '</i>').join('');
+  const chips = (Array.isArray(x.chips) ? x.chips : []).map(c => '<b class="hoy-chip' + (c === 'reclamo' || c === 'pidio_persona' ? ' persona' : '') + '">' + esc(rotulo(CHIPS, c)) + '</b>').join('');
   const marcas = [rotulo(LINEAS, x.linea), /plaza/i.test(x.sucursal || '') ? 'Plaza' : '', legible(x.etapa)].filter(Boolean).join(' · ');
   return '<li class="cola-fila" data-cola-fila="' + id + '"><button type="button" class="cola-quien" data-cola-abre="' + id + '">'
-    + '<span class="fe-avatar">' + esc((nombre.trim()[0] || '?').toUpperCase()) + '</span>'
     + '<span class="fe-txt"><b>' + esc(nombre) + chips + '</b><small class="cola-motivo">' + esc(x.motivo_texto || legible(x.motivo)) + '</small>'
     + '<small>' + esc(x.texto || 'Sin mensajes') + '</small><small class="cola-meta">' + esc([marcas, hace(x.desde_at, ahora)].filter(Boolean).join(' · ')) + '</small></span></button>'
     + '<div class="cola-acc">' + boton('data-cola-abre="' + id + '"', 'Abrir chat')

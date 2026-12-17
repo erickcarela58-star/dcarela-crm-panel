@@ -17,6 +17,11 @@ export const CHIPS = Object.freeze({
   no_iniciar_contacto: 'no iniciar contacto', pidio_persona: 'pidió una persona', aviso_suave: 'aviso suave', pago: 'habló de pago',
   reclamo: 'reclamo', nota_de_voz: 'nota de voz', por_confirmar: 'por confirmar',
 });
+// Motivos por los que la sombra no sigue a alguien; los que no estén aquí salen tal cual los nombra el servidor.
+export const MOTIVOS = Object.freeze({
+  ya_reservo: 'ya reservó', espera_persona: 'espera a una persona', aplazado_por_equipo: 'aplazado por el equipo', atendido_por_equipo: 'atendido por el equipo',
+  avisos_pausados: 'avisos pausados', sin_promociones: 'no quiere promociones', fuera_de_24h: 'pasaron las 24 h de WhatsApp',
+});
 export const LINEAS = Object.freeze({ oficial: 'oficial', puente: 'WhatsApp Web', instagram: 'Instagram', messenger: 'Messenger', marketplace: 'Marketplace' });
 
 const DIA = 86400000;

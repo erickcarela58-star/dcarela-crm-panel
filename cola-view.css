@@ -9,9 +9,10 @@
 #hoyCola .fe-etapa small{line-height:1.35}
 #hoyCola div.fe-etapa{cursor:default}
 
+.cola-fila:hover{background:rgba(120,120,128,.07)}
 .cola-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 14px;padding:11px 20px;border-top:.5px solid var(--line)}
-.cola-quien{display:flex;align-items:center;gap:14px;min-width:0;text-align:left}
-.cola-quien .fe-avatar{flex:0 0 36px}
+.cola-quien{display:flex;min-width:0;text-align:left}
+#hoyCola .hoy-chip{margin-left:0;padding:0;background:none;font-size:12px;font-weight:400}
 .cola-quien .fe-txt b{flex-wrap:wrap;row-gap:3px;overflow-wrap:anywhere}
 .cola-quien .fe-txt .cola-motivo{color:var(--fg);white-space:normal}
 .cola-quien .fe-txt .cola-meta{font-size:12px;white-space:normal}
@@ -41,9 +42,15 @@
 .cola-urgentes span{grid-column:1;color:var(--mut);font-size:13px}
 .cola-urgentes time{grid-column:2;grid-row:1;color:var(--mut);font-size:12px}
 
+/* Como las demás filas de «Hoy»: con ratón, las acciones salen al señalar la fila. En el teléfono están siempre. */
+@media (hover:hover) and (min-width:721px){
+  #hoyCola .cola-acc .btn-linea{visibility:hidden}
+  #hoyCola .cola-fila:hover .cola-acc .btn-linea,#hoyCola .cola-fila:focus-within .cola-acc .btn-linea{visibility:visible}
+}
+
 @media (max-width:720px){
   .cola-fila{grid-template-columns:minmax(0,1fr);padding:11px 14px}
-  .cola-acc{justify-content:flex-start;padding-left:50px}
+  .cola-acc{justify-content:flex-start}
   .cola-acc .btn-linea,.cola-pospone .btn-linea,.cola-muestra .btn-linea{min-height:36px}
   .cola-grupo,.cola-texto,.cola-vig,.cola-urgentes button{padding-left:14px;padding-right:14px}
   .cola-apartados{padding-left:14px;padding-right:14px}

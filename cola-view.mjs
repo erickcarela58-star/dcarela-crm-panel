@@ -75,9 +75,11 @@ export function createColaView({ esc, llama, avisa, confirma, abreChat, copia, m
     }
     ponLista(bandeja, { items, siguiente: cursor, paginas: sigue ? previa.paginas + 1 : leidas, cargando: false, firma: firma(bandeja), cargadaAt: ahora() });
   }
+  const porRepasar = (listas, ids) => Object.fromEntries(Object.entries(listas)
+    .map(([bandeja, l]) => [bandeja, { ...l, items: l.items.filter(x => !ids.has(x.conversation_id)), cargadaAt: 0 }]));
   const caducada = bandeja => {
     const l = estado.listas[bandeja];
-    return !l || l.firma !== firma(bandeja) || ahora() - (l.cargadaAt || 0) > LISTA_VALE_MS;
+    return !l || !l.cargadaAt || l.firma !== firma(bandeja) || ahora() - l.cargadaAt > LISTA_VALE_MS;
   };
 
   // ---- resumen ----
@@ -94,8 +96,8 @@ export function createColaView({ esc, llama, avisa, confirma, abreChat, copia, m
       return cambio();
     }
     const ocultas = estado.ocultas.filter(o => pedido < o.at + RECLASIFICA_MS);
-    const soltadas = ocultas.length < estado.ocultas.length;
-    pon({ resumen: r, recibido: ahora(), fallo: null, ocultas, ...(soltadas ? { listas: {} } : {}) });
+    const sueltas = new Set(estado.ocultas.filter(o => !ocultas.includes(o)).map(o => o.id));
+    pon({ resumen: r, recibido: ahora(), fallo: null, ocultas, listas: sueltas.size ? porRepasar(estado.listas, sueltas) : estado.listas });
     cambio();
     if (estado.parte === 'sombra') return cargaSombra();
     if (caducada(estado.bandeja)) await carga(estado.bandeja);
@@ -207,7 +209,7 @@ export function createColaView({ esc, llama, avisa, confirma, abreChat, copia, m
     pinta();
   }
   function tic() {
-    if (!reloj || !visible()) return Promise.resolve();
+    if (!reloj || !visible() || estado.pospone) return Promise.resolve();
     const espera = ['no_instalada', 'sin_permiso'].includes(estado.fallo?.tipo) ? SIN_FUNCION_MS : REFRESCO_MS;
     return ahora() - intento >= espera ? actualiza() : Promise.resolve();
   }

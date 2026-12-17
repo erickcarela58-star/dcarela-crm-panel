@@ -207,6 +207,30 @@ test('«Posponer» guarda la fecha a las 9 de la mañana de RD junto con la marc
   assert.equal(m.pedidos.filter(p => p.action === 'updateLead').length, 1);
 });
 
+test('tras repasar lo marcado, las páginas ya abiertas no se pierden', async () => {
+  const paginas = { '': lista([fila('a1'), fila('a2')], 'p2', 3), p2: lista([fila('a3')], '', 3) };
+  const m = monta(c => c.action === 'updateLead' ? { ok: true } : c.operation === 'resumen'
+    ? resumen({ bandejas: { ...resumen().bandejas, por_contestar: bandeja(3, 0, 0) } }) : paginas[c.cursor]);
+  await m.vista.actualiza();
+  await m.vista.mas();
+  await m.vista.atiende('a1');
+  paginas[''] = lista([fila('a2')], 'p2', 2);
+  m.avanza(121000);
+  await m.vista.actualiza();
+  assert.equal(m.raiz.innerHTML.match(/data-cola-fila=/g).length, 2);
+  assert.match(m.raiz.innerHTML, /data-cola-fila="a3"/);
+});
+
+test('con «Posponer» abierto el refresco espera', async () => {
+  const m = monta(normal);
+  await m.vista.arranca();
+  clic(m.vista, { colaPospone: 'a1' });
+  const antes = m.pedidos.length;
+  m.avanza(121000); await m.vista.tic();
+  assert.equal(m.pedidos.length, antes);
+  m.vista.reinicia();
+});
+
 test('una promesa con fecha por delante no ofrece «Atendido»: seguiría apartada', async () => {
   const m = monta(c => c.operation === 'resumen' ? resumen()
     : lista([fila('p1', 'hoy', { desde_at: hace(-72) }), fila('p2', 'hoy', { desde_at: hace(1) })]));
