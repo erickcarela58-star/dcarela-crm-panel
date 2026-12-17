@@ -1,0 +1,348 @@
+// Cola de seguimiento del servidor, en SOMBRA: el panel la muestra y no envía nada. Todos los datos son inventados.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createColaView, pintaResumen, pintaVigilancia, pintaSombra } from '../cola-view.mjs';
+import { pintaSeguimiento } from '../bot-view.mjs';
+
+const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const AHORA = Date.parse('2026-12-07T15:00:00Z');   // 11:00 a. m. en RD
+const hace = h => new Date(AHORA - h * 3600000).toISOString();
+const MALO = '<img src=x onerror=alert(1)>';
+const bandeja = (hoy, semana, antes) => ({ total: hoy + semana + antes, hoy, semana, antes });
+
+const resumen = (extra = {}) => ({
+  ok: true, sombra: true, calculado_at: hace(0), relleno: { completo: true, hechas: 40, total: 40 }, contador: 7,
+  bandejas: {
+    por_contestar: bandeja(2, 1, 1), le_debemos: bandeja(1, 0, 0), cerrar_a_mano: bandeja(1, 0, 0),
+    promesas: { total: 3, vencidas: 0, hoy: 1, futuras: 2 }, enfriando: bandeja(0, 4, 0), recuperar: bandeja(0, 0, 6),
+  },
+  apartados: { con_cita: 2, al_dia: 9, acuses: 1, atendido: 3, cerrado: 5, fuera: 4, descartado_sistema_anterior: 2, omitidos_sin_respuesta: 1 },
+  vigilancia: { entradas_en_revision: 0, capturas_en_cuarentena: 0, capturas_atascadas: 0, envios_sin_confirmar: 0, sin_contestar: { mas_1h: 3, mas_24h: 1, mas_antiguo_at: hace(30) } },
+  dueno: null, ...extra,
+});
+const fila = (id, grupo = 'hoy', extra = {}) => ({
+  conversation_id: id, nombre: 'Persona ' + id, linea: 'oficial', sucursal: 'dcarela', etapa: 'cotizando', motivo: 'pendiente',
+  motivo_texto: 'Escribió y nadie contestó', grupo, desde_at: hace(grupo === 'hoy' ? 2 : grupo === 'semana' ? 80 : 400),
+  ultimo_at: hace(2), activa_at: null, texto: 'Hola, ¿tienen fecha?', chips: [], ...extra,
+});
+const lista = (items, siguiente = '', total = items.length) => ({ ok: true, bandeja: 'por_contestar', total, siguiente, items });
+const sombra = (extra = {}) => ({
+  ok: true, sombra: true, envia: false, borradores: { activo: false, puedeCambiar: true, hoy: 0, tope: 20, modelo: 'modelo-de-prueba' },
+  hoy: { habria_salido: 1, manual: 2 }, ultimos7: [{ dia: '2026-12-06', habria_salido: 2, manual: 0 }], no_por_motivo: { ya_reservo: 4 },
+  programados: [{ conversation_id: 's1', nombre: 'Persona Sombra', linea: 'puente', estado: 'programado', caso: 'combos', cuando: hace(-3), intento: 1,
+    por_que: 'Recibió los combos', borrador: 'Hola, ¿pudo verlos?', borrador_estado: 'listo', borrador_motivo: '' }],
+  total_programados: 1, ...extra,
+});
+
+// Panel de mentira: guarda lo que se le pide y contesta lo que la prueba diga.
+function monta(responde, { visible = () => true, confirma = async () => true } = {}) {
+  const pedidos = [], avisos = [], abiertos = [], marcadas = [], copiados = [];
+  let reloj = AHORA;
+  const raiz = { innerHTML: '', oyentes: {}, addEventListener(t, f) { this.oyentes[t] = f; }, querySelector: () => null };
+  const vista = createColaView({
+    esc, visible, confirma, ahora: () => reloj,
+    llama: async c => { pedidos.push(c); return responde(c, pedidos.length); },
+    avisa: (t, d) => avisos.push([t, d]), abreChat: id => abiertos.push(id), copia: async t => copiados.push(t),
+    marcada: (id, campos) => marcadas.push([id, campos]),
+  });
+  vista.monta(raiz);
+  return { vista, raiz, pedidos, avisos, abiertos, marcadas, copiados, avanza: ms => { reloj += ms; } };
+}
+const normal = c => c.action === 'crmCola' && c.operation === 'resumen' ? resumen()
+  : c.action === 'crmCola' ? lista([fila('a1'), fila('a2', 'semana'), fila('a3', 'antes')])
+    : c.action === 'crmSombra' && c.operation === 'registro' ? { ok: true, items: [], siguiente: '' }
+      : c.action === 'crmSombra' ? sombra() : { ok: true, updated: Object.keys(c.fields || {}) };
+const claves = o => Object.keys(o).sort();
+const clic = (vista, datos) => vista.clic({ target: { closest: () => ({ dataset: datos }) } });
+
+test('el resumen pide solo sus claves (la entrada las cuenta) y pinta las seis bandejas con la primera abierta', async () => {
+  const m = monta(normal);
+  await m.vista.actualiza();
+  assert.deepEqual(claves(m.pedidos[0]), ['action', 'operation']);
+  assert.deepEqual(claves(m.pedidos[1]), ['action', 'bandeja', 'cursor', 'operation']);
+  assert.equal(m.pedidos[1].cursor, '');
+  assert.equal(m.pedidos[1].bandeja, 'por_contestar');
+  for (const titulo of ['Por contestar', 'Les debemos', 'Cerrar a mano', 'Promesas y fechas', 'Se enfrían', 'Cerrados por silencio']) assert.match(m.raiz.innerHTML, new RegExp(titulo));
+  assert.match(m.raiz.innerHTML, /2 de hoy · 1 de la semana · 1 de antes/);
+  assert.match(m.raiz.innerHTML, /0 vencidas · 1 de hoy · 2 futuras/);
+  assert.equal(m.vista.modo(), 'servidor');
+});
+
+test('lo que escribió un cliente no se interpreta como HTML', async () => {
+  const m = monta(c => c.operation === 'resumen' ? resumen({ dueno: { texto: MALO, urgentes: [{ conversation_id: MALO, nombre_pila: MALO, bandeja: 'le_debemos', motivo: MALO, desde_at: hace(3) }] } })
+    : lista([fila(MALO, 'hoy', { nombre: MALO, texto: MALO, motivo_texto: MALO, etapa: MALO, linea: MALO, chips: [MALO], sucursal: MALO })]));
+  await m.vista.actualiza();
+  assert.doesNotMatch(m.raiz.innerHTML, /<img/);
+  assert.doesNotMatch(pintaSombra({ datos: sombra({ programados: [{ ...sombra().programados[0], nombre: MALO, borrador: MALO, por_que: MALO }], no_por_motivo: { [MALO]: 1 } }) }, esc, AHORA), /<img/);
+});
+
+test('no hay ningún control de enviar, aprobar ni programar', async () => {
+  const m = monta(normal);
+  await m.vista.actualiza();
+  await m.vista.parte('sombra');
+  const todo = m.raiz.innerHTML + pintaResumen({ resumen: resumen() }, esc, AHORA);
+  assert.doesNotMatch(todo, /<button[^>]*>(?:(?!<\/button>).)*?\b(Enviar|Aprobar|Programar)\b/i);
+  assert.doesNotMatch(todo, /data-[a-z-]*(envia|aprueba|programa)/i);
+  clic(m.vista, { colaAtiende: 'a1' });
+  await Promise.resolve();
+  assert.deepEqual([...new Set(m.pedidos.map(p => p.action))].sort().filter(a => !['crmCola', 'crmSombra', 'updateLead'].includes(a)), []);
+});
+
+test('si la cola falla se cae a la vista local con un aviso en español y el contador local', async () => {
+  const casos = [
+    [{ ok: false, status: 503, code: 'migration_in_progress', error: 'x' }, /todavía no tiene la cola/],
+    [{ ok: false, status: 503, error: 'La cola aún no está instalada.' }, /todavía no tiene la cola/],
+    [{ ok: false, status: 404, error: 'not_found' }, /todavía no tiene la cola/],
+    [{ ok: false, status: 400, error: 'Acción inválida.' }, /todavía no tiene la cola/],
+    [{ ok: true }, /todavía no tiene la cola/],                       // servidor viejo que contesta cualquier cosa
+    [{ ok: false, status: 403, error: 'forbidden' }, /no tiene permiso/],
+    [{ ok: false, red: true, error: 'Failed to fetch' }, /No se pudo conectar/],
+    [{ ok: false, status: 503, code: 'local_server_unavailable', error: 'El servidor del negocio no está disponible.' }, /no está disponible/],
+    [{ ok: false, status: 500, error: 'service_unavailable' }, /no pudo calcular/],
+  ];
+  for (const [respuesta, texto] of casos) {
+    const m = monta(() => respuesta);
+    await m.vista.actualiza();
+    assert.equal(m.vista.modo(), 'local', JSON.stringify(respuesta));
+    assert.equal(m.vista.cuenta(), null);
+    assert.match(m.raiz.innerHTML, texto);
+    assert.match(m.raiz.innerHTML, /solo 14 días y 40 por lista/);
+    assert.doesNotMatch(m.raiz.innerHTML, /Todo al día|Failed to fetch|service_unavailable|not_found|forbidden/);
+  }
+});
+
+test('una excepción al pedir tampoco deja la pantalla en blanco', async () => {
+  const m = monta(() => { throw new Error('boom'); });
+  await m.vista.actualiza();
+  assert.equal(m.vista.modo(), 'local');
+  assert.match(m.raiz.innerHTML, /No se pudo conectar/);
+});
+
+test('el contador del servidor vale solo con menos de 5 minutos y el relleno terminado', async () => {
+  const m = monta(normal);
+  assert.equal(m.vista.cuenta(), null);
+  await m.vista.actualiza();
+  assert.equal(m.vista.cuenta(), 7);
+  m.avanza(5 * 60000 + 1);
+  assert.equal(m.vista.cuenta(), null);
+
+  const parcial = monta(c => c.operation === 'resumen' ? resumen({ relleno: { completo: false, hechas: 200, total: 900 } }) : lista([]));
+  await parcial.vista.actualiza();
+  assert.equal(parcial.vista.cuenta(), null);
+  assert.match(parcial.raiz.innerHTML, /todavía está revisando los chats \(200 de 900\)/);
+  assert.match(parcial.raiz.innerHTML, /class="fe-n">4\+</, 'una cifra parcial no se presenta como total');
+});
+
+test('las listas se piden por páginas, se acumulan sin repetir y paran cuando no hay más', async () => {
+  const paginas = { '': lista([fila('a1'), fila('a2')], 'p2', 3), p2: lista([fila('a2'), fila('a3')], '', 3) };
+  const m = monta(c => c.operation === 'resumen' ? resumen({ bandejas: { ...resumen().bandejas, por_contestar: bandeja(3, 0, 0) } }) : paginas[c.cursor]);
+  await m.vista.actualiza();
+  assert.match(m.raiz.innerHTML, /data-cola-mas/);
+  await m.vista.mas();
+  assert.equal(m.pedidos.at(-1).cursor, 'p2');
+  assert.equal(m.raiz.innerHTML.match(/data-cola-fila=/g).length, 3);
+  assert.doesNotMatch(m.raiz.innerHTML, /data-cola-mas/);
+  const antes = m.pedidos.length;
+  await m.vista.mas();
+  assert.equal(m.pedidos.length, antes);
+});
+
+test('los de antes van plegados pero contados', async () => {
+  const m = monta(normal);
+  await m.vista.actualiza();
+  assert.match(m.raiz.innerHTML, /data-cola-antes[^>]*aria-expanded="false"[^>]*>Antes · 1/);
+  assert.doesNotMatch(m.raiz.innerHTML, /data-cola-fila="a3"/);
+  await m.vista.antes();
+  assert.match(m.raiz.innerHTML, /data-cola-fila="a3"/);
+});
+
+test('un apartado se puede abrir; el descarte del sistema anterior solo se cuenta', async () => {
+  const m = monta(normal);
+  await m.vista.actualiza();
+  assert.match(m.raiz.innerHTML, /data-cola-bandeja="omitidos_sin_respuesta"/);
+  assert.doesNotMatch(m.raiz.innerHTML, /data-cola-bandeja="descartado_sistema_anterior"/);
+  await m.vista.elige('cerrado');
+  assert.equal(m.pedidos.at(-1).bandeja, 'cerrado');
+  assert.doesNotMatch(m.raiz.innerHTML, /data-cola-atiende|data-cola-pospone/);
+});
+
+test('«Atendido» marca con la hora del último mensaje del servidor y quita la fila', async () => {
+  const m = monta(normal);
+  await m.vista.actualiza();
+  await m.vista.atiende('a1');
+  const pedido = m.pedidos.at(-1);
+  assert.equal(pedido.action, 'updateLead');
+  assert.equal(pedido.conversation_id, 'a1');
+  assert.deepEqual(pedido.fields, { atendido_at: new Date(AHORA).toISOString(), cola_omitida_at: hace(2) });
+  assert.doesNotMatch(m.raiz.innerHTML, /data-cola-fila="a1"/);
+  assert.equal(m.vista.cuenta(), 6);
+  assert.equal(m.marcadas[0][0], 'a1');
+  // El servidor tarda una vuelta en reclasificar: un resumen pedido enseguida no la devuelve.
+  await m.vista.actualiza();
+  assert.equal(m.vista.cuenta(), 6);
+  assert.doesNotMatch(m.raiz.innerHTML, /data-cola-fila="a1"/);
+});
+
+test('si el servidor no confirma, la fila se queda y se avisa', async () => {
+  const m = monta(c => c.action === 'updateLead' ? { ok: false, error: 'No se guardó.' } : normal(c));
+  await m.vista.actualiza();
+  await m.vista.atiende('a1');
+  assert.match(m.raiz.innerHTML, /data-cola-fila="a1"/);
+  assert.equal(m.vista.cuenta(), 7);
+  assert.equal(m.avisos.at(-1)[0], 'No se pudo marcar');
+});
+
+test('«Posponer» guarda la fecha a las 9 de la mañana de RD junto con la marca', async () => {
+  const m = monta(normal);
+  await m.vista.actualiza();
+  clic(m.vista, { colaPospone: 'a1' });
+  assert.match(m.raiz.innerHTML, /data-cola-dias="1"/);
+  await m.vista.pospone('a1', { dias: 1 });
+  const pedido = m.pedidos.at(-1);
+  assert.deepEqual(pedido.fields, { follow_up_at: '2026-12-08T13:00:00.000Z', cola_omitida_at: hace(2) });
+  assert.doesNotMatch(m.raiz.innerHTML, /data-cola-fila="a1"/);
+  await m.vista.pospone('a2', { fecha: '2026-12-07' });      // hoy no es posponer
+  assert.equal(m.avisos.at(-1)[0], 'Fecha no válida');
+  assert.equal(m.pedidos.filter(p => p.action === 'updateLead').length, 1);
+});
+
+test('una promesa con fecha por delante no ofrece «Atendido»: seguiría apartada', async () => {
+  const m = monta(c => c.operation === 'resumen' ? resumen()
+    : lista([fila('p1', 'hoy', { desde_at: hace(-72) }), fila('p2', 'hoy', { desde_at: hace(1) })]));
+  await m.vista.actualiza();
+  await m.vista.elige('promesas');
+  assert.doesNotMatch(m.raiz.innerHTML, /data-cola-atiende="p1"/);
+  assert.match(m.raiz.innerHTML, /data-cola-atiende="p2"/);
+});
+
+test('abrir un chat usa su identificador', async () => {
+  const m = monta(normal);
+  await m.vista.actualiza();
+  clic(m.vista, { colaAbre: 'a2' });
+  assert.deepEqual(m.abiertos, ['a2']);
+});
+
+test('el resumen del dueño solo sale si el servidor lo manda', () => {
+  assert.doesNotMatch(pintaResumen({ resumen: resumen() }, esc, AHORA), /id="colaDueno"/);
+  const html = pintaResumen({ resumen: resumen({ dueno: { texto: 'Hay tres cosas urgentes.', urgentes: [{ conversation_id: 'u1', nombre_pila: 'Uno', bandeja: 'por_contestar', motivo: 'sin contestar', desde_at: hace(5) }] } }) }, esc, AHORA);
+  assert.match(html, /id="colaDueno"/);
+  assert.match(html, /data-cola-abre="u1"/);
+});
+
+test('un dato de vigilancia que no se pudo leer dice «sin dato», nunca cero', () => {
+  const html = pintaVigilancia({ entradas_en_revision: null, capturas_atascadas: 2, linea_puente: null, modelo_local: { estado: 'falla', alerta: true } }, esc, AHORA);
+  assert.match(html, /data-vig="entradas_en_revision"[^>]*>.*?<b>sin dato<\/b>/);
+  assert.match(html, /data-vig="envios_sin_confirmar"[^>]*>.*?<b>sin dato<\/b>/);
+  assert.match(html, /class="cola-vig alerta" data-vig="capturas_atascadas"/);
+  assert.match(html, /class="cola-vig alerta" data-vig="modelo_local"/);
+  assert.match(pintaVigilancia(null, esc, AHORA), /sin dato/);
+  const puente = pintaVigilancia({ linea_puente: { status: 'connected', host_last_seen_at: hace(1) } }, esc, AHORA);
+  assert.match(puente, /class="cola-vig alerta" data-vig="linea_puente"/, 'un latido de hace una hora avisa');
+  assert.doesNotMatch(pintaVigilancia({ linea_puente: { status: 'unlinked' } }, esc, AHORA), /alerta" data-vig="linea_puente"/);
+});
+
+test('la sombra dice que no envía, rotula la muestra y solo ofrece abrir y copiar', async () => {
+  const m = monta(normal);
+  await m.vista.actualiza();
+  await m.vista.parte('sombra');
+  assert.deepEqual(claves(m.pedidos.find(p => p.action === 'crmSombra')), ['action', 'operation']);
+  assert.match(m.raiz.innerHTML, /Seguimiento \(sombra: no se envía nada\)/);
+  assert.match(m.raiz.innerHTML, /Muestra de estilo\. No se envió\. El texto real se redactaría de nuevo/);
+  await clic(m.vista, { colaCopia: 's1' });
+  assert.deepEqual(m.copiados, ['Hola, ¿pudo verlos?']);
+  await m.vista.masRegistro();
+  assert.deepEqual(claves(m.pedidos.at(-1)), ['action', 'cursor', 'operation']);
+});
+
+test('las muestras las enciende solo quien el servidor autoriza, y confirmando', async () => {
+  const no = monta(normal, { confirma: async () => false });
+  await no.vista.actualiza();
+  await no.vista.parte('sombra');
+  await no.vista.borradores(true);
+  assert.equal(no.pedidos.filter(p => p.operation === 'borradores').length, 0);
+  const si = monta(c => c.operation === 'borradores' ? sombra({ borradores: { activo: c.activo, puedeCambiar: true, hoy: 0, tope: 20 } }) : normal(c));
+  await si.vista.actualiza();
+  await si.vista.parte('sombra');
+  await si.vista.borradores(true);
+  const pedido = si.pedidos.at(-1);
+  assert.deepEqual(claves(pedido), ['action', 'activo', 'operation']);
+  assert.equal(pedido.activo, true);
+  const ajeno = pintaSombra({ datos: sombra({ borradores: { activo: false, puedeCambiar: false, hoy: 0, tope: 20 } }) }, esc, AHORA);
+  assert.equal(ajeno.match(/data-cola-borradores="[a-z]+"[^>]* disabled/g).length, 2);
+});
+
+test('al cerrar la sesión no queda nada de la anterior y una respuesta tardía se descarta', async () => {
+  let suelta;
+  const m = monta(c => c.operation === 'resumen' ? new Promise(r => { suelta = r; }) : lista([]));
+  const pedido = m.vista.actualiza();
+  m.vista.reinicia();
+  suelta(resumen({ dueno: { texto: 'privado', urgentes: [] } }));
+  await pedido;
+  assert.equal(m.vista.cuenta(), null);
+  assert.doesNotMatch(m.raiz.innerHTML, /privado/);
+});
+
+test('se refresca cada 120 s con la pestaña visible y se espacia si el servidor no tiene la función', async () => {
+  let visible = true;
+  const m = monta(normal, { visible: () => visible });
+  await m.vista.tic();
+  assert.equal(m.pedidos.length, 0, 'sin arrancar no pide nada');
+  await m.vista.arranca();
+  const resumenes = () => m.pedidos.filter(p => p.operation === 'resumen').length;
+  assert.equal(resumenes(), 1);
+  m.avanza(60000); await m.vista.tic();
+  assert.equal(resumenes(), 1);
+  m.avanza(61000); visible = false; await m.vista.tic();
+  assert.equal(resumenes(), 1);
+  visible = true; await m.vista.tic();
+  assert.equal(resumenes(), 2);
+  m.vista.reinicia();
+
+  const viejo = monta(() => ({ ok: false, status: 503, code: 'migration_in_progress' }));
+  await viejo.vista.arranca();
+  viejo.avanza(121000); await viejo.vista.tic();
+  assert.equal(viejo.pedidos.length, 1);
+  viejo.avanza(15 * 60000); await viejo.vista.tic();
+  assert.equal(viejo.pedidos.length, 2);
+  viejo.vista.reinicia();
+});
+
+test('en una sucursal sin cola no se pide nada ni sale aviso', async () => {
+  const m = monta(normal);
+  await m.vista.arranca({ aplica: false });
+  assert.equal(m.pedidos.length, 0);
+  assert.equal(m.vista.modo(), 'apagada');
+  assert.equal(m.raiz.innerHTML, '');
+});
+
+test('«Encendido» queda cerrado mientras el envío real esté en sombra', () => {
+  const base = { ok: true, puedeCambiar: true, activo: false, pendientes: [] };
+  const enciende = html => /data-seg="encender"[^>]* disabled/.test(html);
+  for (const extra of [{}, { puedeEncender: false }, { puedeEncender: true, configurado: false }]) {
+    const html = pintaSeguimiento({ ...base, ...extra }, esc);
+    assert.ok(enciende(html), JSON.stringify(extra));
+    assert.doesNotMatch(html, /data-seg="apagar"[^>]* disabled/);
+  }
+  assert.match(pintaSeguimiento({ ...base, configurado: false }, esc), /En sombra: el envío real está cerrado/);
+  assert.match(pintaSeguimiento({ ...base, puedeEncender: false, configurado: true }, esc), /Solo el dueño puede encenderlo/);
+  assert.ok(!enciende(pintaSeguimiento({ ...base, puedeEncender: true, configurado: true }, esc)));
+});
+
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+
+test('Hoy monta la cola, ya no marca los viejos en bloque y no pide campos nuevos', () => {
+  assert.doesNotMatch(html, /omiteViejosEnHoy|data-hviejos|viejos como atendidos/);
+  assert.match(html, /import \{ createColaView \} from '\.\/cola-view\.mjs\?v=549'/);
+  assert.match(html, /id="hoyCola"/);
+  const campos = html.match(/const CAMPOS_CRM_WEB = \[([^\]]*)\];/)[1].split(',');
+  assert.equal(campos.length, 98);
+});
+
+test('la versión v549 es la misma en el archivo y en la página', () => {
+  const { version } = JSON.parse(readFileSync(new URL('../app-version.json', import.meta.url), 'utf8'));
+  assert.match(version, /-v549-/);
+  assert.ok(html.includes("const VERSION_CARGADA = '" + version + "'"));
+  assert.match(html, /bot-view\.mjs\?v=549/);
+  assert.match(html, /cola-view\.css\?v=549/);
+});

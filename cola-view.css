@@ -1,0 +1,51 @@
+/* Cola de seguimiento dentro de «Hoy». Reusa las fichas, listas y botones que ya tiene el panel (.fe-*, .hoy-chip, .segmento);
+   aquí solo va lo que no existía: filas con sus botones debajo en el teléfono, vigilancia, apartados y las muestras de la sombra. */
+.cola-partes{margin:0 0 14px;max-width:100%;flex-wrap:wrap}
+.cola-aviso{max-width:1240px;margin:0 0 14px;padding:10px 14px;border-radius:var(--r);background:color-mix(in srgb,var(--warn) 12%,transparent);font-size:13px;line-height:1.5}
+.cola-texto{margin:0;padding:12px 20px;color:var(--mut);font-size:13px;line-height:1.5}
+.cola-bloque{margin:0 0 18px}
+.cola-bloque ul{list-style:none;margin:0;padding:0}
+#hoyCola .fe-cab h2,#hoyCola .fe-t{text-transform:none}
+#hoyCola .fe-etapa small{line-height:1.35}
+#hoyCola div.fe-etapa{cursor:default}
+
+.cola-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 14px;padding:11px 20px;border-top:.5px solid var(--line)}
+.cola-quien{display:flex;align-items:center;gap:14px;min-width:0;text-align:left}
+.cola-quien .fe-avatar{flex:0 0 36px}
+.cola-quien .fe-txt b{flex-wrap:wrap;row-gap:3px;overflow-wrap:anywhere}
+.cola-quien .fe-txt .cola-motivo{color:var(--fg);white-space:normal}
+.cola-quien .fe-txt .cola-meta{font-size:12px;white-space:normal}
+.cola-acc{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.cola-pospone{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 0 2px}
+.cola-pospone input{min-height:34px;padding:4px 10px;border:1px solid var(--line2);border-radius:var(--r);background:var(--panel);color:var(--fg)}
+.cola-muestra,.cola-sinmuestra{grid-column:1/-1;margin:4px 0 0}
+.cola-muestra{padding:10px 12px;border-radius:var(--r);background:var(--hover)}
+.cola-muestra small{display:block;color:var(--mut);font-size:12px}
+.cola-muestra p{margin:6px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.cola-sinmuestra{color:var(--mut);font-size:12px}
+
+.cola-grupo{display:block;width:100%;margin:0;padding:8px 20px;border-top:.5px solid var(--line);background:var(--hover);color:var(--mut);font-size:12px;font-weight:600;text-align:left}
+.cola-antes{color:var(--accent);cursor:pointer;padding:12px 20px}
+
+.cola-apartados{display:flex;flex-wrap:wrap;gap:8px;padding:4px 20px 16px}
+.cola-apartado{align-self:center;padding:6px 4px;color:var(--mut);font-size:13px}
+.cola-apartados button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--accent)}
+
+.cola-vig{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 20px;border-top:.5px solid var(--line);font-size:13px}
+.cola-vig b{font-weight:600;text-align:right}
+.cola-vig.alerta b{color:var(--bad)}
+.cola-vig.alerta span::before{content:"! ";color:var(--bad);font-weight:700}
+
+.cola-urgentes li{border-top:.5px solid var(--line)}
+.cola-urgentes button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;padding:10px 20px;text-align:left}
+.cola-urgentes span{grid-column:1;color:var(--mut);font-size:13px}
+.cola-urgentes time{grid-column:2;grid-row:1;color:var(--mut);font-size:12px}
+
+@media (max-width:720px){
+  .cola-fila{grid-template-columns:minmax(0,1fr);padding:11px 14px}
+  .cola-acc{justify-content:flex-start;padding-left:50px}
+  .cola-acc .btn-linea,.cola-pospone .btn-linea,.cola-muestra .btn-linea{min-height:36px}
+  .cola-grupo,.cola-texto,.cola-vig,.cola-urgentes button{padding-left:14px;padding-right:14px}
+  .cola-apartados{padding-left:14px;padding-right:14px}
+  .cola-partes button{flex:1 1 auto}
+}

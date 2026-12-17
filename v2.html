@@ -13,6 +13,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./crm-diagnostics.css?v=513">
 <link rel="stylesheet" href="./bot-view.css?v=513">
+<link rel="stylesheet" href="./cola-view.css?v=549">
 <link rel="apple-touch-icon" href="./icono-192.png">
 <meta name="theme-color" content="#4a86e8">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2908,14 +2909,13 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 .hoy-fila .fe-mover{white-space:nowrap}
 #hoyCont .fe-t,#hoyCont .fe-cab h2{text-transform:none}
 #hoyCont .fe-txt b{flex-wrap:wrap;row-gap:3px}
-.fe-cab .hoy-viejos{margin-left:auto}
 .hoy-chip{white-space:nowrap;display:inline-block;padding:1px 8px;border-radius:6px;font-size:11px;font-weight:600;background:var(--hover);color:var(--mut)}
 .hoy-chip.hoy{background:var(--accent-suave);color:var(--accent)}
 .hoy-chip.tarde{color:var(--naranja,#a86a10)}
 .hoy-chip.persona{color:var(--rojo,#b3312a)}
 @media (max-width:720px){.hoy-fila{grid-template-columns:36px minmax(0,1fr)}.hoy-acc{grid-column:2;flex-wrap:wrap}}
 
-@media (max-width:720px){.fe-cab{flex-wrap:wrap;row-gap:6px;padding:14px 16px 8px}.fe-cab span{flex:1 1 100%;order:3}.fe-cab .hoy-viejos{margin-left:0;order:2;white-space:normal;text-align:left}}
+@media (max-width:720px){.fe-cab{flex-wrap:wrap;row-gap:6px;padding:14px 16px 8px}.fe-cab span{flex:1 1 100%;order:3}}
 @media (max-width:720px){.mk-desc-cab{flex-direction:column;align-items:stretch}.mk-desc-fila{flex-direction:column;align-items:flex-start;gap:6px}.mk-desc-acc{width:100%}.mk-desc-fila span:first-child{width:100%}.mk-desc-fila em{white-space:normal}}
 .mk-acc{flex-wrap:wrap}
 /* Tareas del equipo */
@@ -3926,7 +3926,8 @@ import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc,
 import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
 import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=529';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
-import { createBotView } from './bot-view.mjs?v=541';
+import { createBotView } from './bot-view.mjs?v=549';
+import { createColaView } from './cola-view.mjs?v=549';
 import { createConfigView } from './config-view.mjs?v=513';
 import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=543';
 import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos, horaCorta, cuandoEnLista, rotuloDia } from './panel-fluidez.mjs?v=513';
@@ -5129,7 +5130,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-16-crm-v548-errores-reportados';
+const VERSION_CARGADA = '2026-12-16-crm-v549-seguimiento-sombra';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5257,12 +5258,17 @@ const COLA_HOY = (() => {
   return { colaDeTrabajo, esCortesia, esCierreNuestro };
 })();
 // ---- Hoy: fin de las piezas puras
-// El numerito de «Hoy» en el menu: chats por contestar (de hoy y atrasados) mas seguimientos que tocan.
+// El numerito de «Hoy» en el menu: el de la cola del servidor (todas las edades) si esta al dia; si no, el calculo de este
+// equipo: chats por contestar (de hoy y atrasados) mas seguimientos que tocan.
+let colaSrv = null;
 function pintaCuentaHoy(){
   const eh = document.querySelector('[data-cuenta="hoy"]');
   if (!eh) return;
-  const q = COLA_HOY.colaDeTrabajo(CONVS, { ahora: Date.now() });
-  const nh = q.sin_responder.hoy + q.sin_responder.atrasado + q.seguimientos.total;
+  let nh = colaSrv ? colaSrv.cuenta() : null;
+  if (nh == null) {
+    const q = COLA_HOY.colaDeTrabajo(CONVS, { ahora: Date.now() });
+    nh = q.sin_responder.hoy + q.sin_responder.atrasado + q.seguimientos.total;
+  }
   eh.textContent = nh; eh.hidden = nh === 0;
 }
 function pintaCuentas(){
@@ -5562,6 +5568,13 @@ const montaBot = createBotView({ hueco, esc, llama, avisa, confirma: confirmaAqu
     ve('conversations');
     abre(chat);
   } });
+// La cola de seguimiento del servidor (en sombra: no envia nada). Si no esta, «Hoy» sigue con su calculo local.
+colaSrv = createColaView({ esc, llama, avisa, confirma: confirmaAqui, visible: () => !document.hidden,
+  abreChat: id => abreConversacionAgenda(id),
+  copia: texto => navigator.clipboard.writeText(texto),
+  marcada: (id, campos) => { const c = buscaConv(id); if (c) Object.assign(c, campos); },
+  cambio: () => { pintaCuentas(); if (vistaActual === 'hoy') pintaHoy(); } });
+document.addEventListener('visibilitychange', () => { void colaSrv.tic(); });
 function monta(id){
   if (id === 'conversations') return montaConversaciones();
   if (id === 'estados') return montaEstados();
@@ -18031,14 +18044,13 @@ function montaHoy(){
     montadas.add('hoy');
     hueco('hoy', '<div class="hoja"><h1>Hoy</h1>'
       + '<p class="bajada">Por orden de importancia. Desde aquí no se envía nada.</p>'
-      + '<div id="hoyCont"></div></div>');
+      + '<div id="hoyCola"></div><div id="hoyCont"></div></div>');
+    colaSrv.monta($('hoyCola'));
     $('hoyCont').addEventListener('click', ev => {
       const mas = ev.target.closest('[data-hmas]');
       if (mas) { HOY_LIMITE[mas.dataset.hmas] = (HOY_LIMITE[mas.dataset.hmas] || HOY_TANDA) + HOY_TANDA; pintaHoy(); return; }
       const tile = ev.target.closest('[data-hsec]');
       if (tile) { document.getElementById('hoy-' + tile.dataset.hsec)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-      const viejos = ev.target.closest('[data-hviejos]');
-      if (viejos) { omiteViejosEnHoy(viejos); return; }
       const om = ev.target.closest('[data-hom]');
       if (om) { omiteEnHoy(buscaConv(om.dataset.hom), om); return; }
       const rec = ev.target.closest('[data-hrec]');
@@ -18061,36 +18073,32 @@ async function omiteEnHoy(c, boton){
   pintaHoy(); pintaCuentas();
 }
 
-// Los de mas de 3 dias sin contestar, todos de una vez: se quedan fuera hasta que el cliente vuelva a escribir. No se envia nada.
-async function omiteViejosEnHoy(boton){
-  const ids = COLA_HOY.colaDeTrabajo(CONVS, { ahora: Date.now() }).sin_responder.viejos_ids;
-  if (!ids.length) return;
-  if (!await confirmaAqui('Vas a dejar fuera de «Sin responder» ' + ids.length + ' chats de más de 3 días.' + String.fromCharCode(10, 10)
-    + 'No se envía nada ni se cambia su etapa, y si el cliente escribe otra vez, vuelve a aparecer.' + String.fromCharCode(10, 10) + '¿Seguimos?')) return;
-  boton.disabled = true;
-  const r = await llama({ action:'colaOmitir', ids });
-  boton.disabled = false;
-  if (!r.ok) return avisa('No se pudo', r.error);
-  for (const id of ids) { const c = buscaConv(id); if (c) c.cola_omitida_at = String(c.last_message_at || new Date().toISOString()); }
-  avisa('Hecho', r.hechas + ' chats fuera de la lista');
-  pintaHoy(); pintaCuentas();
-}
-
 function pintaHoy(){
   const cont = $('hoyCont'); if (!cont) return;
   const cola = COLA_HOY.colaDeTrabajo(CONVS, { ahora: Date.now() });
   const sr = cola.sin_responder, se = cola.se_enfrian, sg = cola.seguimientos, ss = cola.sesiones;
   const cuando = h => h == null ? '' : h < 1 ? 'ahora' : h < 24 ? 'hace ' + h + ' h' : 'hace ' + Math.round(h / 24) + ' d';
   const hora12 = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString('es-DO', { hour: 'numeric', minute: '2-digit' }); };
+  // Con la cola del servidor, de lo calculado aqui solo quedan las sesiones.
+  const modo = colaSrv ? colaSrv.modo() : 'apagada';
+  const secciones = HOY_SECCIONES.filter(([sec]) => modo !== 'servidor' || sec === 'sesiones');
   const tiles = [
     ['sin_responder', sr.total, 'Sin responder', sr.total ? sr.hoy + ' de hoy · ' + sr.atrasado + ' atrasados · ' + sr.viejo + ' viejos' : 'todo contestado'],
     ['se_enfrian', se.total, 'Se enfrían', 'sin seguimiento puesto'],
     ['seguimientos', sg.total, 'Seguimientos', sg.vencidos + ' vencidos'],
     ['sesiones', ss.total, 'Sesiones hoy y mañana', ss.hoy + ' hoy'],
   ];
+  if (modo === 'servidor' && !ss.total) {
+    cont.innerHTML = '<section class="fe-lista hoy-sec" id="hoy-sesiones"><div class="fe-cab"><h2>Sesiones de hoy y mañana</h2><span>No hay nada agendado.</span></div></section>';
+    return;
+  }
   if (!tiles.some(t => t[1])) {
-    cont.innerHTML = vacioApple('<circle cx="12" cy="12" r="8.600"/><path d="M8.200 12.300l2.600 2.600 5-5.400"/>', 'Todo al día',
-      'No hay chats por contestar, cotizaciones enfriándose ni seguimientos para hoy.');
+    // «Todo al día» solo si no hay cola de servidor de por medio: con un fallo, la vista local no lo puede asegurar.
+    cont.innerHTML = modo === 'apagada'
+      ? vacioApple('<circle cx="12" cy="12" r="8.600"/><path d="M8.200 12.300l2.600 2.600 5-5.400"/>', 'Todo al día',
+        'No hay chats por contestar, cotizaciones enfriándose ni seguimientos para hoy.')
+      : vacioApple('<circle cx="12" cy="12" r="8.600"/><path d="M12 7.500v5M12 16v.100"/>', 'Nada en la vista local',
+        'Solo mira los últimos 14 días: no confirma que no quede nadie pendiente.');
     return;
   }
   const chip = x => x.urgencia === 'hoy' ? '<b class="hoy-chip hoy">hoy</b>' : x.urgencia === 'atrasado' ? '<b class="hoy-chip tarde">atrasado</b>' : x.urgencia === 'viejo' ? '<b class="hoy-chip viejo">viejo</b>' : '';
@@ -18108,13 +18116,12 @@ function pintaHoy(){
     + '<em class="fe-cat">' + esc(x.etapa.replace(/_/g, ' ')) + (x.linea === '5644' ? ' · 5644' : '') + '</em>'
     + '<i class="fe-hora">' + esc(sec === 'sesiones' ? (x.hoy ? 'hoy ' : 'mañana ') + hora12(x.cuando) : sec === 'seguimientos' ? (x.vencido ? 'vencido' : 'hoy ' + hora12(x.cuando)) : cuando(x.edad_h)) + '</i>'
     + acciones(sec, x) + '</div>';
-  cont.innerHTML = '<div class="fe-etapas">' + tiles.map(t => '<button class="fe-etapa" data-hsec="' + t[0] + '"><span class="fe-n">' + t[1] + '</span>'
-      + '<span class="fe-t">' + esc(t[2]) + '</span><small>' + esc(t[3]) + '</small></button>').join('') + '</div>'
-    + HOY_SECCIONES.map(([sec, titulo, nota]) => {
+  cont.innerHTML = (modo === 'servidor' ? '' : '<div class="fe-etapas">' + tiles.map(t => '<button class="fe-etapa" data-hsec="' + t[0] + '"><span class="fe-n">' + t[1] + '</span>'
+      + '<span class="fe-t">' + esc(t[2]) + '</span><small>' + esc(t[3]) + '</small></button>').join('') + '</div>')
+    + secciones.map(([sec, titulo, nota]) => {
       const b = cola[sec]; if (!b.total) return '';
       const tope = HOY_LIMITE[sec] || HOY_TANDA;
-      return '<section class="fe-lista hoy-sec" id="hoy-' + sec + '"><div class="fe-cab"><h2>' + esc(titulo) + '</h2><span>' + b.total + ' · ' + esc(nota) + '</span>'
-        + (sec === 'sin_responder' && sr.viejo ? '<button class="btn-linea fe-mover hoy-viejos" data-hviejos title="Deja fuera los de más de 3 días hasta que el cliente vuelva a escribir">Marcar los ' + sr.viejo + ' viejos como atendidos</button>' : '') + '</div>'
+      return '<section class="fe-lista hoy-sec" id="hoy-' + sec + '"><div class="fe-cab"><h2>' + esc(titulo) + '</h2><span>' + b.total + ' · ' + esc(nota) + '</span></div>'
         + b.items.slice(0, tope).map(x => fila(sec, x)).join('')
         + (b.items.length > tope ? '<button class="kmas kmas-btn" data-hmas="' + sec + '">Ver ' + Math.min(HOY_TANDA, b.items.length - tope) + ' más · quedan ' + (b.items.length - tope) + '</button>' : '')
         + '</section>';
@@ -31269,7 +31276,7 @@ const AYUDAS = {
   planning: ['Planificación', 'Habla con el asistente del CRM como en un chat: te prepara mensajes, propone cambios en las fichas y analiza conversaciones. Tú apruebas antes de que cambie nada.', ['Pedirle «qué hago hoy» o «prepárame un seguimiento para María»', 'Aprobar o descartar lo que propone', 'Usar los asistentes guiados para tareas repetidas'], 'Nada se envía ni se cambia sin que pulses Aprobar. Si no sabes qué pedir, empieza con «ayuda crm».'],
   conversations: ['Conversaciones', 'Todos los chats de tus números y redes en un solo sitio. Atiendes, respondes, adjuntas fotos y archivos y marcas cuándo ya atendiste.', ['Responder, adjuntar fotos o documentos y grabar notas de voz', '«Humano atiende / Bot atiende» decide quién contesta ese chat', '«Atendido» quita el chat de los pendientes', 'La ficha (ⓘ) guarda etiquetas, notas y datos del lead'], 'Filtra por Sin leer, Humano, Bot, canal o etiqueta. Los chats ignorados están en el filtro «Ignorados» y se les puede escribir a mano.'],
   estados: ['Estados', 'Ve los estados de tus contactos y publica los tuyos como en WhatsApp Web, en la mejor calidad posible.', ['Ver quién vio tus estados', 'Publicar fotos, videos o texto', 'Elegir a quién le llega (todos, clientes, dormidos…)'], 'Antes de publicar te dice cuántas personas lo verán.'],
-  hoy: ['Hoy', 'La lista de lo que toca atender, por orden de importancia: chats sin responder, cotizaciones que se enfrían, seguimientos y sesiones.', ['Abrir un chat pendiente con un toque', '«No requiere respuesta» lo saca de la lista', '«Marcar viejos como atendidos» limpia los de más de 3 días'], 'Abrir esta pantalla no envía nada.'],
+  hoy: ['Hoy', 'Lo que toca atender para que no se pierda ningún cliente: por contestar, lo que les debemos, lo que hay que cerrar a mano, promesas, los que se enfrían y las sesiones.', ['Abrir un chat pendiente con un toque', '«Atendido» lo saca hasta que el cliente vuelva a escribir', '«Posponer» lo devuelve en la fecha que elija', '«Seguimiento» enseña a quién tocaría escribirle: es una sombra, no sale nada'], 'Desde esta pantalla no se envía nada.'],
   agenda: ['Agenda', 'Tus sesiones, recordatorios y citas en un calendario. El color del punto dice cómo va: gris por confirmar, amarillo confirmada, verde realizada.', ['Crear una cita', 'Filtrar y navegar por semanas y meses', 'Abrir la conversación del cliente'], 'Las citas que llegan por la web aparecen aquí con el combo y la sucursal.'],
   dashboard: ['Dashboard', 'Resumen de cómo va el negocio: conversaciones, embudo de ventas, ventas de la caja y rendimiento.', ['Ver el embudo y las cifras del día', 'Entrar a cada tarjeta para ver el detalle'], 'Las cifras salen de tus propios datos; los chats ignorados no cuentan.'],
   funnel: ['Funnel · Kanban', 'Las etapas por las que pasa un cliente, de «Nuevo» a «Cliente». Cambiar la etapa cambia lo que el sistema le mandará después.', ['Elegir una etapa para ver a su gente', '«Mover de etapa» o arrastrar a otra etapa', 'Cambiar entre Embudo y Tablero'], 'Nada se mueve solo sin avisarte.'],
@@ -31414,6 +31421,7 @@ onAuthStateChanged(auth, async u => {
   detieneAgendaCajaCrmWeb();
   detieneOtrasRedesCrmWeb();
   if (!u) {
+    colaSrv.reinicia();
     copiaDeConversaciones?.clear();
     juntaConversaciones.cancela(); MSGS_RECIENTES.vacia(); BORRADORES.olvida();
     rosterCrmWeb = null;
@@ -31453,6 +31461,7 @@ onAuthStateChanged(auth, async u => {
         : 'No tienes acceso a esta sucursal. Solicita a un administrador que revise tus permisos.';
     err.classList.add('on');
     ROL_ACTUAL = ''; pintaMenu();
+    colaSrv.reinicia();
     return;
   }
   $('errorAcceso').classList.remove('on');
@@ -31469,6 +31478,8 @@ onAuthStateChanged(auth, async u => {
   // El historial se carga solo al entrar. No hay boton de "actualizar": la escucha
   // en vivo trae los cambios sin que nadie tenga que pedirlos.
   if (vistaHabilitada('conversations')) escuchaConversaciones();
+  // La cola del servidor solo existe para Central; en las demas sucursales «Hoy» no cambia.
+  void colaSrv.arranca({ aplica: NEGOCIO === NEGOCIO_PRINCIPAL && vistaHabilitada('hoy') });
   // La barra de etiquetas guardada se lee al entrar, sin esperar a que se abra la Agenda o Configuración.
   if (CRM_WEB_RECUPERADO && NEGOCIO === NEGOCIO_PRINCIPAL) void cargaAjustesPropios();
   // El estado de la linea llega en vivo y para cualquier rol. Antes se pedia una vez al entrar,

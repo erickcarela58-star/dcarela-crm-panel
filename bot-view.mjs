@@ -66,13 +66,17 @@ export function pintaBot(datos, esperan, esc, ahora = Date.now()) {
 // Seguimiento automático: a quién se le va a escribir, por qué, y su propio interruptor.
 export function pintaSeguimiento(seg, esc) {
   if (!seg?.ok) return '';
-  const boton = (operacion, nombre, on) => '<button type="button" data-seg="' + operacion + '" aria-pressed="' + on + '"' + (on ? ' class="on"' : '') + (seg.puedeCambiar ? '' : ' disabled') + '>' + nombre + '</button>';
+  // Encender exige que el servidor lo autorice y tenga abierto el envío real; apagar sigue como siempre.
+  const cerrado = seg.puedeEncender !== true || seg.configurado === false;
+  const porQue = !cerrado ? '' : seg.puedeEncender === false && seg.configurado !== false ? 'Solo el dueño puede encenderlo.' : 'En sombra: el envío real está cerrado.';
+  const boton = (operacion, nombre, on) => '<button type="button" data-seg="' + operacion + '" aria-pressed="' + on + '"' + (on ? ' class="on"' : '')
+    + (seg.puedeCambiar && !(operacion === 'encender' && cerrado) ? '' : ' disabled') + '>' + nombre + '</button>';
   const fila = p => '<li><button type="button" data-bot-chat="' + esc(p.conversation_id) + '"><b>' + esc(p.nombre || 'Contacto') + '</b><span>' + esc(p.por_que) + '</span><time>'
     + esc(p.estado === 'manual' ? 'le toca a una persona' : cuando(p.cuando)) + '</time></button>'
     + '<button type="button" class="btn-linea" data-seg-cancela="' + esc(p.conversation_id) + '">Cancelar</button></li>';
   return '<section class="bot-lista"><h2>Seguimiento automático' + (seg.pendientes.length ? ' · ' + seg.pendientes.length : '') + '</h2>'
     + '<div class="segmento" role="group" aria-label="Seguimiento automático">' + boton('apagar', 'Apagado', !seg.activo) + boton('encender', 'Encendido', seg.activo) + '</div>'
-    + '<p class="bot-vacio">Obedece el modo de cada línea: en prueba solo escribe a su chat.</p>'
+    + '<p class="bot-vacio">' + (porQue || 'Obedece el modo de cada línea: en prueba solo escribe a su chat.') + '</p>'
     + (seg.pendientes.length ? '<ul>' + seg.pendientes.map(fila).join('') + '</ul>' : '<p class="bot-vacio">No hay ninguno programado.</p>') + '</section>';
 }
 
