@@ -54,7 +54,8 @@ const VIGILANCIA = Object.freeze({
 });
 const ESTADOS = Object.freeze({
   ok: 'bien', falla: 'falla', connected: 'conectada', conectado: 'conectada', disconnected: 'desconectada', desconectado: 'desconectada',
-  unlinked: 'sin vincular', apagado_por_config: 'apagada por configuración',
+  unlinked: 'sin vincular', apagado_por_config: 'apagada por configuración', offline: 'sin conexión',
+  sin_modelo: 'falta el modelo', sin_respuesta: 'no responde',
 });
 function leeEstado(clave, v, ahora) {
   const estado = String(typeof v === 'string' ? v : v.estado ?? v.status ?? '');
@@ -72,7 +73,11 @@ function leeVigilancia(clave, v, ahora) {
   }
   if (typeof v === 'number') return { texto: String(v), alerta: DE_CONTAR.includes(clave) && v > 0 };
   if (typeof v === 'boolean') return { texto: v ? 'bien' : 'falla', alerta: !v };
-  if (typeof v === 'object' && DE_CONTAR.includes(clave)) return leeVigilancia(clave, numero(v.valor ?? v.total), ahora);
+  // El servidor manda cada contador como { n, alerta }.
+  if (typeof v === 'object' && DE_CONTAR.includes(clave)) {
+    const leido = leeVigilancia(clave, numero(v.n ?? v.valor ?? v.total), ahora);
+    return typeof v.alerta === 'boolean' && leido.texto !== 'sin dato' ? { ...leido, alerta: v.alerta } : leido;
+  }
   return leeEstado(clave, v, ahora);
 }
 export function pintaVigilancia(vigilancia, esc, ahora = Date.now()) {

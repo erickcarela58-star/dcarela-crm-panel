@@ -45,7 +45,8 @@ function pintaRegistro(registro, esc, activo) {
       : '<ul>' + items.map((x, i) => fila({ ...x, por_que: rotulo(RESULTADOS, x.resultado) + (x.motivo ? ': ' + legible(x.motivo) : '') },
         cuando(x.tocaba_at), 'data-cola-copia-registro="' + i + '"', esc, activo)).join('') + '</ul>'
         + (registro.siguiente ? '<button type="button" class="kmas kmas-btn" data-cola-registro>Ver más</button>' : '');
-  return bloque('Registro', 'Lo que habría pasado', cuerpo);
+  const otra = registro && !registro.siguiente ? '<div class="cola-texto">' + boton('data-cola-registro', 'Actualizar') + '</div>' : '';
+  return bloque('Registro', 'Lo que habría pasado', cuerpo + otra);
 }
 
 export function pintaSombra({ datos, registro = null, error = '' }, esc) {

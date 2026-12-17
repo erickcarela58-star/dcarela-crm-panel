@@ -174,7 +174,8 @@ test('«Atendido» marca con la hora del último mensaje del servidor y quita la
   const pedido = m.pedidos.at(-1);
   assert.equal(pedido.action, 'updateLead');
   assert.equal(pedido.conversation_id, 'a1');
-  assert.deepEqual(pedido.fields, { atendido_at: new Date(AHORA).toISOString(), cola_omitida_at: hace(2) });
+  // Con la hora de lo que se vio, no la del clic: un mensaje que la lista aún no traía sigue pendiente.
+  assert.deepEqual(pedido.fields, { atendido_at: hace(2), cola_omitida_at: hace(2) });
   assert.doesNotMatch(m.raiz.innerHTML, /data-cola-fila="a1"/);
   assert.equal(m.vista.cuenta(), 6);
   assert.equal(m.marcadas[0][0], 'a1');
@@ -458,6 +459,58 @@ test('datos incompletos del servidor no rompen el pintado ni se inventan', async
     await m.vista.actualiza();
     assert.match(m.raiz.innerHTML, texto);
   }
+});
+
+test('«Atendido» no da por visto un mensaje que la fila no mostraba, y alcanza hasta lo que la puso en la lista', async () => {
+  const casos = [
+    [{ ultimo_at: hace(9), desde_at: hace(9) }, hace(9)],
+    [{ ultimo_at: hace(30), desde_at: hace(3) }, hace(3)],            // una fecha vencida o un cierre posterior al último mensaje
+    [{ ultimo_at: hace(2), desde_at: hace(80) }, hace(2)],
+    [{ ultimo_at: null, desde_at: hace(5) }, hace(5)],
+    [{ ultimo_at: null, desde_at: null }, new Date(AHORA).toISOString()],
+  ];
+  for (const [campos, esperado] of casos) {
+    const m = monta(c => c.operation === 'lista' ? lista([fila('v1', 'hoy', campos)]) : normal(c));
+    await m.vista.actualiza();
+    await m.vista.atiende('v1');
+    assert.equal(m.pedidos.at(-1).fields.atendido_at, esperado, JSON.stringify(campos));
+  }
+});
+
+// La forma que devuelve el servidor (cola-vigilancia): cada contador es { n, alerta }.
+test('la vigilancia pinta los contadores y las líneas tal como los manda el servidor', () => {
+  const html = pintaVigilancia({ entradas_en_revision: { n: 3, alerta: true }, capturas_en_cuarentena: { n: 0, alerta: false },
+    capturas_atascadas: null, envios_sin_confirmar: { n: 2, alerta: true }, linea_puente: { estado: 'offline', visto_at: hace(5), alerta: true },
+    linea_oficial: { ultimo_at: hace(1), alerta: false }, modelo_local: { estado: 'sin_modelo', alerta: true } }, esc, AHORA);
+  const linea = clave => html.match(new RegExp('<li class="cola-vig([^"]*)" data-vig="' + clave + '"><span>[^<]*</span><b>([^<]*)</b>')).slice(1);
+  assert.deepEqual(linea('entradas_en_revision'), [' alerta', '3']);
+  assert.deepEqual(linea('capturas_en_cuarentena'), ['', '0']);
+  assert.deepEqual(linea('capturas_atascadas'), ['', 'sin dato']);
+  assert.deepEqual(linea('envios_sin_confirmar'), [' alerta', '2']);
+  assert.equal(linea('linea_puente')[0], ' alerta');
+  assert.match(linea('linea_puente')[1], /^sin conexión · latido /);
+  assert.match(linea('linea_oficial')[1], /^último /);
+  assert.equal(linea('modelo_local')[1], 'falta el modelo');
+});
+
+test('el registro de la sombra ya cargado se puede volver a pedir desde el principio', async () => {
+  let vuelta = 0;
+  const m = monta(c => c.operation !== 'registro' ? normal(c) : { ok: true, siguiente: '', items: [{ conversation_id: 'r' + ++vuelta, nombre: 'Anotado ' + vuelta, linea: 'oficial', resultado: 'habria_salido', tocaba_at: hace(1) }] });
+  await m.vista.actualiza();
+  await m.vista.parte('sombra');
+  await m.vista.masRegistro();
+  assert.match(m.raiz.innerHTML, /data-cola-registro[^>]*>Actualizar</);
+  await m.vista.masRegistro();
+  assert.equal(m.pedidos.at(-1).cursor, '');
+  assert.match(m.raiz.innerHTML, /Anotado 2/);
+  assert.doesNotMatch(m.raiz.innerHTML, /Anotado 1/);
+});
+
+test('el descarte del sistema anterior se rotula como parte de «Cerrados», cuya cifra coincide con su lista', async () => {
+  const m = monta(normal);
+  await m.vista.actualiza();
+  assert.match(m.raiz.innerHTML, /Cerrados <b>5<\/b>/);
+  assert.match(m.raiz.innerHTML, /De los cerrados, por el sistema anterior <b>2<\/b>/);
 });
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');

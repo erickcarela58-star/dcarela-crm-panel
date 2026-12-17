@@ -117,8 +117,7 @@ export function createColaView({ esc, llama, avisa, confirma, abreChat, copia, m
     pon({ errorSombra: clasificaFallo(r).texto });
   }
   async function masRegistro() {
-    const previo = estado.registro;
-    if (previo && !previo.siguiente) return;
+    const previo = estado.registro?.siguiente ? estado.registro : null;   // sin más páginas, se pide de nuevo entero
     const { r, vigente } = await pide({ action: 'crmSombra', operation: 'registro', cursor: previo?.siguiente || '' });
     if (!vigente) return;
     if (!r?.ok || !Array.isArray(r.items)) return avisa('No se pudo leer el registro', clasificaFallo(r).texto);
@@ -168,7 +167,13 @@ export function createColaView({ esc, llama, avisa, confirma, abreChat, copia, m
     return suyo < dia ? 'vencidas' : suyo > dia ? 'futuras' : 'hoy';
   }
   const marcaDe = id => busca(id)?.item.ultimo_at || new Date(ahora()).toISOString();
-  const atiende = id => marca(id, { atendido_at: new Date(ahora()).toISOString(), cola_omitida_at: marcaDe(id) }, 'Atendido');
+  // «Atendido» vale hasta lo que la fila mostraba (su último mensaje o lo que la puso en la lista), no hasta la hora del clic:
+  // lo que entró después y nadie vio sigue pendiente.
+  function vistoHasta(id) {
+    const x = busca(id)?.item, visto = [x?.ultimo_at, x?.desde_at].map(v => Date.parse(v)).filter(Number.isFinite);
+    return new Date(visto.length ? Math.min(ahora(), Math.max(...visto)) : ahora()).toISOString();
+  }
+  const atiende = id => marca(id, { atendido_at: vistoHasta(id), cola_omitida_at: marcaDe(id) }, 'Atendido');
   async function pospone(id, { dias, fecha } = {}) {
     const cuandoSea = seguimientoEl(dias ? fechaDentroDe(dias, ahora()) : fecha, ahora());
     if (!cuandoSea) return avisa('Fecha no válida', 'Elija una fecha a partir de mañana.');
