@@ -177,13 +177,35 @@ test('el rechazo de WhatsApp Web dice qué hacer', async () => {
   assert.equal(r.code, 'wa_web_chat');
 });
 
-test('el aviso no afirma que no salió cuando WhatsApp no confirmó', () => {
-  const ctx = contexto({}, fn('tituloFalloEnvio'));
-  assert.equal(ctx.tituloFalloEnvio('meta_sin_confirmar'), 'Envío sin confirmar, revisa el chat');
-  assert.equal(ctx.tituloFalloEnvio('131047'), 'No se pudo enviar');
+test('el aviso no afirma que no salió cuando no se sabe si salió', () => {
+  const ctx = contexto({}, fn('envioDudoso') + '\n' + fn('tituloFalloEnvio'));
+  const sinConfirmar = 'Envío sin confirmar, revisa el chat';
+  assert.equal(ctx.tituloFalloEnvio({ code: 'meta_sin_confirmar' }), sinConfirmar);
+  assert.equal(ctx.tituloFalloEnvio({ code: 'local_server_timeout', outcomeUnknown: true }), sinConfirmar);
+  assert.equal(ctx.tituloFalloEnvio({ code: 'local_server_disconnected', outcomeUnknown: true }, 'No se pudo enviar la plantilla'), sinConfirmar);
+  assert.equal(ctx.tituloFalloEnvio({ code: 'local_server_unavailable', outcomeUnknown: false }), 'No se pudo enviar');
+  assert.equal(ctx.tituloFalloEnvio({ code: '131047' }), 'No se pudo enviar');
   assert.equal(ctx.tituloFalloEnvio(undefined, 'No se pudo enviar la plantilla'), 'No se pudo enviar la plantilla');
-  assert.match(html, /avisa\(tituloFalloEnvio\(r\.code, 'No se pudo enviar la plantilla'\)/);
-  assert.match(html, /avisa\(tituloFalloEnvio\(falloCodigo\)/);
+  assert.match(html, /avisa\(tituloFalloEnvio\(r, 'No se pudo enviar la plantilla'\)/);
+  assert.match(html, /avisa\(tituloFalloEnvio\(falloRes\)/);
+  assert.match(html, /avisa\(tituloFalloEnvio\(falloQr\)/);
+  assert.match(html, /'Reenvío sin confirmar, revisa el chat'/);
+});
+
+test('el relevo que no espera la respuesta de SERVICIOS se explica en español y como dudoso', async () => {
+  const r = await llamada(504, { error: 'local_server_timeout', outcomeUnknown: true, retryable: false }, { action: 'sendText' });
+  assert.match(r.error, /tardó demasiado.*revisa si quedó hecho/);
+  assert.equal(r.outcomeUnknown, true);
+  assert.equal(r.code, 'local_server_timeout');
+});
+
+test('el aviso de reserva no dice «no salió» si el relevo perdió o no esperó la respuesta', () => {
+  const titulos = [];
+  const ctx = contexto({ avisa: t => titulos.push(t), traduceErrorMeta: e => e }, fn('envioDudoso') + '\n' + fn('informaAvisoDeReserva'));
+  for (const code of ['local_server_timeout', 'local_server_disconnected'])
+    ctx.informaAvisoDeReserva({ ok: false, code, outcomeUnknown: true, error: 'x' });
+  ctx.informaAvisoDeReserva({ ok: false, code: 'local_server_unavailable', outcomeUnknown: false, error: 'x' });
+  assert.deepEqual(titulos, ['La cita se guardó; aviso sin confirmar', 'La cita se guardó; aviso sin confirmar', 'La cita se guardó; el aviso no salió']);
 });
 
 /* ---- Envío manual con el servidor apagado -------------------------------- */
@@ -318,11 +340,72 @@ test('el botón de ayuda solo se ve donde hay ayuda', () => {
 
 test('el aviso de reserva y la cola pendiente no dicen «no salió» si WhatsApp no confirmó', async () => {
   const avisos = [];
-  const ctx = contexto({ avisa: (t, d) => avisos.push([t, d]), traduceErrorMeta: e => e }, fn('informaAvisoDeReserva'));
+  const ctx = contexto({ avisa: (t, d) => avisos.push([t, d]), traduceErrorMeta: e => e }, fn('envioDudoso') + '\n' + fn('informaAvisoDeReserva'));
   ctx.informaAvisoDeReserva({ ok: false, code: 'meta_sin_confirmar', error: 'WhatsApp no confirmó el envío.' });
   ctx.informaAvisoDeReserva({ ok: false, code: '131047', error: 'Meta rechazó el envío' });
   assert.equal(avisos[0][0], 'La cita se guardó; aviso sin confirmar');
   assert.equal(avisos[1][0], 'La cita se guardó; el aviso no salió');
-  assert.match(html, /avisa\(tituloFalloEnvio\(r\.code, 'Un mensaje pendiente no salió'\)/);
+  assert.match(html, /avisa\(tituloFalloEnvio\(r, 'Un mensaje pendiente no salió'\)/);
   assert.match(html, /avisa\(r\.estado==='sin_confirmar'\?'Envío sin confirmar':'No se pudo enviar el archivo',detalle\)/);
+});
+
+/* ---- La ficha no pierde el sitio de quien la está leyendo ---------------- */
+function fichaDibujada(grupos, extra = {}) {
+  const enfocados = [];
+  const detalles = grupos.map(([titulo, open]) => {
+    const resumen = { firstChild: { textContent: titulo + ' ' }, focus: () => enfocados.push(titulo) };
+    return { open, dataset: {}, resumen, querySelector: () => resumen };
+  });
+  const cuerpo = { scrollTop: 0, querySelectorAll: () => detalles, ...extra };
+  return { detalles, cuerpo, enfocados };
+}
+function contextoDeLugar() {
+  const seccion = { offsetHeight: 120, style: { removeProperty() { this.minHeight = ''; } } };
+  const cajas = { notasLista: { closest: () => seccion } };
+  const ficha = { dataset: { chat: 'c1' }, vista: null, querySelector: () => ficha.vista.cuerpo };
+  const document = { activeElement: null };
+  const ctx = contexto({ $: id => id === 'ficha' ? ficha : cajas[id] || null, document },
+    [linea('const CARGAS_FICHA'), fn('grupoDeCarga'), fn('resumenDeGrupo'), fn('tituloDeGrupo'), fn('lugarDeFicha'), fn('devuelveLugarDeFicha')].join('\n'));
+  return { ctx, ficha, document, seccion };
+}
+const abiertos = v => v.detalles.map(d => d.open);
+
+test('al repintar el mismo chat se conservan las secciones abiertas, el desplazamiento y el foco', async () => {
+  const { ctx, ficha, document, seccion } = contextoDeLugar();
+  const de = () => fichaDibujada([['Etiquetas', true], ['Notas internas', true], ['Datos del trato', false]]);
+  ficha.vista = de();
+  ctx.devuelveLugarDeFicha(null, []);
+  ficha.vista.detalles[0].open = false; ficha.vista.detalles[2].open = true;   // lo que hace la persona
+  ficha.vista.cuerpo.scrollTop = 200;
+  document.activeElement = ficha.vista.detalles[2].resumen;
+  for (let vez = 0; vez < 2; vez++) {                                          // dos mensajes seguidos
+    const lugar = ctx.lugarDeFicha('c1');
+    ficha.vista = de();
+    let cargado; const carga = new Promise(r => { cargado = r; });
+    ctx.devuelveLugarDeFicha(lugar, [carga]);
+    assert.deepEqual(abiertos(ficha.vista), [false, true, true]);
+    assert.equal(ficha.vista.cuerpo.scrollTop, 200);
+    assert.deepEqual(ficha.vista.enfocados, ['Datos del trato']);
+    assert.equal(seccion.style.minHeight, '120px');                   // mientras llegan las notas
+    cargado(); await new Promise(r => setImmediate(r));
+    assert.equal(seccion.style.minHeight, '');
+    document.activeElement = ficha.vista.detalles[2].resumen;
+  }
+});
+
+test('una sección que ahora nace abierta se ve, y otro chat empieza de cero', () => {
+  const { ctx, ficha } = contextoDeLugar();
+  ficha.vista = fichaDibujada([['Ignorar en el CRM', false]]);
+  ctx.devuelveLugarDeFicha(null, []);
+  const lugar = ctx.lugarDeFicha('c1');
+  ficha.vista = fichaDibujada([['Ignorar en el CRM', true]]);                   // llegó una propuesta
+  ctx.devuelveLugarDeFicha(lugar, []);
+  assert.deepEqual(abiertos(ficha.vista), [true]);
+  assert.equal(ctx.lugarDeFicha('c2'), null);
+});
+
+test('pintaFicha toma el sitio antes de rehacer la ficha y lo devuelve al final', () => {
+  const cuerpo = fn('pintaFicha');
+  assert.ok(cuerpo.indexOf('lugarDeFicha(') < cuerpo.indexOf("$('ficha').innerHTML"));
+  assert.ok(cuerpo.indexOf('devuelveLugarDeFicha(') > cuerpo.indexOf('personalizaFicha()'));
 });

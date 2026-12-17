@@ -4439,18 +4439,20 @@ async function llamaInterna(cuerpo, opciones = {}){
   // el estado HTTP, el codigo del proveedor de IA y si el servidor dice que se puede reintentar.
   // El servidor de entrada responde 503 con un codigo interno a lo que aun no se abre: se dice en claro.
   const cerrada = r.status === 503 && (j?.error === 'migration_in_progress' || j?.code === 'migration_in_progress');
-  const motivo503 = r.status === 503 && ['local_server_unavailable','local_server_disconnected','local_server_busy'].includes(j?.error) ? j.error : null;
+  const motivoRelevo = r.status === 503 && ['local_server_unavailable','local_server_disconnected','local_server_busy'].includes(j?.error) ? j.error
+    : r.status === 504 && j?.error === 'local_server_timeout' ? j.error : null;
   // SERVICIOS tapa el texto de sus fallos con «service_unavailable»: en marketing se explica en español.
   const caida = j?.error !== 'service_unavailable' ? null
     : cuerpo.action === 'contenidoHistoriasCrear' ? 'El servidor no pudo crear las historias. Revise el banco antes de repetirlo.'
     : cuerpo.action !== 'contenidoEstrategia' ? null
     : cuerpo.operation === 'generar' ? 'El servidor no pudo generar la estrategia. Revise que la IA local (Ollama) de la PC esté encendida y vuelva a intentarlo.'
     : 'El servidor no pudo leer la estrategia. Vuelva a intentarlo en un momento.';
-  // Los rechazos del relevo: «no disponible» y «ocupado» no llegaron a SERVICIOS; si se cortó a mitad, no se sabe.
-  const dudoso = !!motivo503 && (j?.outcomeUnknown === true || motivo503 === 'local_server_disconnected');
-  const relevo = !motivo503 ? null
+  // Los rechazos del relevo: «no disponible» y «ocupado» no llegaron a SERVICIOS; si se cortó a mitad o no contestó a tiempo, no se sabe.
+  const dudoso = !!motivoRelevo && (j?.outcomeUnknown === true || ['local_server_disconnected','local_server_timeout'].includes(motivoRelevo));
+  const relevo = !motivoRelevo ? null
+    : motivoRelevo === 'local_server_timeout' ? 'El servidor del negocio tardó demasiado en contestar. Antes de repetirlo, revisa si quedó hecho.'
     : dudoso ? 'Se perdió la conexión con el servidor del negocio. Antes de repetirlo, revisa si quedó hecho.'
-    : motivo503 === 'local_server_busy' ? 'El servidor del negocio está ocupado. No se hizo ningún cambio; inténtalo en un momento.'
+    : motivoRelevo === 'local_server_busy' ? 'El servidor del negocio está ocupado. No se hizo ningún cambio; inténtalo en un momento.'
     : 'El servidor del negocio no está disponible. No se hizo ningún cambio; inténtalo cuando vuelva.';
   // WhatsApp sin confirmar o rechazo de Meta que un SERVICIOS anterior tapa; el código sí llega.
   const tapado = j?.error !== 'service_unavailable' ? null
@@ -4459,7 +4461,7 @@ async function llamaInterna(cuerpo, opciones = {}){
     : 'El servidor no pudo completar la operación. Revisa si quedó hecha antes de repetirla.';
   const sinChat = j?.code !== 'wa_web_chat' ? null
     : 'Este chat no se puede contestar por WhatsApp Web (otra línea, sin número o ficha unida). Usa «Nuevo chat» con el mismo número.';
-  if (!r.ok) return { ok:false, outcomeUnknown: dudoso, error: cerrada ? 'Esta función todavía no está disponible mientras termina el traslado del sistema. No se hizo ningún cambio.' : (relevo || sinChat || caida || tapado || j?.error || ('error ' + r.status)), code: cerrada ? 'migration_in_progress' : (j?.code || motivo503),
+  if (!r.ok) return { ok:false, outcomeUnknown: dudoso, error: cerrada ? 'Esta función todavía no está disponible mientras termina el traslado del sistema. No se hizo ningún cambio.' : (relevo || sinChat || caida || tapado || j?.error || ('error ' + r.status)), code: cerrada ? 'migration_in_progress' : (j?.code || motivoRelevo),
     status: r.status, provider_code: j?.provider_code || null, retryable: j?.retryable ?? null, detail: j?.detail || null };
   return { ok:true, ...j };
 }
@@ -8390,7 +8392,7 @@ function avisaEnvioWeb(que, r){
   avisa(que + ': en cola', 'Sale en unos segundos. No lo repitas.');
 }
 function informaAvisoDeReserva(r){
-  if (!r?.ok) return avisa(r?.code === 'meta_sin_confirmar' ? 'La cita se guardó; aviso sin confirmar' : 'La cita se guardó; el aviso no salió', traduceErrorMeta(r?.error || 'Sin respuesta del servidor', r?.code));
+  if (!r?.ok) return avisa(envioDudoso(r) ? 'La cita se guardó; aviso sin confirmar' : 'La cita se guardó; el aviso no salió', traduceErrorMeta(r?.error || 'Sin respuesta del servidor', r?.code));
   if (r.status === 'review') return avisa('La cita se guardó; aviso sin confirmar', 'Revisa WhatsApp antes de repetirlo.');
   if (r.status === 'queued' || r.status === 'sending') return avisa('La cita se guardó; aviso en curso', 'El puente aún no confirmó la salida. No lo repitas.');
   if (r.status === 'expired' || r.status === 'canceled') return avisa('La cita se guardó; el aviso no salió', 'El despacho venció o se canceló.');
@@ -9144,7 +9146,7 @@ function cableaChat(c){
       }
       env.disabled = false;
       // Con el codigo: el servidor dice si es otra linea, la PC, la pausa o el modo seguro.
-      if (falloQr) return avisa('No se pudo enviar', traduceErrorMeta(textoErrorEnvio(falloQr), falloQr.code));
+      if (falloQr) return avisa(tituloFalloEnvio(falloQr), traduceErrorMeta(textoErrorEnvio(falloQr), falloQr.code));
       caja.value = ''; caja.style.height = 'auto';
       // El mensaje ya salio: dejar el «escribiendo…» encendido despues de enviarlo es
       // justo lo que hace que el cliente se quede esperando otra cosa.
@@ -9199,7 +9201,7 @@ function cableaChat(c){
     // Los que ya salieron se quitan de la cola SOBRE LA MARCHA. Si el tercero falla y
     // se reintenta sin esto, los dos primeros se le mandan al cliente otra vez.
     let enviados = 0;
-    let falloCodigo = null;
+    let falloCodigo = null, falloRes = null;
     for (let i = 0; i < COLA.length && !fallo; i++) {
       const a = COLA[i];
       a.estado = 'enviando'; pintaCola();
@@ -9217,7 +9219,7 @@ function cableaChat(c){
         // decir y Meta rechazaria el mensaje entero. En ese caso se manda sin botones.
         ...(a.botones && t && i === ultimoConPie ? { botones: a.botones } : {}),
       });
-      if (r.ok) enviados++; else { fallo = textoErrorEnvio(r); falloCodigo = r.code; marcaFalloArchivo(a, r); }
+      if (r.ok) enviados++; else { fallo = textoErrorEnvio(r); falloCodigo = r.code; falloRes = r; marcaFalloArchivo(a, r); }
     }
     COLA.splice(0, enviados);
     sueltaCola();
@@ -9233,7 +9235,7 @@ function cableaChat(c){
         cuerpo.reply_sender = citando.direction === 'in' ? 'customer' : 'agent';
       }
       const r = await llama(cuerpo);
-      if (!r.ok) { fallo = r.error; falloCodigo = r.code; }
+      if (!r.ok) { fallo = r.error; falloCodigo = r.code; falloRes = r; }
     }
     if (!fallo) cancelaCita();
     env.disabled = false;
@@ -9242,7 +9244,7 @@ function cableaChat(c){
     // Los errores de Instagram y Messenger ya vienen explicados por el servidor, en español.
     // traduceErrorMeta convierte cualquier texto con "24" en el consejo de las plantillas de
     // WhatsApp, que en esas redes no existen.
-    if (fallo) return avisa(tituloFalloEnvio(falloCodigo), claveRed ? fallo : traduceErrorMeta(fallo, falloCodigo));
+    if (fallo) return avisa(tituloFalloEnvio(falloRes), claveRed ? fallo : traduceErrorMeta(fallo, falloCodigo));
     caja.value = ''; caja.style.height = 'auto';
     } catch (error) {
       avisa('No se pudo completar el envío', error?.message || 'Conservamos el mensaje y los archivos pendientes.');
@@ -9266,8 +9268,9 @@ function indiceConPie(cola){
 }
 // Lo que el servidor contesta cuando un envio falla: el texto mas el codigo de Meta, que antes se perdia (por eso el aviso de
 // «pasaron 24 h» o «formato no admitido» nunca aparecia por el numero oficial).
-// Si WhatsApp no confirmó, el título no puede decir que no salió.
-function tituloFalloEnvio(codigo, otro = 'No se pudo enviar'){ return codigo === 'meta_sin_confirmar' ? 'Envío sin confirmar, revisa el chat' : otro; }
+// No se sabe si salió (WhatsApp no confirmó, o no llegó la respuesta del servidor): el título no puede decir que no salió.
+function envioDudoso(r){ return r?.code === 'meta_sin_confirmar' || r?.outcomeUnknown === true; }
+function tituloFalloEnvio(r, otro = 'No se pudo enviar'){ return envioDudoso(r) ? 'Envío sin confirmar, revisa el chat' : otro; }
 function textoErrorEnvio(r){ return String(r?.error || '') + (r?.provider_code ? ' [' + r.provider_code + ']' : ''); }
 // Un archivo que no salio se queda en la cola con su motivo a la vista; los demas vuelven a su estado normal.
 function marcaFalloArchivo(a, r){ a.estado = 'error'; a.error = traduceErrorMeta(textoErrorEnvio(r), r?.code).slice(0, 160); }
@@ -9969,7 +9972,7 @@ async function vaciaPendientes(){
       if (!r.ok && r.red) { setTimeout(vaciaPendientes, 15000); break; }      // sigue sin red de verdad: se reintenta luego
       PENDIENTES.shift(); guardaPendientes();
       if (r.ok) { if (porPuente) apuntaEnviando({ conv: p.conv, tipo: 'text', body: p.texto }); }
-      else avisa(tituloFalloEnvio(r.code, 'Un mensaje pendiente no salió'), nombreDe(c) + ': ' + traduceErrorMeta(r.error, r.code));
+      else avisa(tituloFalloEnvio(r, 'Un mensaje pendiente no salió'), nombreDe(c) + ': ' + traduceErrorMeta(r.error, r.code));
     }
   } finally {
     VACIANDO_PENDIENTES = false; pintaBannerRed();
@@ -11038,7 +11041,7 @@ function pideVariables(t){
       text: t.preview_text ? rellenaPlantilla(t.preview_text, variables, false) : '',
     });
     $('btnEnviarTpl').disabled = false;
-    if (!r.ok) return avisa(tituloFalloEnvio(r.code, 'No se pudo enviar la plantilla'), r.error);
+    if (!r.ok) return avisa(tituloFalloEnvio(r, 'No se pudo enviar la plantilla'), r.error);
     cierraModal();
     avisa('Plantilla enviada', t.display_name || t.template_name);
   };
@@ -11897,12 +11900,12 @@ function abreReenviar(ids){
   $('fwdEnviar').onclick = async () => {
     $('fwdEnviar').disabled = true;
     $('fwdEnviar').textContent = 'Enviando…';
-    let fallos = 0, motivo = '';
+    let fallos = 0, dudosos = 0, motivo = '';
     // De uno en uno y en orden: es la misma cola para todo.
     for (const destId of destinos) {
       for (const m of validos) {
         const r = await reenviaMensaje(m, destId);
-        if (!r.ok) { fallos++; motivo = motivo || String(r.error || ''); }
+        if (!r.ok) { fallos++; if (envioDudoso(r)) dudosos++; motivo = motivo || String(r.error || ''); }
       }
     }
     cierraModal();
@@ -11912,6 +11915,7 @@ function abreReenviar(ids){
     // «Reenviado» a secas haría buscarlo en el chat del cliente antes de que esté.
     if (!fallos) avisa(total > 1 ? 'Reenviados' : 'Reenviado',
       conArchivo ? 'Sale en unos segundos por la línea de cada chat.' : '');
+    else if (dudosos) avisa('Reenvío sin confirmar, revisa el chat', (total > 1 ? fallos + ' de ' + total + ' sin confirmar o sin salir. ' : '') + motivo);
     else avisa(fallos === total ? 'No se reenvió' : 'Reenviado con fallos', (total > 1 ? fallos + ' de ' + total + ' no salieron. ' : '') + motivo);
   };
 }
@@ -13600,12 +13604,43 @@ function grupoActividadFicha(c){
     + '</div></details>';
 }
 
+// Al repintar la ficha del mismo chat, quien la está leyendo no pierde el sitio: secciones que abrió o cerró, desplazamiento y foco.
+const CARGAS_FICHA = ['notasLista', 'fichaHistorial'];   // se rellenan después de pintar
+function grupoDeCarga(i){ return $(i)?.closest('details'); }
+function resumenDeGrupo(d){ return d.querySelector(':scope > summary'); }
+function tituloDeGrupo(d){ return resumenDeGrupo(d)?.firstChild?.textContent.trim() || ''; }
+function lugarDeFicha(id){
+  const ficha = $('ficha'), cuerpo = ficha?.dataset.chat === String(id) ? ficha.querySelector('.cuerpo') : null;
+  if (!cuerpo) return null;
+  const grupos = [...cuerpo.querySelectorAll('details.grupo')];
+  const conFoco = grupos.find(d => resumenDeGrupo(d) === document.activeElement);
+  // Solo lo que la persona cambió: una sección que ahora nace abierta (una propuesta nueva) se sigue viendo.
+  const cambiados = grupos.map(d => [tituloDeGrupo(d), d.open && !d._cerrando, d.dataset.deSerie])
+    .filter(([, abierta, deSerie]) => String(abierta) !== deSerie);
+  return { cambiados: new Map(cambiados.map(([titulo, abierta]) => [titulo, abierta])), scroll: cuerpo.scrollTop,
+    foco: conFoco ? tituloDeGrupo(conFoco) : null, altos: CARGAS_FICHA.map(i => [i, grupoDeCarga(i)?.offsetHeight || 0]) };
+}
+function devuelveLugarDeFicha(lugar, cargas){
+  const cuerpo = $('ficha')?.querySelector('.cuerpo'); if (!cuerpo) return;
+  for (const d of cuerpo.querySelectorAll('details.grupo')) {
+    d.dataset.deSerie = String(d.open);
+    const titulo = tituloDeGrupo(d);
+    if (lugar?.cambiados.has(titulo)) d.open = lugar.cambiados.get(titulo);
+    if (lugar && titulo === lugar.foco) resumenDeGrupo(d).focus({ preventScroll:true });
+  }
+  if (!lugar) return;
+  // Las notas y el historial llegan después: se guarda el alto de su sección para que el desplazamiento no se recorte.
+  const reservados = lugar.altos.filter(([i, alto]) => alto && grupoDeCarga(i)).map(([i, alto]) => { const d = grupoDeCarga(i); d.style.minHeight = alto + 'px'; return d; });
+  Promise.allSettled(cargas).then(() => { for (const d of reservados) d.style.removeProperty('min-height'); });
+  cuerpo.scrollTop = lugar.scroll;
+}
+
 function pintaFicha(c){
   const categorias = '<option value="">—</option>' + CATEGORIAS.map(v =>
     '<option value="' + esc(v) + '"' + (c.interested_category === v ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
   const prioridades = PRIORIDADES.map(v =>
     '<option value="' + v + '"' + ((c.priority || 'media') === v ? ' selected' : '') + '>' + inicialMayuscula(v) + '</option>').join('');
-  const borrador = borradorDeFicha(c._id || c.id);
+  const borrador = borradorDeFicha(c._id || c.id), lugar = lugarDeFicha(c._id || c.id);
   $('ficha').innerHTML =
     '<div class="cabeza"><b>Ficha</b>'
     + '<button id="cerrarFicha" aria-label="Cerrar la ficha">×</button></div>'
@@ -13713,8 +13748,7 @@ function pintaFicha(c){
   // Cerrar la ficha tiene que poder deshacerse. En la primera version no habia forma
   // de volver a abrirla sin cambiar de conversacion y regresar.
   cableaEtiquetas(c);
-  cableaNotas(c);
-  cableaHistorial(c);
+  const cargas = [cableaNotas(c), cableaHistorial(c)];
   cableaCajaFicha(c);
   pintaComboCatalogo();
   cableaIgnorarFicha(c);
@@ -13771,6 +13805,7 @@ function pintaFicha(c){
       pintaChats();
     });
   });
+  devuelveLugarDeFicha(lugar, cargas);
 }
 
 /* ---- Vista Plantillas ---------------------------------------------------- */
@@ -28992,7 +29027,7 @@ function abreEncuesta(c){
     const r = await llama({ action:'surveyInvite', conversation_id: c.id || c._id,
       collaborator_id: $('encColab').value || null, intro: $('encMsg').value.trim() });
     b.disabled = false;
-    if (!r.ok) return avisa(tituloFalloEnvio(r.code), traduceErrorMeta(r.error, r.code));
+    if (!r.ok) return avisa(tituloFalloEnvio(r), traduceErrorMeta(r.error, r.code));
     cierraModal();
     avisa('Encuesta enviada', (porPuente ? 'Va por WhatsApp Web, con su enlace. ' : '')
       + 'Cuando conteste aparecerá en Satisfacción.');
@@ -29225,7 +29260,7 @@ function abreEnviarUbicacion(c){
     const r = CRM_WEB_RECUPERADO ? await enviaTextoWebDurable(conv, texto)
       : await llama({ action:'bridgeQueue', conversation_id: conv, location: lugar });
     boton.disabled = false;
-    if (!r.ok) return avisa(tituloFalloEnvio(r.code), traduceErrorMeta(r.error, r.code));
+    if (!r.ok) return avisa(tituloFalloEnvio(r), traduceErrorMeta(r.error, r.code));
     if ($('ubRecordar').checked) recuerdaLugar(lugar);
     cierraModal();
     if (CRM_WEB_RECUPERADO) return avisaEnvioWeb('Ubicación', r);
@@ -29278,7 +29313,7 @@ function abreEnviarContacto(c){
     const r = CRM_WEB_RECUPERADO ? await enviaTextoWebDurable(conv, nombre + '\n+' + digitos)
       : await llama({ action:'bridgeQueue', conversation_id: conv, contact: { name: nombre, phone: digitos } });
     boton.disabled = false;
-    if (!r.ok) return avisa(tituloFalloEnvio(r.code), traduceErrorMeta(r.error, r.code));
+    if (!r.ok) return avisa(tituloFalloEnvio(r), traduceErrorMeta(r.error, r.code));
     cierraModal();
     if (CRM_WEB_RECUPERADO) return avisaEnvioWeb('Contacto', r);
     apuntaEnviando({ conv, tipo:'contact', body: nombre + '\nBEGIN:VCARD\nFN:' + nombre + '\nTEL:+' + digitos + '\nEND:VCARD' });
