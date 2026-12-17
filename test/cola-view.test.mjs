@@ -333,6 +333,38 @@ test('se refresca cada 120 s con la pestaña visible y se espacia si el servidor
   viejo.vista.reinicia();
 });
 
+// Una hora con «Hoy» delante y mensajes entrando: las cifras de la bandeja cambian en cada resumen.
+async function horaConPaginas(paginas, { atiendeCada = 0 } = {}) {
+  let n = 0;
+  const m = monta(c => c.action === 'updateLead' ? { ok: true }
+    : c.operation === 'resumen' ? resumen({ bandejas: { ...resumen().bandejas, por_contestar: bandeja(2 + (++n % 7), 0, 40) } })
+      : (i => lista(Array.from({ length: 25 }, (_, k) => fila('p' + i + '-' + k)), i < paginas ? 'p' + (i + 1) : '', paginas * 25))(Number(c.cursor.slice(1) || 1)));
+  await m.vista.arranca();
+  for (let i = 1; i < paginas; i++) await m.vista.mas();
+  const desde = m.pedidos.length;
+  for (let paso = 1; paso <= 120; paso++) {
+    m.avanza(30_000);
+    await m.vista.tic();
+    if (atiendeCada && paso % atiendeCada === 0) await m.vista.atiende('p1-' + paso / atiendeCada);
+  }
+  m.vista.reinicia();
+  const hechos = m.pedidos.slice(desde).filter(c => c.action !== 'updateLead');
+  return { porMinuto: hechos.length / 60, listas: hechos.filter(c => c.operation === 'lista').length };
+}
+
+test('con varias páginas abiertas el repaso se espacia: nunca más de 2 peticiones por minuto', async () => {
+  for (const paginas of [1, 2, 4, 8]) {
+    const { porMinuto, listas } = await horaConPaginas(paginas);
+    assert.ok(porMinuto <= 1.2, paginas + ' páginas: ' + porMinuto + ' por minuto');
+    assert.ok(listas >= 24, paginas + ' páginas: la lista se sigue repasando (' + listas + ')');
+  }
+});
+
+test('atender chats uno tras otro no vuelve a pedir todas las páginas cada vez', async () => {
+  const { porMinuto } = await horaConPaginas(4, { atiendeCada: 4 });
+  assert.ok(porMinuto <= 1.2, porMinuto + ' por minuto');
+});
+
 test('en una sucursal sin cola no se pide nada ni sale aviso', async () => {
   const m = monta(normal);
   await m.vista.arranca({ aplica: false });

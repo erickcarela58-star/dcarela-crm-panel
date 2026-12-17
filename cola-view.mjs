@@ -75,11 +75,16 @@ export function createColaView({ esc, llama, avisa, confirma, abreChat, copia, m
     }
     ponLista(bandeja, { items, siguiente: cursor, paginas: sigue ? previa.paginas + 1 : leidas, cargando: false, firma: firma(bandeja), cargadaAt: ahora() });
   }
+  // Sin firma la lista queda por repasar, pero respeta la espera por páginas.
   const porRepasar = (listas, ids) => Object.fromEntries(Object.entries(listas)
-    .map(([bandeja, l]) => [bandeja, { ...l, items: l.items.filter(x => !ids.has(x.conversation_id)), cargadaAt: 0 }]));
+    .map(([bandeja, l]) => [bandeja, { ...l, items: l.items.filter(x => !ids.has(x.conversation_id)), firma: '' }]));
   const caducada = bandeja => {
     const l = estado.listas[bandeja];
-    return !l || !l.cargadaAt || l.firma !== firma(bandeja) || ahora() - l.cargadaAt > LISTA_VALE_MS;
+    if (!l || !l.cargadaAt) return true;
+    // Cada página abierta es una petición: con varias, el repaso se espacia para no gastar el cupo. El margen de 30 s
+    // es el paso del reloj, para que caiga justo en el resumen que toca.
+    if (l.paginas > 1 && ahora() - l.cargadaAt < l.paginas * REFRESCO_MS - 30_000) return false;
+    return l.firma !== firma(bandeja) || ahora() - l.cargadaAt > LISTA_VALE_MS;
   };
 
   // ---- resumen ----
