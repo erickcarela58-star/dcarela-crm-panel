@@ -4302,7 +4302,7 @@ function ve(id){
     if (suya) { a.dataset.vista = id; a.setAttribute('href', '#' + id); a.setAttribute('aria-current', 'page'); } else a.removeAttribute('aria-current');
   });
   document.querySelectorAll('.vista').forEach(v => v.classList.toggle('on', v.id === 'vista-' + id));
-  if (location.hash.slice(1) !== (marcada || id)) history.replaceState(null, '', '#' + (marcada || id));
+  if (location.hash.slice(1) !== (marcada || id)) history.replaceState(history.state, '', '#' + (marcada || id));
   if (id !== 'conversations') document.body.classList.remove('chat-abierto');
   const c = VISTAS.find(v => v.id === id);
   const rotulo = $('tituloVista');
@@ -5130,7 +5130,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-16-crm-v549-seguimiento-sombra';
+const VERSION_CARGADA = '2026-12-17-crm-v550-atras-telefono';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
