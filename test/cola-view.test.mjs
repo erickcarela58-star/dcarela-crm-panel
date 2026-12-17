@@ -36,14 +36,14 @@ const sombra = (extra = {}) => ({
 });
 
 // Panel de mentira: guarda lo que se le pide y contesta lo que la prueba diga.
-function monta(responde, { visible = () => true, confirma = async () => true } = {}) {
+function monta(responde, { visible = () => true, confirma = async () => true, aLaVista = () => true, falla = false } = {}) {
   const pedidos = [], avisos = [], abiertos = [], marcadas = [], copiados = [];
   let reloj = AHORA;
   const raiz = { innerHTML: '', oyentes: {}, addEventListener(t, f) { this.oyentes[t] = f; }, querySelector: () => null };
   const vista = createColaView({
-    esc, visible, confirma, ahora: () => reloj,
+    esc, visible, confirma, aLaVista, ahora: () => reloj,
     llama: async c => { pedidos.push(c); return responde(c, pedidos.length); },
-    avisa: (t, d) => avisos.push([t, d]), abreChat: id => abiertos.push(id), copia: async t => copiados.push(t),
+    avisa: (t, d) => avisos.push([t, d]), abreChat: id => abiertos.push(id), copia: async t => { if (falla) throw new Error('sin permiso'); copiados.push(t); },
     marcada: (id, campos) => marcadas.push([id, campos]),
   });
   vista.monta(raiz);
@@ -349,8 +349,115 @@ test('«Encendido» queda cerrado mientras el envío real esté en sombra', () =
     assert.doesNotMatch(html, /data-seg="apagar"[^>]* disabled/);
   }
   assert.match(pintaSeguimiento({ ...base, configurado: false }, esc), /En sombra: el envío real está cerrado/);
+  // Un servidor sin el cerrojo puede estar enviando: no se afirma que está cerrado.
+  for (const viejo of [{ configurado: true }, { configurado: true, activo: true }]) {
+    const html = pintaSeguimiento({ ...base, ...viejo }, esc);
+    assert.match(html, /aún no tiene el cerrojo/);
+    assert.doesNotMatch(html, /envío real está cerrado/);
+  }
   assert.match(pintaSeguimiento({ ...base, puedeEncender: false, configurado: true }, esc), /Solo el dueño puede encenderlo/);
   assert.ok(!enciende(pintaSeguimiento({ ...base, puedeEncender: true, configurado: true }, esc)));
+});
+
+test('fuera de «Hoy» solo se pide el resumen; al entrar se completa la lista', async () => {
+  let enHoy = false;
+  const m = monta(normal, { aLaVista: () => enHoy });
+  await m.vista.arranca();
+  assert.deepEqual(m.pedidos.map(p => p.operation), ['resumen']);
+  assert.equal(m.vista.cuenta(), 7);
+  enHoy = true;
+  await m.vista.entra();
+  assert.deepEqual(m.pedidos.map(p => p.operation), ['resumen', 'lista']);
+  m.avanza(121000);
+  await m.vista.entra();
+  assert.equal(m.pedidos.filter(p => p.operation === 'resumen').length, 2);
+  m.vista.reinicia();
+});
+
+test('cada botón de la pantalla hace lo suyo', async () => {
+  const m = monta(c => c.operation === 'lista' && c.bandeja === 'por_contestar' && !c.cursor ? lista([fila('a1'), fila('a2'), fila('a3')], 'p2', 5) : normal(c));
+  await m.vista.actualiza();
+  await clic(m.vista, { colaBandeja: 'por_contestar' });
+  await clic(m.vista, { colaAntes: '' });
+  await clic(m.vista, { colaMas: '' });
+  clic(m.vista, { colaPospone: 'a1' });
+  clic(m.vista, { colaCierra: '' });
+  assert.doesNotMatch(m.raiz.innerHTML, /data-cola-dias/);
+  clic(m.vista, { colaPospone: 'a1' });
+  await clic(m.vista, { colaDias: '3' });
+  assert.equal(m.pedidos.at(-1).fields.follow_up_at, '2026-12-10T13:00:00.000Z');
+  clic(m.vista, { colaPospone: 'a2' });
+  m.raiz.oyentes.input({ target: { dataset: { colaFecha: '' }, value: '2027-01-05' } });
+  await clic(m.vista, { colaGuardaFecha: '' });
+  assert.equal(m.pedidos.at(-1).fields.follow_up_at, '2027-01-05T13:00:00.000Z');
+  await clic(m.vista, { colaAtiende: 'a3' });
+  assert.equal(m.pedidos.at(-1).conversation_id, 'a3');
+  await clic(m.vista, { colaParte: 'sombra' });
+  await clic(m.vista, { colaBorradores: 'si' });
+  await clic(m.vista, { colaReintenta: '' });
+  await clic(m.vista, { colaParte: 'bandejas' });
+  await clic(m.vista, { colaReintentaLista: '' });
+  assert.equal(clic(m.vista, { otraCosa: '' }), undefined);
+});
+
+test('los fallos de la sombra, del registro y de copiar se dicen sin romper la pantalla', async () => {
+  const m = monta(c => c.action === 'crmSombra' ? { ok: false, status: 403 } : normal(c), { falla: true });
+  await m.vista.actualiza();
+  await m.vista.parte('sombra');
+  assert.match(m.raiz.innerHTML, /no tiene permiso/);
+  await m.vista.masRegistro();
+  assert.equal(m.avisos.at(-1)[0], 'No se pudo leer el registro');
+  await m.vista.borradores(true);
+  assert.equal(m.avisos.at(-1)[1], 'Solo el dueño puede cambiar las muestras.');
+
+  const sin = monta(c => c.operation === 'registro' ? { ok: true, siguiente: '', items: [{ conversation_id: 'r1', nombre: 'Uno', linea: 'oficial', resultado: 'habria_quedado_manual', motivo: 'fuera_de_24h', tocaba_at: hace(3), borrador: 'Texto' }] } : normal(c), { falla: true });
+  await sin.vista.actualiza();
+  await sin.vista.parte('sombra');
+  await sin.vista.masRegistro();
+  assert.match(sin.raiz.innerHTML, /Habría quedado para una persona/);
+  await clic(sin.vista, { colaCopiaRegistro: '0' });
+  assert.equal(sin.avisos.at(-1)[0], 'No se pudo copiar');
+
+  const lenta = monta(c => c.operation === 'lista' ? { ok: false, status: 500 } : normal(c));
+  await lenta.vista.actualiza();
+  assert.match(lenta.raiz.innerHTML, /no pudo calcular la cola\. <button/);
+});
+
+test('la vigilancia acepta números, sí/no, objetos y lo que no conoce', () => {
+  const html = pintaVigilancia({ entradas_en_revision: { valor: 3 }, modelo_local: 'apagado_por_config', linea_oficial: false, linea_puente: { status: 'connected', alerta: true }, capturas_atascadas: true }, esc, AHORA);
+  assert.match(html, /alerta" data-vig="entradas_en_revision"/);
+  assert.match(html, /apagada por configuración/);
+  assert.doesNotMatch(html, /alerta" data-vig="modelo_local"/);
+  assert.match(html, /alerta" data-vig="linea_oficial"/);
+  assert.match(html, /alerta" data-vig="linea_puente"/);
+  assert.match(pintaResumen({ resumen: resumen({ apartados: {}, bandejas: {}, relleno: undefined }) }, esc, AHORA), /sin dato/);
+  assert.match(pintaSombra({ datos: null, error: 'x' }, esc), /Reintentar/);
+  assert.match(pintaSombra({ datos: { sombra: true }, registro: { items: [], siguiente: '' } }, esc), /No hay nadie programado[\s\S]*Todavía no hay nada anotado/);
+});
+
+test('datos incompletos del servidor no rompen el pintado ni se inventan', async () => {
+  const x = sombra().programados[0];
+  const html = pintaSombra({ datos: sombra({ borradores: { activo: true, puedeCambiar: false }, hoy: {}, ultimos7: [{ dia: '2026-12-05' }], no_por_motivo: { raro_motivo: 'x' },
+    programados: [{ conversation_id: 'v1', borrador: '', borrador_estado: 'no_escribir', intento: 2, cuando: 'mal' }, { ...x, borrador: '', borrador_estado: '', estado: 'manual' }], total_programados: 250 }) }, esc, AHORA);
+  assert.match(html, /La IA sugiere no escribirle/);
+  assert.match(html, /Sin muestra todavía/);
+  assert.match(html, /2 de 250/);
+  assert.match(html, /intento 2/);
+  assert.match(html, /raro motivo<\/span><b>—/);
+  assert.match(pintaSombra({ datos: sombra({ borradores: undefined, programados: undefined, total_programados: undefined }) }, esc), /No hay nadie programado/);
+
+  const resumido = pintaResumen({ resumen: resumen({ dueno: { urgentes: [{}] }, apartados: undefined, vigilancia: { sin_contestar: {}, linea_puente: {}, linea_oficial: { status: '' } } }),
+    lista: { items: [{ conversation_id: 'z1', desde_at: 'mal', chips: undefined }], siguiente: '' } }, esc, AHORA);
+  assert.match(resumido, /Sin nombre/);
+  assert.match(resumido, /Sin mensajes/);
+  assert.match(resumido, /sin dato con más de 1 h/);
+
+  for (const [respuesta, texto] of [[{ ok: false, status: 401 }, /sesión venció/], [{ ok: false, status: 501 }, /todavía no tiene/], [{ ok: false, abortado: true }, /No se pudo conectar/],
+    [{ ok: false, code: 'local_server_busy' }, /no está disponible/], [null, /No se pudo conectar/]]) {
+    const m = monta(() => respuesta);
+    await m.vista.actualiza();
+    assert.match(m.raiz.innerHTML, texto);
+  }
 });
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');

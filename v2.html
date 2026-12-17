@@ -5569,7 +5569,7 @@ const montaBot = createBotView({ hueco, esc, llama, avisa, confirma: confirmaAqu
     abre(chat);
   } });
 // La cola de seguimiento del servidor (en sombra: no envia nada). Si no esta, «Hoy» sigue con su calculo local.
-colaSrv = createColaView({ esc, llama, avisa, confirma: confirmaAqui, visible: () => !document.hidden,
+colaSrv = createColaView({ esc, llama, avisa, confirma: confirmaAqui, visible: () => !document.hidden, aLaVista: () => vistaActual === 'hoy',
   abreChat: id => abreConversacionAgenda(id),
   copia: texto => navigator.clipboard.writeText(texto),
   marcada: (id, campos) => { const c = buscaConv(id); if (c) Object.assign(c, campos); },
@@ -18060,6 +18060,7 @@ function montaHoy(){
     });
   }
   pintaHoy();
+  void colaSrv.entra();
 }
 
 // «No requiere respuesta»: se recuerda POR mensaje (cola_omitida_at = el ultimo mensaje), asi que si el cliente vuelve a escribir, reaparece.

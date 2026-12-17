@@ -18,7 +18,7 @@ const inicial = () => ({
   ocultas: [], pospone: '', fecha: '', sombra: null, registro: null, errorSombra: '',
 });
 
-export function createColaView({ esc, llama, avisa, confirma, abreChat, copia, marcada = () => {}, visible = () => true, cambio = () => {}, ahora = Date.now }) {
+export function createColaView({ esc, llama, avisa, confirma, abreChat, copia, marcada = () => {}, visible = () => true, aLaVista = () => true, cambio = () => {}, ahora = Date.now }) {
   let estado = inicial(), raiz = null, reloj = null, turno = 0, intento = 0;
   const ocupadas = new Set();
 
@@ -99,9 +99,15 @@ export function createColaView({ esc, llama, avisa, confirma, abreChat, copia, m
     const sueltas = new Set(estado.ocultas.filter(o => !ocultas.includes(o)).map(o => o.id));
     pon({ resumen: r, recibido: ahora(), fallo: null, ocultas, listas: sueltas.size ? porRepasar(estado.listas, sueltas) : estado.listas });
     cambio();
-    if (estado.parte === 'sombra') return cargaSombra();
-    if (caducada(estado.bandeja)) await carga(estado.bandeja);
+    await completa();
   }
+  // Fuera de «Hoy» basta el resumen para el contador: las listas se piden cuando alguien las mira.
+  async function completa() {
+    if (!aLaVista() || !estado.resumen || estado.fallo) return;
+    if (estado.parte === 'sombra') await cargaSombra();
+    else if (caducada(estado.bandeja)) await carga(estado.bandeja);
+  }
+  const entra = () => reloj && ahora() - intento >= REFRESCO_MS && !estado.fallo ? actualiza() : completa();
 
   // ---- sombra ----
   async function cargaSombra() {
@@ -229,5 +235,5 @@ export function createColaView({ esc, llama, avisa, confirma, abreChat, copia, m
   }
   function reinicia() { detiene(); estado = inicial(); pinta(); }
 
-  return { monta, arranca, reinicia, actualiza, tic, cuenta, modo, html, clic, elige, mas, antes, parte, atiende, pospone, borradores, masRegistro };
+  return { monta, entra, arranca, reinicia, actualiza, tic, cuenta, modo, html, clic, elige, mas, antes, parte, atiende, pospone, borradores, masRegistro };
 }

@@ -68,7 +68,10 @@ export function pintaSeguimiento(seg, esc) {
   if (!seg?.ok) return '';
   // Encender exige que el servidor lo autorice y tenga abierto el envío real; apagar sigue como siempre.
   const cerrado = seg.puedeEncender !== true || seg.configurado === false;
-  const porQue = !cerrado ? '' : seg.puedeEncender === false && seg.configurado !== false ? 'Solo el dueño puede encenderlo.' : 'En sombra: el envío real está cerrado.';
+  // Solo se dice «cerrado» cuando el servidor lo confirma: un servidor sin el cerrojo puede estar enviando todavía.
+  const porQue = !cerrado ? '' : seg.configurado === false && !seg.activo ? 'En sombra: el envío real está cerrado.'
+    : seg.puedeEncender === false ? 'Solo el dueño puede encenderlo.'
+    : 'Este servidor aún no tiene el cerrojo de la sombra: encender queda bloqueado desde aquí.' + (seg.activo ? ' Figura encendido; se puede apagar.' : '');
   const boton = (operacion, nombre, on) => '<button type="button" data-seg="' + operacion + '" aria-pressed="' + on + '"' + (on ? ' class="on"' : '')
     + (seg.puedeCambiar && !(operacion === 'encender' && cerrado) ? '' : ' disabled') + '>' + nombre + '</button>';
   const fila = p => '<li><button type="button" data-bot-chat="' + esc(p.conversation_id) + '"><b>' + esc(p.nombre || 'Contacto') + '</b><span>' + esc(p.por_que) + '</span><time>'

@@ -9,7 +9,7 @@ export const BANDEJAS = Object.freeze({
 });
 export const APARTADOS = Object.freeze({
   con_cita: 'Con cita', al_dia: 'Al día', acuses: 'Solo un «ok»', atendido: 'Atendidos', cerrado: 'Cerrados', fuera: 'No son clientes',
-  omitidos_sin_respuesta: 'Omitidos sin respuesta', descartado_sistema_anterior: 'Descartados por el sistema anterior (dentro de Cerrados)',
+  omitidos_sin_respuesta: 'Omitidos sin respuesta', descartado_sistema_anterior: 'Descartados por el sistema anterior',
 });
 // El descarte del sistema anterior solo se cuenta: el servidor no lo lista aparte.
 export const SIN_LISTA = Object.freeze(['descartado_sistema_anterior']);
