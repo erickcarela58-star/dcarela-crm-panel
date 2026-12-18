@@ -5130,7 +5130,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-17-crm-v550-atras-telefono';
+const VERSION_CARGADA = '2026-12-18-crm-v551-originales';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -17219,10 +17219,21 @@ async function pfSubeOriginal(id,f,p,avance){
   return r;
 }
 function pfOriginalValida(f,p){
-  if(!/\.(jpe?g|png)$/i.test(f.name||''))return 'Elige la original JPG o PNG (no WebP ni capturas).';
-  if(f.size>24*1024*1024)return 'La original pesa más de 24 MB.';
-  if(Math.max(p.origW,p.origH)<1600 || Math.min(p.origW,p.origH)<1000)return 'La original necesita al menos 1600 × 1000 px.';
+  if(!/\.(jpe?g|png)$/i.test(f.name||''))return 'es '+(((f.name||'').split('.').pop()||'otro formato').toUpperCase())+': hace falta JPG o PNG (no WebP ni capturas).';
+  if(Math.max(p.origW,p.origH)<1600 || Math.min(p.origW,p.origH)<1000)return 'mide '+p.origW+' × '+p.origH+' px y la original necesita al menos 1600 × 1000.';
+  if(f.size>24*1024*1024)return 'pesa '+(f.size/1048576).toFixed(1).replace('.',',')+' MB y el máximo es 24 MB.';
   return '';
+}
+// Un PNG de escáner de más de 24 MB: se guarda a tamaño completo como JPG de alta calidad (flyers y pauta no necesitan el PNG sin pérdida).
+async function pfAchicaOriginal(f){
+  const bmp=await createImageBitmap(f,{imageOrientation:'from-image'});
+  const lienzo=document.createElement('canvas');lienzo.width=bmp.width;lienzo.height=bmp.height;
+  lienzo.getContext('2d').drawImage(bmp,0,0);if(bmp.close)bmp.close();
+  for(const calidad of [0.95,0.9,0.85]){
+    const blob=await new Promise(r=>lienzo.toBlob(r,'image/jpeg',calidad));
+    if(blob&&blob.size<=24*1024*1024)return new File([blob],(f.name||'foto').replace(/\.[^.]+$/,'')+'.jpg',{type:'image/jpeg'});
+  }
+  return null;
 }
 // Miniatura que no carga (foto oculta en la web o sin conexión): un recuadro con texto en vez del ícono roto.
 window.pfSinVista=function pfSinVista(img,oculta){const d=document.createElement('div');d.className='pf-sin-vista';d.textContent=oculta?'Oculta en la web: sin vista previa':'Vista previa no disponible';img.replaceWith(d);};
@@ -17236,7 +17247,7 @@ function pfLeeBase64(blob){
 }
 // Reduce a 1800 px y convierte a WebP en el navegador: una foto de 8 MB del celular sube como ~300 KB. Si el navegador no sabe WebP, JPEG.
 async function pfPreparaFoto(archivo){
-  const bmp = await createImageBitmap(archivo, { imageOrientation:'from-image' });
+  const bmp = await createImageBitmap(archivo, { imageOrientation:'from-image' }).catch(() => { throw new Error('no se pudo abrir la imagen (¿HEIC, WebP o dañada?). Hace falta JPG o PNG.'); });
   const k = Math.min(1, PF_MAX_LADO / Math.max(bmp.width, bmp.height));
   const origW = bmp.width, origH = bmp.height;
   const w = Math.max(16, Math.round(bmp.width * k)), h = Math.max(16, Math.round(bmp.height * k));
@@ -17290,9 +17301,10 @@ async function pfPintaGaleria(){
       const archivo=entrada.files?.[0];if(!archivo)return;
       b.disabled=true;const texto=b.textContent;b.textContent='Revisando…';
       try{
-        const p=await pfPreparaFoto(archivo),motivo=pfOriginalValida(archivo,p);
+        const p=await pfPreparaFoto(archivo);let sube=archivo,motivo=pfOriginalValida(archivo,p);
+        if(/^pesa /.test(motivo)){const jpg=await pfAchicaOriginal(archivo).catch(()=>null);if(jpg){sube=jpg;motivo='';}}
         if(motivo)throw new Error(motivo);
-        const r=await pfSubeOriginal(b.dataset.pfOriginal,archivo,p,(i,n)=>{b.textContent='Subiendo '+i+' de '+n+'…';});
+        const r=await pfSubeOriginal(b.dataset.pfOriginal,sube,p,(i,n)=>{b.textContent='Subiendo '+i+' de '+n+'…';});
         if(!r.ok)throw new Error(r.error||'El servidor no la aceptó.');
         CONT.modelos=null;CONT.modelosError=null;pfPintaGaleria();
       }catch(e){b.disabled=false;b.textContent=texto;avisa('No se pudo subir la original',e.message||String(e));}
@@ -17331,14 +17343,16 @@ async function pfSube(archivos){
     subida.mensaje='Preparando '+prefijo;pintaEstadoSubidaPortafolio();
     try {
       const p = await pfPreparaFoto(f);
-      if(!/\.(jpe?g|png)$/i.test(f.name||'') || f.size>24*1024*1024 || Math.max(p.origW,p.origH)<1600 || Math.min(p.origW,p.origH)<1000)throw new Error('Elige la original JPG o PNG: al menos 1600 × 1000 px y hasta 24 MB.');
+      let orig = f, motivo = pfOriginalValida(f, p);
+      if (/^pesa /.test(motivo)) { const jpg = await pfAchicaOriginal(f).catch(() => null); if (jpg) { orig = jpg; motivo = ''; } }
+      if (motivo) throw new Error(motivo);
       subida.mensaje=(cat==='navidad'?'Guardando vista previa privada · ':'Guardando copia web · ')+prefijo;pintaEstadoSubidaPortafolio();
       const r = await llama({ action:'portfolio', operation:'upload', categoria:cat, nombre:f.name || '', base64:p.base64, width:p.width, height:p.height });
       if (!r.ok) throw new Error(r.error || 'el servidor la rechazó');
       // Además de la copia de 1800 px para la web, se guarda el ORIGINAL completo (privado) para flyers y pauta. Si falla, la foto de la web ya salió: no se cuenta como error.
-      if (!r.id || !/\.(jpe?g|png)$/i.test(f.name || '') || f.size > 24 * 1024 * 1024) throw new Error('La web recibió su copia, pero falta una original JPG o PNG de hasta 24 MB para flyers y Drive.');
+      if (!r.id || !/\.(jpe?g|png)$/i.test(orig.name || '') || orig.size > 24 * 1024 * 1024) throw new Error('La web recibió su copia, pero falta una original JPG o PNG de hasta 24 MB para flyers y Drive.');
       subida.mensaje='Guardando original completa · '+prefijo;pintaEstadoSubidaPortafolio();
-      const original = await pfSubeOriginal(r.id, f, p, (i,n)=>{subida.mensaje='Guardando original completa (parte '+i+' de '+n+') · '+prefijo;pintaEstadoSubidaPortafolio();});
+      const original = await pfSubeOriginal(r.id, orig, p,(i,n)=>{subida.mensaje='Guardando original completa (parte '+i+' de '+n+') · '+prefijo;pintaEstadoSubidaPortafolio();});
       if(!original.ok)throw new Error('La vista previa quedó guardada. Falta la original. '+(original.error||'Vuelve a subir la misma foto.'));
       CONT.modelos=null;CONT.modelosError=null;
       if (r.duplicada) repetidas++; else hechas++;
