@@ -5130,7 +5130,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-18-crm-v551-originales';
+const VERSION_CARGADA = '2026-12-20-crm-v552-directos';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -31514,7 +31514,7 @@ onAuthStateChanged(auth, async u => {
   // Si Instagram y Messenger estan encendidos, hay que saberlo YA: arrancan ocultos a proposito,
   // asi que lo unico que esta llamada puede hacer es traerlos de vuelta, nunca hacerlos
   // desaparecer delante de quien mira. socialStatus lo contesta a cualquier rol.
-  if (!CRM_WEB_RECUPERADO && vistaHabilitada('conversations')) cargaEstadoRedes();
+  if (vistaHabilitada('conversations')) cargaEstadoRedes();
   vigilaVersion();
   setInterval(vigilaVersion, 300000);
   ve(location.hash.slice(1) || CFG.defaultView || 'conversations');
