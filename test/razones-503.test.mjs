@@ -41,6 +41,13 @@ test('los 503 de SERVICIOS al crear historias o la estrategia salen en español,
   }
 });
 
+test('sin modelo, el asistente dice el motivo que da el servidor', async () => {
+  const error = 'El empleado digital todavía no tiene un modelo de IA con el que trabajar.';
+  for (const page of pages) assert.equal((await browserCall(page, {error}, {action:'crmEmpleado', operation:'trabaja'})).error, error);
+  // SERVICIOS tapa ese motivo; lo que llega es solo el 503.
+  for (const page of pages) assert.match((await browserCall(page, {error:'service_unavailable', code:null}, {action:'crmEmpleado', operation:'trabaja'})).error, /falta el modelo de IA\. No se hizo ningún cambio/);
+});
+
 test('ambas pantallas guardan el motivo conocido del 503 sin aceptar texto ajeno como código', async () => {
   for (const page of pages) {
     const known = await browserCall(page, {error:'local_server_disconnected',retryable:true});

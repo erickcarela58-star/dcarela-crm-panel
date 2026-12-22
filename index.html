@@ -4611,6 +4611,7 @@ async function llamaInterna(cuerpo, opciones = {}){
   // SERVICIOS tapa el texto de sus fallos con «service_unavailable»: en marketing se explica en español.
   const caida = j?.error !== 'service_unavailable' ? null
     : cuerpo.action === 'contenidoHistoriasCrear' ? 'El servidor no pudo crear las historias. Revise el banco antes de repetirlo.'
+    : cuerpo.action === 'crmEmpleado' && cuerpo.operation === 'trabaja' && r.status === 503 ? 'El asistente no puede trabajar en eso ahora: falta el modelo de IA. No se hizo ningún cambio.'
     : cuerpo.action !== 'contenidoEstrategia' ? null
     : cuerpo.operation === 'generar' ? 'El servidor no pudo generar la estrategia. Revise que la IA local (Ollama) de la PC esté encendida y vuelva a intentarlo.'
     : 'El servidor no pudo leer la estrategia. Vuelva a intentarlo en un momento.';
@@ -7248,9 +7249,9 @@ function fijaLineaQr(p, { enVivo = false } = {}){
   const f = LINEA_QR_FUENTE;
   const nueva = lineaDesdeControl(f.p, f.enVivo ? Date.now() : f.leidoEn);
   const firma = l => l ? [l.numero, l.vinculado, l.pausado, l.hostVivo, l.motivoPausa, l.transporte].join('|') : '';
-  const cambia = firma(nueva) !== firma(LINEA_QR), estabaCaida = webCaido();
+  const cambia = firma(nueva) !== firma(LINEA_QR), sinServicio = () => webCaido() || !!LINEA_QR?.pausado, estabaCaida = sinServicio();
   LINEA_QR = nueva;
-  if (estabaCaida && !webCaido()) void reconectaMediosWeb();
+  if (estabaCaida && !sinServicio()) void reconectaMediosWeb();
   // Canales lleva su propia firma: el progreso y el estado del historial no cambian la linea, y
   // meterlos en la de arriba repintaria las 580 fichas, el Kanban y el Dashboard en cada latido
   // de la importacion. Sin esto, una sincronizacion que arranca sola (nadie pulso "Sincronizar",
@@ -8421,7 +8422,7 @@ let ACCIONES_MENSAJE_WEB = { reactions:false, own_messages:false };
 const BOTONES_MEDIOS_WEB = ['adjImg','adjHd','adjDoc','adjMic','adjCamara','adjGif'];
 const endpointWeb = nombre => String(CFG.firebaseFunctionsBase||'').replace(/\/$/,'')+'/'+nombre;
 // Si la consulta falla o la línea está caída se repite unas pocas veces: sin eso los botones de reaccionar no volverían a salir hasta abrir otro chat.
-const REPITE_MEDIOS_MS = [5000, 20000, 90000];
+const REPITE_MEDIOS_MS = [5000, 20000, 90000, 240000];
 let mediosWebTurno = 0, mediosWebReloj = 0;
 const chatEsWeb = () => !!sel && CRM_WEB_RECUPERADO && canalDe(sel) === 'whatsapp_qr' && !!auth.currentUser;
 async function reconectaMediosWeb(){ if (chatEsWeb()) await revisaMediosWeb(); }
@@ -8724,9 +8725,12 @@ function puedeAvisarReservaAhora(c){
 // Quién le avisa al cliente de su cita: el panel al guardar, el sistema unos minutos después, o nadie.
 function notaAvisoReserva(c, { firme = true, editando = false } = {}){
   if (!c) return 'Elija primero a la persona.';
+  const recibe = c.wa_phone && !(c.reminders_opt_in === false || c.all_messages_opt_out_at || c.proactive_blocked_at || c.do_not_contact || c.ignored_at);
+  // WhatsApp no entrega lo que sale del CRM a quien nunca ha escrito (rechazo 463).
+  if (recibe && !c.last_customer_reply_at && (esOficial(c) || canalDe(c) === 'whatsapp_qr')) return 'Esta persona nunca le ha escrito: WhatsApp no suele entregarle el aviso. Llámele.';
   if (puedeAvisarReservaAhora(c)) return 'Le llega al guardar, por el chat de esta ficha.';
   if (!c.wa_phone) return 'Esta ficha no tiene teléfono: no le llegará ningún aviso.';
-  if (c.reminders_opt_in === false || c.all_messages_opt_out_at || c.proactive_blocked_at || c.do_not_contact || c.ignored_at) return 'Esta persona no recibe avisos automáticos.';
+  if (!recibe) return 'Esta persona no recibe avisos automáticos.';
   if (!esOficial(c)) return 'Por este canal el aviso no sale solo: escríbale en el chat.';
   if (!firme) return 'Una fecha tentativa no se avisa sola.';
   return (editando ? 'Si cambia la fecha, el sistema' : 'El sistema') + ' le avisa solo por WhatsApp Web en unos minutos, entre 8 a. m. y 8 p. m.';
@@ -29996,7 +30000,7 @@ function abreRecordatorio(c, { editarReserva = false, reserva = false } = {}){
     // Al agendar se le avisa al cliente de inmediato por este mismo chat. En el numero oficial solo si su ventana de 24 h sigue abierta:
     // fuera de ella WhatsApp no entrega texto libre y el aviso saldria con ⚠ (la cita se guarda igual).
     +   '<label class="cfgsw"><input type="checkbox" id="recAvisar"' + (ventanaAbierta && !editarReserva ? ' checked' : ventanaAbierta ? '' : ' disabled') + '><span><b>Avisarle al cliente ahora</b>'
-    +     '<i id="recAvisaNota">' + (ventanaAbierta ? 'Le llega este mensaje por este chat al guardar.' : notaAvisoReserva(c, { firme:!editarReserva || !!c.scheduled_at, editando:editarReserva && !!c.scheduled_at })) + '</i></span></label>'
+    +     '<i id="recAvisaNota">' + (ventanaAbierta && (c.last_customer_reply_at || redSocial(c)) ? 'Le llega este mensaje por este chat al guardar.' : notaAvisoReserva(c, { firme:!editarReserva || !!c.scheduled_at, editando:editarReserva && !!c.scheduled_at })) + '</i></span></label>'
     +   '<div class="campo" id="recAvisoCampo"' + (ventanaAbierta && !editarReserva ? '' : ' hidden') + '><label>Mensaje para el cliente</label>'
     +     '<textarea id="recAvisoTexto" rows="3"></textarea></div>'
     + '</div>'

@@ -98,9 +98,11 @@ const reserva = (...a) => new Function('canalDe', 'esOficial', corta('const VENT
 test('al agendar se dice quién avisa de verdad: el panel, el sistema en unos minutos, o nadie', () => {
   const { puede, nota } = reserva(canales.canalDe, canales.esOficial), hace = h => new Date(Date.now() - h * 3600000).toISOString(), oficial = { source:'whatsapp_cloud', wa_phone:'18095550001' };
   assert.equal(puede({ ...oficial, last_customer_reply_at:hace(23) }), true); assert.equal(puede({ ...oficial, last_customer_reply_at:hace(23.7) }), false);
-  assert.match(nota({ ...oficial, source:'whatsapp_qr' }), /al guardar/);
-  for (const c of [oficial, { ...oficial, last_customer_reply_at:hace(30) }]) { assert.match(nota(c), /avisa solo por WhatsApp Web en unos minutos/); assert.doesNotMatch(nota(c, { firme:false }), /en unos minutos/); assert.match(nota(c, { firme:false }), /tentativa/); assert.match(nota(c, { editando:true }), /^Si cambia la fecha/); }
-  for (const c of [null, { ...oficial, wa_phone:'' }, { ...oficial, do_not_contact:true }, { ...oficial, reminders_opt_in:false }, { ...oficial, ignored_at:hace(1) }, { ...oficial, source:'instagram' }]) assert.doesNotMatch(nota(c), /en unos minutos|al guardar/);
+  assert.match(nota({ ...oficial, source:'whatsapp_qr', last_customer_reply_at:hace(90) }), /al guardar/);
+  for (const c of [{ ...oficial, last_customer_reply_at:hace(30) }]) { assert.match(nota(c), /avisa solo por WhatsApp Web en unos minutos/); assert.doesNotMatch(nota(c, { firme:false }), /en unos minutos/); assert.match(nota(c, { firme:false }), /tentativa/); assert.match(nota(c, { editando:true }), /^Si cambia la fecha/); }
+  for (const f of [{}, { firme:false }, { editando:true }]) assert.match(nota({ ...oficial, last_customer_reply_at:'' }, f), /nunca le ha escrito[\s\S]*Llámele/);
+  assert.match(nota({ ...oficial, source:'whatsapp_qr' }), /nunca le ha escrito[\s\S]*Llámele/);
+  for (const c of [null, oficial, { ...oficial, wa_phone:'' }, { ...oficial, do_not_contact:true }, { ...oficial, reminders_opt_in:false }, { ...oficial, ignored_at:hace(1) }, { ...oficial, source:'instagram' }]) assert.doesNotMatch(nota(c), /en unos minutos|al guardar/);
 });
 test('los textos de la reserva tratan de usted y el servidor los reconoce como aviso de esa cita', () => {
   const trozos = [funcion('informaAvisoDeReserva'), corta('const VENTANA_OFICIAL_MS', '\nfunction pintaFichaActual('), corta('const textoAviso = ', 'Object.assign(elegido, campos);'), corta('const armaAviso = ', 'const refrescaAviso'), corta('id="recAvisar"', 'id="recAvisoCampo"')];
@@ -128,9 +130,9 @@ test('si la consulta falla o la línea está caída, se vuelve a preguntar y los
 });
 test('se pregunta pocas veces, no con otro canal abierto, y al reconectar se empieza de nuevo', async () => {
   const m = medios([]); await m.revisa(); let n = 0; while (await m.vence()) assert.ok(++n < 10);
-  assert.equal(m.pedidas.length, 4); await m.reconecta(); assert.equal(m.pedidas.length, 5); assert.ok(m.relojes.at(-1).vivo);
-  m.ctx.sel = { _id:'c2', source:'instagram' }; await m.vence(); await m.reconecta(); assert.equal(m.pedidas.length, 5);
-  m.ctx.sel = null; await m.reconecta(); assert.equal(m.pedidas.length, 5);
+  assert.equal(m.pedidas.length, 5); assert.ok(m.relojes.reduce((s, r) => s + r.ms, 0) > 5 * 60000, 'pasa del margen con que se da por caída la línea'); await m.reconecta(); assert.equal(m.pedidas.length, 6); assert.ok(m.relojes.at(-1).vivo);
+  m.ctx.sel = { _id:'c2', source:'instagram' }; await m.vence(); await m.reconecta(); assert.equal(m.pedidas.length, 6);
+  m.ctx.sel = null; await m.reconecta(); assert.equal(m.pedidas.length, 6);
 });
 test('una respuesta atrasada no pisa a la nueva', async () => {
   let suelta; const m = medios([new Promise(r => { suelta = r; }), SI]);
@@ -142,6 +144,7 @@ test('volver la red o la línea hace preguntar otra vez', () => {
     + corta('function webCaido()', '\n') + funcion('fijaLineaQr') + 'return fijaLineaQr;');
   const avisos = [], fija = linea(avisos), estado = vinculado => ({ vinculado, hostVivo:true });
   fija(estado(true), { enVivo:true }); assert.equal(avisos.length, 0); fija(estado(false), { enVivo:true }); assert.equal(avisos.length, 0); fija(estado(true), { enVivo:true }); assert.equal(avisos.length, 1);
+  fija({ ...estado(true), pausado:true }, { enVivo:true }); assert.equal(avisos.length, 1); fija(estado(true), { enVivo:true }); assert.equal(avisos.length, 2, 'también al quitar la pausa');
 });
 
 // ---- Clics reales y pantalla táctil, en un Chrome sin ventana ----
