@@ -6,6 +6,7 @@ const TIPOS = Object.freeze({
   marketplace: { grupo:'Marketplace', aprobar:'Publicar en Marketplace', solo:'Publicará productos de la Caja con flyers que usted ya aprobó.' },
   pausa: { grupo:'Anuncios', aprobar:'Pausar anuncio', siempre:'Revisa las cifras cada turno. Pausar un anuncio le pide permiso siempre; presupuestos y campañas nuevas los maneja usted.' },
   publicacion: { grupo:'Ideas para el Planificador', aprobar:'Pasar al Planificador', solo:'Guardará ideas en el Planificador, sin publicarlas.' },
+  redes: { grupo:'Publicaciones en redes', aprobar:'Publicar', siempre:'Prepara publicaciones para Instagram y Facebook con fotos suyas. Le pide permiso siempre.' },
   segmento: { grupo:'Segmentos', aprobar:'Poner etiqueta', solo:'Pondrá etiquetas a grupos de clientes.' },
   cierre: { grupo:'Ordenar chats', aprobar:'Cerrar chat', siempre:'Cierra o pone en espera los chats que ya no necesitan respuesta. Le pide permiso siempre.' },
   tarea: { grupo:'Tareas del equipo', aprobar:'Crear tarea', solo:'Creará tareas para el equipo.' },
@@ -14,12 +15,29 @@ const EN_PRESENTE = Object.freeze({ Le:'Le', Enviará:'Envía', Publicará:'Publ
 const A_LA_CALLE = new Set(['mensaje', 'campana', 'estado', 'marketplace']);
 const cuantos = n => Number(n) + (Number(n) === 1 ? ' cliente' : ' clientes');
 const CANAL = Object.freeze({ instagram:'Instagram', facebook:'Facebook', whatsapp_estado:'Estado de WhatsApp', tiktok:'TikTok' });
+// Dónde sale una publicación de tipo «redes».
+const RED = Object.freeze({ instagram_historia:'Historia de Instagram', instagram_muro:'Muro de Instagram', facebook_historia:'Historia de Facebook', facebook_muro:'Muro de Facebook' });
+const redesDe = d => Array.isArray(d.redes) ? d.redes.map(String) : [];
+const fotosDe = d => Array.isArray(d.fotos) ? d.fotos.filter(f => f && typeof f === 'object') : [];
+const dondeSale = d => redesDe(d).map(r => RED[r] || r).join(' · ');
+const cuantasFotos = n => n + (n === 1 ? ' foto' : ' fotos');
+const enQueRedes = d => [['instagram', 'Instagram'], ['facebook', 'Facebook']].filter(([r]) => redesDe(d).some(x => x.startsWith(r))).map(([, nombre]) => nombre).join(' y ');
 const LINEA = Object.freeze({ web:'WhatsApp Web', oficial:'WhatsApp oficial' });
 const LARGO_ENCARGO = 600, LARGO_INDICACIONES = 1500;
 const cuando = v => v ? new Date(v).toLocaleString('es-DO', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }) : '';
 const dinero = (n, moneda) => String(moneda || '').replace(/[^A-Z]/g, '') + ' ' + Number(n || 0).toFixed(2);
 const dolares = n => 'US$' + Number(n || 0).toFixed(2);
 
+function pintaRedes(d, esc) {
+  const fotos = fotosDe(d).map(f => {
+    const url = String(f.url || ''), titulo = esc(f.titulo || 'Foto sin título');
+    if (!/^(https:\/\/|data:image\/)/i.test(url)) return '<li class="emp-sinfoto">' + titulo + '</li>';
+    const img = '<img src="' + esc(url) + '" alt="' + titulo + '" title="' + titulo + '" loading="lazy" decoding="async">';
+    return '<li>' + (/^https:/i.test(url) ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + img + '</a>' : img) + '</li>';
+  }).join('');
+  return (fotos ? '<ul class="emp-fotos">' + fotos + '</ul>' : '') + (d.texto ? '<p class="emp-texto">' + esc(d.texto) + '</p>' : '')
+    + '<p class="emp-dato">Saldrá en: ' + esc(dondeSale(d) || 'ninguna red elegida') + '</p><p class="emp-dato">' + (d.categoria ? esc(d.categoria) + ' · ' : '') + cuantasFotos(fotosDe(d).length) + '</p>';
+}
 function detalle(p, esc) {
   const d = p.datos;
   if (p.tipo === 'mensaje') return (d.dijo ? '<p class="emp-dijo">Último mensaje: «' + esc(d.dijo) + '»</p>' : '')
@@ -31,6 +49,7 @@ function detalle(p, esc) {
   if (p.tipo === 'estado') return '<p class="emp-texto">' + esc(d.texto) + '</p><p class="emp-dato">Para todos los clientes · <button type="button" class="emp-enlace" data-emp-flyer>Ver flyer</button></p>';
   if (p.tipo === 'marketplace') return '<p class="emp-texto">' + esc(d.descripcion) + '</p><p class="emp-dato">' + esc(d.nombre) + ' · RD$' + Number(d.precio).toLocaleString('es-DO') + ' · <button type="button" class="emp-enlace" data-emp-flyer>Ver flyer</button></p>';
   if (p.tipo === 'pausa') return '<p class="emp-dato">' + esc(d.campana) + ' · 7 días: ' + dinero(d.gasto, d.moneda) + ' y ' + Number(d.conversaciones) + (Number(d.conversaciones) === 1 ? ' conversación' : ' conversaciones') + '</p>';
+  if (p.tipo === 'redes') return pintaRedes(d, esc);
   if (p.tipo === 'segmento') return '<p class="emp-dato">' + cuantos(d.personas) + ' con la etiqueta «' + esc(d.etiqueta) + '»</p>';
   if (p.tipo === 'cierre') return '<p class="emp-texto">' + esc(d.nota) + '</p><p class="emp-dato">Vuelve solo si el cliente escribe · <button type="button" class="emp-enlace" data-emp-chat="' + esc(d.conversacion) + '">Abrir chat</button></p>';
   if (!TIPOS[p.tipo]) return '';
@@ -52,6 +71,11 @@ export async function confirmaPropuesta(p, texto, datos, { avisa, confirma }) {
   if (p.tipo === 'campana') return confirma('Se enviará a ' + cuantos(p.datos.personas) + ', hasta ' + datos.campanaDia + ' al día:\n\n' + p.datos.ejemplo, { si:'Iniciar' });
   if (p.tipo === 'estado') return confirma('El Estado saldrá para todos los clientes:\n\n' + p.datos.texto, { si:'Publicar' });
   if (p.tipo === 'marketplace') return confirma('Se publicará en Marketplace:\n\n' + p.datos.titulo + ' · RD$' + Number(p.datos.precio).toLocaleString('es-DO'), { si:'Publicar' });
+  if (p.tipo === 'redes') {
+    const d = p.datos, redes = enQueRedes(d);
+    if (!redes) { avisa('Falta dónde publicar', 'Esta propuesta no trae ninguna red. Descártela y pídala de nuevo.'); return false; }
+    return confirma('Se publica en ' + redes + ', a la vista de todos.\n\n' + dondeSale(d) + ' · ' + cuantasFotos(fotosDe(d).length) + (d.texto ? '\n\n' + d.texto : ''), { si:'Publicar' });
+  }
   if (p.tipo === 'pausa') return confirma('Se pausará en Meta:\n\n' + p.titulo, { si:'Pausar' });
   return true;
 }

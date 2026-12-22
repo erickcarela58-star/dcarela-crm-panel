@@ -18,7 +18,7 @@ test('la conversación va de la más vieja a la más nueva, escapa el texto y se
 });
 test('mientras trabaja enseña qué subagentes van y no ofrece atajos', () => {
   const html = pintaCharla(datos({ trabajando:true, turnos:[turno('1', 'Revise todo', '', 'trabajando')], actividad:[{ agente:'Ventas', estado:'trabajando' }, { agente:'Sesiones', estado:'listo' }] }), esc);
-  assert.match(html, /<li class="trabajando">Ventas<\/li><li class="listo">Sesiones<\/li>/);
+  assert.ok(html.indexOf('>Ventas<') > 0 && html.indexOf('>Ventas<') < html.indexOf('>Sesiones<'));
   assert.doesNotMatch(html, /data-asi-atajo/);
 });
 test('las propuestas se aprueban ahí mismo; las decididas no salen', () => {
@@ -52,5 +52,35 @@ test('cuando todo pide permiso, la pantalla no ofrece «Decide solo»', () => {
 test('el icono queda siempre a mano para el administrador de Central', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /boton\.hidden = !n && !conAsistente/);
-  assert.match(html, /asistente-view\.mjs\?v=556/);
+  assert.match(html, /asistente-view\.mjs\?v=557/);
+});
+test('los trabajos completos de marketing se ofrecen solo con el equipo', () => {
+  assert.match(pintaCharla(datos(), esc), /Prepare las publicaciones de esta semana/);
+  assert.doesNotMatch(pintaCharla(datos({ conEquipo:false }), esc), /Prepare las publicaciones|Revise los anuncios/);
+});
+const REDES = { categoria:'Navidad', texto:'Texto <b>ficticio</b>', redes:['instagram_historia', 'facebook_muro'], fotos:[{ id:'f1', titulo:'Familia "ficticia"', url:'https://example.test/a.jpg?x=1&y=2' }, { id:'f2', titulo:'Rara', url:'javascript:alert(1)' }] };
+test('la propuesta de redes enseña las fotos, el texto y dónde saldrá', () => {
+  const html = pintaTarjeta(propuesta('redes', REDES), esc);
+  assert.match(html, /<img [^>]*src="https:\/\/example\.test\/a\.jpg\?x=1&amp;y=2"/); assert.match(html, /alt="Familia &quot;ficticia&quot;"/);
+  assert.doesNotMatch(html, /javascript:|<b>ficticio/); assert.match(html, /Rara/);
+  assert.match(html, /Historia de Instagram/); assert.match(html, /Muro de Facebook/); assert.doesNotMatch(html, /Muro de Instagram/); assert.match(html, /Navidad/);
+  assert.match(html, /data-emp-decide="si">Publicar</);
+  assert.doesNotMatch(pintaTarjeta(propuesta('redes', { texto:'x' }), esc), /undefined|NaN/);
+});
+test('publicar en redes se confirma con las redes de verdad, cuántas fotos y el texto', async () => {
+  const vistos = [], ayuda = { avisa: t => vistos.push(t), confirma: async t => { vistos.push(t); return true; } };
+  assert.equal(await confirmaPropuesta(propuesta('redes', REDES), undefined, datos(), ayuda), true);
+  assert.match(vistos[0], /^Se publica en Instagram y Facebook/); assert.match(vistos[0], /2 fotos/); assert.match(vistos[0], /Texto <b>ficticio/);
+  await confirmaPropuesta(propuesta('redes', { ...REDES, redes:['facebook_muro'] }), undefined, datos(), ayuda); assert.match(vistos[1], /^Se publica en Facebook[^y]*\n/);
+  assert.equal(await confirmaPropuesta(propuesta('redes', { ...REDES, redes:[] }), undefined, datos(), ayuda), false);
+});
+test('redes siempre pide permiso: el servidor viejo no la ofrece como «Decide solo»', () => {
+  const html = pintaEmpleado(datos({ soloDia:{ mensaje:5 } }), esc);
+  assert.match(html, /Instagram y Facebook/); assert.doesNotMatch(html, /data-emp-solo="redes"/);
+});
+test('el botón flotante va solo: nada reserva una franja que corte la ficha, y su fondo es opaco', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /con-buzon #ficha\s*\{/); assert.match(html, /body\.con-buzon \.hoja:not\(\.estudio-hoja\)/);
+  assert.match(html, /\.atn-boton:hover,\.atn-boton\[aria-expanded="true"\]\{background:linear-gradient\(var\(--boton-hover\),var\(--boton-hover\)\) var\(--panel\)\}/);
+  assert.equal(html, readFileSync(new URL('../v2.html', import.meta.url), 'utf8'));
 });

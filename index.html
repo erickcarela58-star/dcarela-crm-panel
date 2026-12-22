@@ -12,7 +12,7 @@
      guardar copias de si mismo, porque una version vieja en cache es justo lo que ya costo caro. -->
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./crm-diagnostics.css?v=513">
-<link rel="stylesheet" href="./bot-view.css?v=513">
+<link rel="stylesheet" href="./bot-view.css?v=557">
 <link rel="stylesheet" href="./cola-view.css?v=549">
 <link rel="apple-touch-icon" href="./icono-192.png">
 <meta name="theme-color" content="#4a86e8">
@@ -1910,11 +1910,11 @@ a.ayuda{color:var(--enlace)}
    punto negro permanente. Ahora se esconde de verdad, y visibility evita ademas que
    siga capturando clicks mientras esta fuera. */
 /* Buzón flotante: encima del hueco de la llamada entrante y de los avisos de abajo; por debajo de los cuadros y del menú del teléfono. */
-.atn-boton{position:fixed;right:18px;bottom:104px;z-index:40;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;color:var(--fg);background:var(--panel);box-shadow:0 0 0 1px var(--line2),var(--sombra)}
+.atn-boton{position:fixed;right:18px;bottom:104px;z-index:40;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;color:var(--fg);background:var(--panel);box-shadow:0 0 0 1px var(--line2)}
 .atn-boton svg{width:22px;height:22px}
 .atn-boton b{position:absolute;top:-5px;right:-5px;min-width:21px;padding:0 6px;border-radius:11px;background:var(--bad);color:#fff;font-size:12px;font-weight:600;line-height:21px;text-align:center;font-variant-numeric:tabular-nums}
 :root[data-tema="oscuro"] .atn-boton b{color:#111b21}
-.atn-boton:hover,.atn-boton[aria-expanded="true"]{background:var(--boton-hover)}
+.atn-boton:hover,.atn-boton[aria-expanded="true"]{background:linear-gradient(var(--boton-hover),var(--boton-hover)) var(--panel)}
 .atn-boton[hidden],.atn-lista[hidden],#app:not(.on)~.atn-boton,#app:not(.on)~.atn-lista{display:none}
 .atn-boton b[hidden]{display:none}
 .atn-lista{position:fixed;right:18px;bottom:162px;z-index:60;display:flex;flex-direction:column;width:min(440px,calc(100vw - 32px));max-height:min(720px,calc(100dvh - 178px));overflow:hidden;background:var(--panel);border-radius:var(--r3);box-shadow:0 0 0 1px var(--line),var(--sombra)}
@@ -1935,11 +1935,37 @@ a.ayuda{color:var(--enlace)}
 .asi-yo{margin-left:auto;background:var(--ink,var(--fg));color:var(--on-ink,var(--panel))}
 .asi-el{background:var(--hover)}
 .asi-nota{margin:-4px 0 14px;font-size:12px;line-height:1.45;color:var(--mut)}
-.asi-equipo{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 0;padding:0;list-style:none;font-size:13px;color:var(--mut)}
-.asi-equipo .listo::after{content:" · listo"}
-.asi-equipo .fallido::after{content:" · no pudo"}
+.asi-bloque{overflow-anchor:none}
+.asi-linea{position:sticky;top:-14px;z-index:1;display:flex;align-items:center;gap:8px;width:calc(100% + 12px);min-height:32px;margin:0 -6px 6px;padding:4px 6px;border-radius:var(--r);background:var(--panel);font-size:13px;line-height:1.4;text-align:left;color:var(--mut)}
+button.asi-linea:hover{color:var(--fg)}
+.asi-ahora{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asi-tiempo{flex:none;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--mut)}
+.asi-flecha{flex:none;width:12px;height:12px;transition:transform .16s}
+[aria-expanded="true"]>.asi-flecha{transform:rotate(90deg)}
+.asi-late,.asi-punto{flex:none;display:block;width:7px;height:7px;border-radius:50%;background:currentColor}
+.asi-late{margin:0 4px 0 5px}
+@media (prefers-reduced-motion:no-preference){.asi-late,.asi-punto{animation:asiLate 1.6s ease-in-out infinite}}
+@keyframes asiLate{50%{opacity:.25}}
+.asi-detalle{margin:0 0 14px 8px;padding-left:14px;border-left:1px solid var(--line);font-size:13px;line-height:1.45}
+.asi-detalle[hidden]{display:none}
+.asi-parte{display:flex;gap:8px;margin:12px 0 4px}
+.asi-parte:first-child{margin-top:2px}
+.asi-parte b{font-weight:600}
+.asi-parte span{color:var(--mut);font-variant-numeric:tabular-nums}
+.asi-plan,.asi-pasos{margin:0;padding:0;list-style:none}
+.asi-tarea,.asi-paso{position:relative;display:flex;align-items:flex-start;gap:8px;padding:3px 0;overflow-wrap:anywhere}
+.asi-caja,.asi-marca{display:grid;place-items:center;flex:none;width:15px;height:15px;margin-top:2px}
+.asi-caja{border:1.5px solid var(--mut);border-radius:4px}
+.asi-caja svg,.asi-marca svg{width:13px;height:13px}
+.asi-tarea.listo .asi-caja{border-color:var(--ink,var(--fg));background:var(--ink,var(--fg));color:var(--on-ink,var(--panel))}
+.asi-tarea.listo,.asi-tarea.pendiente,.asi-marca{color:var(--mut)}
+.asi-tarea.trabajando{font-weight:600}
+.asi-que{flex:1;min-width:0}
+.asi-que small{display:block;font-size:12px;color:var(--mut)}
+.asi-paso.fallido .asi-marca,.asi-paso.fallido small{color:var(--bad)}
+.asi-paso .asi-tiempo{margin-top:1px}
 .asi-titulo{margin:18px 0 8px;font-size:14px;font-weight:600}
-.asi-cuerpo .emp-tarjetas{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.asi-cuerpo .emp-tarjeta{margin-bottom:10px}
 .asi-atajos{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
 .asi-atajos button{min-height:36px;padding:6px 12px;border:1px solid var(--line2);border-radius:var(--r);font-size:13px;text-align:left}
 .asi-atajos button:hover{background:var(--hover)}
@@ -1963,10 +1989,16 @@ a.ayuda{color:var(--enlace)}
 .atn-acc button:hover,.atn-mas:hover{background:var(--hover)}
 .atn-acc button:disabled{opacity:.5}
 .atn-mas{display:block;width:calc(100% - 32px);margin:12px 16px}
-/* El último renglón de cada pantalla se puede subir por encima del icono. */
-body.con-buzon .hoja{padding-bottom:120px}
-body.con-buzon #ficha{padding-bottom:170px}
+/* El último renglón de cada pantalla se puede subir por encima del icono. El espacio va solo dentro de lo que se desplaza: puesto en la ficha
+   (o en el editor) cortaba el contenido y dejaba detrás del icono una franja vacía. En la ficha no hace falta: lo tapado baja con la rueda. */
+body.con-buzon .hoja:not(.estudio-hoja){padding-bottom:120px}
 #app.sin-servidor~.atn-boton{bottom:112px}
+/* Con la ficha a la vista el icono baja a la esquina, junto a «Personalizar la ficha», donde no tapa ningún renglón. Si suena una llamada o falta el servidor, vuelve arriba. */
+@media (min-width:761px){
+  body:has(#ficha.on):not(:has(#llamadaDock.on,#app.sin-servidor)) .atn-boton{bottom:18px}
+  body:has(#ficha.on):not(:has(#llamadaDock.on,#app.sin-servidor)) .atn-lista{bottom:76px;max-height:min(720px,calc(100dvh - 92px))}
+  body:has(#ficha.on):not(:has(#llamadaDock.on,#app.sin-servidor)) .atn-lista.con-charla{height:min(720px,calc(100dvh - 92px))}
+}
 @media (min-width:761px){body.con-buzon .conversacion .mensajes{padding-right:max(76px,4cqi)}body.con-buzon:has(#ficha.on) .conversacion .mensajes{padding-right:clamp(16px,4cqi,64px)}}
 @media (max-width:760px){
   .atn-boton{right:14px;bottom:112px}
@@ -4002,7 +4034,7 @@ import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc,
 import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
 import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=553';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
-import { createBotView } from './bot-view.mjs?v=556';
+import { createBotView } from './bot-view.mjs?v=557';
 import { createColaView } from './cola-view.mjs?v=549';
 import { createConfigView } from './config-view.mjs?v=513';
 import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=554';
@@ -4019,7 +4051,7 @@ import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasP
 import { creaCanales } from './canales-view.mjs?v=529';
 import { creaPublicador, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePermiso, permisoAnotado } from './estados-publica.mjs?v=553';
 import { comoQuedo, pendientesDelBuzon } from './buzon-view.mjs?v=555';
-import { createAsistente } from './asistente-view.mjs?v=556';
+import { createAsistente } from './asistente-view.mjs?v=557';
 import { leeEntrega, pasoDelChat, preguntaDe, nombrePaso, sesionesPorCerrar, entregaVencida, desconocePasos, esPasoConfirmado, textoSaldo } from './sesion-pasos-view.mjs?v=553';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=542';
@@ -5259,7 +5291,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-22-crm-v556-asistente';
+const VERSION_CARGADA = '2026-12-22-crm-v557-proceso';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
