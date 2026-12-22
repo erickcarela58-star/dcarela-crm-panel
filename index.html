@@ -5594,7 +5594,7 @@ document.addEventListener('visibilitychange', () => { void colaSrv.tic(); });
 // la tiene no es un error, y el apartado simplemente no aparece.
 const facturaSrv = createFacturaEnvio({ esc, llama, sondea: cuerpo => llamaInterna(cuerpo), avisa, confirma: confirmaAqui, modo: CFG.facturaEnvio,
   visible: () => !document.hidden, aLaVista: () => ['hoy', 'facturas'].includes(vistaActual) && !!auth.currentUser,
-  cambio: n => { const e = document.querySelector('[data-cuenta="facturas"]'); if (e) { e.textContent = n; e.hidden = !n; } },
+  cambio: n => { const e = document.querySelector('[data-cuenta="facturas"]'); if (e) { e.textContent = n || ''; e.hidden = !n; } },
   copia: texto => navigator.clipboard.writeText(texto), abreChat: id => abreConversacionAgenda(id) });
 document.addEventListener('visibilitychange', () => { void facturaSrv.tic(); });
 const promocionesFicha = createPromociones({ esc, lee: async id => { const s = await getDoc(doc(db, 'crm_conversations', id)); return s.exists() && s.data().business_id === NEGOCIO ? s.data() : null; } });

@@ -56,7 +56,7 @@ test('no se confirma sin haber cargado el mensaje completo, el teléfono y el do
 
 test('si el detalle no se puede leer, tampoco se confirma', async () => {
   const x = arma({ responde:{ detalle:{ ok:false, red:true } } }); await x.f.entra(); await x.toca('ver');
-  assert.doesNotMatch(x.propia.innerHTML, /data-fx="confirmar"/); await x.toca('confirmar'); assert.equal(x.de('confirmar').length, 0);
+  assert.match(x.propia.innerHTML, /data-fx="confirmar"[^>]* disabled>/); await x.toca('confirmar'); assert.equal(x.de('confirmar').length, 0);
 });
 
 test('doble toque: una pregunta y un solo envío, sin claves de más', async () => {

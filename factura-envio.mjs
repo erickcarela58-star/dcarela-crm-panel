@@ -77,7 +77,8 @@ export function createFacturaEnvio({ esc, llama, sondea = llama, avisa, confirma
     const boton = (accion, texto, puede = true, clase = 'btn-linea') => '<button type="button" class="' + clase + '" data-fx="' + accion + '" data-fx-id="' + id + '"' + (puede ? '' : ' disabled') + '>' + texto + '</button>';
     const avisos = (Array.isArray(e.avisos) ? e.avisos : []).map(x => AVISOS[x]).filter(Boolean);
     const leido = abiertos.has(e.envioId) && !!detalles.get(e.envioId)?.mensaje;
-    const sale = (accion, texto, puede) => !puede || leido ? boton(accion, texto, libre && puede, 'btn-solido') : boton('ver', 'Revisar para enviar', libre && !abiertos.has(e.envioId), 'btn-solido');
+    const revisa = enciende && !abiertos.has(e.envioId) && (a.confirmar || a.reintentar);
+    const sale = (accion, texto, puede) => !puede || leido || !enciende ? boton(accion, texto, libre && puede, 'btn-solido') : boton(revisa ? 'ver' : accion, revisa ? 'Revisar para enviar' : texto, libre && revisa, 'btn-solido');
     const pideTel = a.telefono && (!e.puedeConfirmar || telefonos.has(e.envioId));
     return '<li class="fx-envio" aria-busy="' + ocupados.has(e.envioId) + '">'
       + '<div class="fx-cab"><b>' + esc((e.folio ? 'Factura #' + e.folio : 'Factura') + (e.cliente ? ' · ' + e.cliente : '')) + '</b><span class="chip ' + (TONO[e.estado] || '') + '">' + esc(ESTADOS[e.estado] || e.estado) + '</span>'
@@ -90,7 +91,7 @@ export function createFacturaEnvio({ esc, llama, sondea = llama, avisa, confirma
       + (errores.get(e.envioId) ? '<p class="fx-error" role="alert">' + esc(errores.get(e.envioId)) + '</p>' : '')
       + '<div class="fx-acc">'
       +   (e.estado === 'fallido' ? sale('reintentar', 'Reintentar', a.reintentar) : a.confirmar || e.estado === 'pendiente' ? sale('confirmar', 'Confirmar y enviar', a.confirmar) : '')
-      +   boton('ver', abiertos.has(e.envioId) ? 'Ocultar mensaje' : 'Ver mensaje') + boton('copiar', 'Copiar')
+      +   (revisa ? '' : boton('ver', abiertos.has(e.envioId) ? 'Ocultar mensaje' : 'Ver mensaje')) + boton('copiar', 'Copiar')
       +   (abreChat && e.conversacionId ? boton('chat', 'Abrir chat') : '')
       +   (a.manual ? boton('manual', 'Ya la mandé yo', libre) : '') + (a.telefono && !pideTel && enciende ? boton('otro', 'Cambiar teléfono', libre) : '')
       +   (a.cancelar ? boton('cancelar', 'Cancelar', libre) : '')
