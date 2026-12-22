@@ -8917,6 +8917,14 @@ async function deshacePasoSesion(c){
     avisa('Deshecho', nombreDe(c));
   } finally { SESION_PASOS.ocupados.delete(id); repintaSesion(c); }
 }
+// El permiso marcado al publicar una foto queda en la ficha: también vale para el portafolio de la web. No detiene la publicación.
+async function anotaPermiso(c, { menor, tutor }){
+  const id = c && (c.id || c._id); if (!id) return;
+  const r = await llama({ action:'sesionPaso', conversation_id:id, paso:'permiso', valor:{ publicar:true, menor, tutor } });
+  if (!esPasoConfirmado('permiso', r)) return avisa('El permiso no quedó en la ficha', desconocePasos(r) ? 'Todavía no está abierto en este servidor.' : r?.error || 'Márquelo en la ficha del cliente.');
+  ponSesion(c, r);
+  repintaSesion(c);
+}
 function pidePermiso(c){
   return cuadroAqui('Permiso para publicar', '<p>' + esc(nombreDe(c)) + ' permite que el estudio publique sus fotos.</p>'
     + '<label class="cuadro-check"><input type="checkbox" data-menor> Sale un menor de edad</label>'
@@ -11651,6 +11659,14 @@ document.addEventListener('load', ev => {
   const b = ev.target.closest('.globo').querySelector('.foto-estado');
   if (b) b.hidden = !enAltaCalidad(ev.target.naturalWidth, ev.target.naturalHeight);
 }, true);
+// Con el permiso marcado devuelve qué anotar; null mientras falte algo. Las dos preguntas del menor solo salen si aún no consta permiso.
+function leePermisoDeFoto(m){
+  const permite = m.querySelector('[data-permite]').checked, menor = m.querySelector('[data-menor]'), tutor = m.querySelector('[data-tutor]');
+  if (!menor) return permite ? { anota:false } : null;
+  menor.closest('label').hidden = !permite;
+  tutor.closest('label').hidden = !permite || !menor.checked;
+  return !permite || menor.checked && !tutor.checked ? null : { anota:true, menor:menor.checked, tutor:menor.checked && tutor.checked };
+}
 async function publicaFotosDelChat(msgs, boton){
   const chat = sel, elegidas = msgs.filter(fotoDelChat).slice(0, 10);
   if (!elegidas.length || boton?.disabled) return;
@@ -11668,14 +11684,21 @@ async function publicaFotosDelChat(msgs, boton){
     if (!buenas.length) return avisa('No hay fotos para publicar', 'No se pudieron abrir o miden menos de 1600 × 1000.');
     urls.push(...buenas.map(b => URL.createObjectURL(b)));
     const aviso = avisoDePermiso(permisoAnotado(chat?.entrega)), fuera = elegidas.length - buenas.length;
+    const pregunta = !!aviso || !permisoAnotado(chat?.entrega);
     const r = await cuadroAqui('Estado y redes', '<div class="foto-previas">' + urls.map(u => '<img src="' + u + '" alt="Foto que se va a publicar">').join('') + '</div>'
       + (fuera ? '<p class="cuadro-nota">' + (fuera === 1 ? '1 foto no va' : fuera + ' fotos no van') + ': no se abrieron o son pequeñas.</p>' : '')
       + (aviso ? '<p class="cuadro-aviso" role="alert">' + esc(aviso) + '</p>' : '')
       + '<label class="cuadro-check"><input type="checkbox" data-permite> ' + (aviso ? 'Ahora sí: el cliente permitió publicar' : 'El cliente permitió publicar') + '</label>'
+      + (pregunta ? '<label class="cuadro-check" hidden><input type="checkbox" data-menor> Sale un menor de edad</label>'
+        + '<label class="cuadro-check" hidden><input type="checkbox" data-tutor> Lo autorizó su padre, madre o tutor</label>' : '')
       + '<p class="cuadro-nota">Después eliges las redes y el texto. No sale nada hasta que pulses «Publicar».</p>'
       + (PROGRAMAR_FOTOS ? '<div class="foto-programa"><input type="date" data-fecha aria-label="Día"><input type="time" data-hora aria-label="Hora" value="18:30"><button type="button" class="btn-linea" data-otro="programar">Programar</button></div>' : ''),
-    'Publicar ahora', m => m.querySelector('[data-permite]').checked ? { fecha: m.querySelector('[data-fecha]')?.value, hora: m.querySelector('[data-hora]')?.value } : null);
+    'Publicar ahora', m => {
+      const permiso = leePermisoDeFoto(m);
+      return permiso && { ...permiso, fecha: m.querySelector('[data-fecha]')?.value, hora: m.querySelector('[data-hora]')?.value };
+    });
     if (!r) return;
+    if (r.anota) void anotaPermiso(chat, r);
     if (r.otro === 'programar') return await programaFotosDelChat(buenas, r);
     if (modoSeleccion) saleSeleccion();
     ve('estados');
@@ -17689,6 +17712,30 @@ async function pfPreparaFoto(archivo){
   if (!blob) throw new Error('no se pudo convertir');
   return { base64: await pfLeeBase64(blob), width: w, height: h, origW, origH };
 }
+// Fotos enviadas a clientes que esperan una decisión. Lo demás entra solo; sin pendientes no se ve nada.
+async function pfPintaPorAprobar(){
+  const r = await llama({ action:'portfolio', operation:'list', estado:'por_aprobar' });
+  const g = $('pfPorAprobar'); if (!g) return;
+  const fotos = r.ok && Array.isArray(r.por_aprobar) ? r.por_aprobar : [];
+  g.hidden = !fotos.length;
+  const categorias = [...CONT_CATEGORIAS, ['boda', 'Bodas'], ['navidad', 'Set navideño privado']];
+  g.innerHTML = !fotos.length ? '' : '<h3>Por aprobar (' + Number(r.total || fotos.length) + ')</h3><div class="pf-miniaturas">' + fotos.map(f => {
+    const vista = miniaturaMensaje({ media_thumb_b64:f.miniatura });
+    return '<figure class="pf-mini" data-id="' + esc(f.id) + '">' + (vista ? '<img loading="lazy" alt="Foto enviada a un cliente" src="' + esc(vista) + '">' : '') + '<figcaption>' + (f.motivo ? '<span>' + esc(f.motivo) + '</span>' : '')
+      + '<select aria-label="Categoría">' + (f.categoria ? '' : '<option value="">Elija la categoría</option>') + categorias.map(([id, t]) => '<option value="' + id + '"' + (f.categoria === id ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'
+      + '<button type="button" class="btn-linea" data-pf-auto="publicada">Publicar</button><button type="button" class="btn-linea" data-pf-auto="descartada">Descartar</button></figcaption></figure>';
+  }).join('') + '</div>';
+  g.onclick = async ev => {
+    const b = ev.target.closest('[data-pf-auto]'); if (!b || b.disabled) return;
+    const figura = b.closest('figure'), estado = b.dataset.pfAuto, categoria = figura.querySelector('select').value, botones = [...figura.querySelectorAll('button')];
+    if (estado === 'publicada' && !categoria) return avisa('Elija la categoría', 'Así la foto sale en su página.');
+    botones.forEach(x => { x.disabled = true; });
+    const x = await llama({ action:'portfolio', operation:'visibility', id:figura.dataset.id, estado, ...(estado === 'publicada' ? { categoria } : {}) });
+    if (!x.ok) { botones.forEach(y => { y.disabled = false; }); return avisa(estado === 'publicada' ? 'No se publicó' : 'No se descartó', x.error || 'Inténtelo de nuevo.'); }
+    if (estado === 'publicada') pfPintaGaleria();
+    await pfPintaPorAprobar();
+  };
+}
 async function pfPintaGaleria(){
   if (!$('pfGaleria')) return;
   const ticket=CONT.fototecaConsulta=(CONT.fototecaConsulta || 0)+1;
@@ -17808,6 +17855,7 @@ function cableaPortafolio(){
   zona.ondrop = e => { e.preventDefault(); zona.classList.remove('sobre'); const f = [...(e.dataTransfer?.files || [])]; if (f.length) pfSube(f); };
   pintaEstadoSubidaPortafolio();
   pfPintaGaleria();
+  void pfPintaPorAprobar();
 }
 
 // ---- Publicar en Instagram: cola de fotos. El navegador recorta a 4:5 y pasa a JPEG (Instagram solo acepta JPEG por la API); el servidor valida y guarda (instagram-publicador-store.js).
@@ -21653,6 +21701,7 @@ function pintaFotosContenido(cuerpo){
         + '<input type="file" id="pfDirectorio" webkitdirectory multiple hidden>'
         + '<p class="cfgnota" id="pfEstado" aria-live="polite"></p><div id="pfNavidadTarea" aria-live="polite"></div>'
         + '<details class="plan-upload-check"><summary>Qué original sirve para un flyer</summary><p>JPG o PNG, al menos 1600 × 1000 px y hasta 24 MB. Nítida y bien expuesta. Tu logo puede permanecer en la foto. Estar en la fototeca no equivale a superar el control de calidad.</p><p>Se conserva el archivo original completo. La PC prepara la copia a la carpeta de Drive; aquí se distingue cuando la nube aún no está confirmada.</p></details>'
+        + '<div id="pfPorAprobar" hidden></div>'
         + '<div id="pfGaleria" class="pf-galeria"><p class="cfgnota">Cargando…</p></div>' + '</section>';
   cableaPortafolio();
   pintaProgresoNavidad();
