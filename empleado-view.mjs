@@ -7,8 +7,10 @@ const TIPOS = Object.freeze({
   pausa: { grupo:'Anuncios', aprobar:'Pausar anuncio', siempre:'Revisa las cifras cada turno. Pausar un anuncio le pide permiso siempre; presupuestos y campañas nuevas los maneja usted.' },
   publicacion: { grupo:'Ideas para el Planificador', aprobar:'Pasar al Planificador', solo:'Guardará ideas en el Planificador, sin publicarlas.' },
   segmento: { grupo:'Segmentos', aprobar:'Poner etiqueta', solo:'Pondrá etiquetas a grupos de clientes.' },
+  cierre: { grupo:'Ordenar chats', aprobar:'Cerrar chat', siempre:'Cierra o pone en espera los chats que ya no necesitan respuesta. Le pide permiso siempre.' },
   tarea: { grupo:'Tareas del equipo', aprobar:'Crear tarea', solo:'Creará tareas para el equipo.' },
 });
+const EN_PRESENTE = Object.freeze({ Le:'Le', Enviará:'Envía', Publicará:'Publica', Guardará:'Guarda', Pondrá:'Pone', Creará:'Crea' });
 const A_LA_CALLE = new Set(['mensaje', 'campana', 'estado', 'marketplace']);
 const cuantos = n => Number(n) + (Number(n) === 1 ? ' cliente' : ' clientes');
 const CANAL = Object.freeze({ instagram:'Instagram', facebook:'Facebook', whatsapp_estado:'Estado de WhatsApp', tiktok:'TikTok' });
@@ -30,9 +32,37 @@ function detalle(p, esc) {
   if (p.tipo === 'marketplace') return '<p class="emp-texto">' + esc(d.descripcion) + '</p><p class="emp-dato">' + esc(d.nombre) + ' · RD$' + Number(d.precio).toLocaleString('es-DO') + ' · <button type="button" class="emp-enlace" data-emp-flyer>Ver flyer</button></p>';
   if (p.tipo === 'pausa') return '<p class="emp-dato">' + esc(d.campana) + ' · 7 días: ' + dinero(d.gasto, d.moneda) + ' y ' + Number(d.conversaciones) + (Number(d.conversaciones) === 1 ? ' conversación' : ' conversaciones') + '</p>';
   if (p.tipo === 'segmento') return '<p class="emp-dato">' + cuantos(d.personas) + ' con la etiqueta «' + esc(d.etiqueta) + '»</p>';
+  if (p.tipo === 'cierre') return '<p class="emp-texto">' + esc(d.nota) + '</p><p class="emp-dato">Vuelve solo si el cliente escribe · <button type="button" class="emp-enlace" data-emp-chat="' + esc(d.conversacion) + '">Abrir chat</button></p>';
+  if (!TIPOS[p.tipo]) return '';
   return (d.detalle ? '<p class="emp-texto">' + esc(d.detalle) + '</p>' : '') + '<p class="emp-dato">Para el ' + esc(d.fecha) + '</p>';
 }
 
+// Lo que hace el botón de aprobar. Un tipo que esta versión no conoce se enseña, pero no se puede aprobar a ciegas.
+export const quePasa = p => p.tipo === 'cierre' && p.datos.como === 'espera' ? 'Poner en espera' : TIPOS[p.tipo]?.aprobar || '';
+export function pintaTarjeta(p, esc) {
+  return '<article class="emp-tarjeta" data-emp-id="' + esc(p.id) + '"><h3>' + esc(p.titulo) + '</h3>' + (p.motivo ? '<p class="emp-motivo">' + esc(p.motivo) + '</p>' : '') + detalle(p, esc)
+    + '<footer><button type="button" class="btn-linea" data-emp-decide="no">Descartar</button>' + (quePasa(p) ? '<button type="button" class="btn-solido" data-emp-decide="si">' + quePasa(p) + '</button>' : '<span class="emp-dato">Actualice la página para aprobarla</span>') + '</footer></article>';
+}
+// Lo que sale hacia clientes o cambia un anuncio se confirma una vez más, con el texto exacto.
+export async function confirmaPropuesta(p, texto, datos, { avisa, confirma }) {
+  if (p.tipo === 'mensaje') {
+    if (!texto) { avisa('Falta el mensaje', 'Escriba el texto antes de enviarlo.'); return false; }
+    return confirma('Se enviará por ' + LINEA[p.datos.linea] + ':\n\n' + texto, { si:'Enviar' });
+  }
+  if (p.tipo === 'campana') return confirma('Se enviará a ' + cuantos(p.datos.personas) + ', hasta ' + datos.campanaDia + ' al día:\n\n' + p.datos.ejemplo, { si:'Iniciar' });
+  if (p.tipo === 'estado') return confirma('El Estado saldrá para todos los clientes:\n\n' + p.datos.texto, { si:'Publicar' });
+  if (p.tipo === 'marketplace') return confirma('Se publicará en Marketplace:\n\n' + p.datos.titulo + ' · RD$' + Number(p.datos.precio).toLocaleString('es-DO'), { si:'Publicar' });
+  if (p.tipo === 'pausa') return confirma('Se pausará en Meta:\n\n' + p.titulo, { si:'Pausar' });
+  return true;
+}
+export async function traeFlyer(boton, { llama, avisa }) {
+  boton.disabled = true;
+  const r = await llama({ action:'crmEmpleado', operation:'flyer', id: boton.closest('[data-emp-id]').dataset.empId });
+  if (!r?.ok) { boton.disabled = false; return avisa('No se pudo ver el flyer', r?.error || 'Sin respuesta del servidor.'); }
+  const img = document.createElement('img');
+  Object.assign(img, { className:'emp-flyer', alt:'Flyer aprobado', src: r.imagen });
+  boton.closest('p').before(img); boton.remove();
+}
 const avanceDe = a => a.enviados + ' de ' + a.total + ' enviados' + (a.omitidos ? ' · ' + a.omitidos + ' sin enviar' : '') + (a.faltan ? ' · faltan ' + a.faltan : '');
 function pintaHecha(p, esc) {
   const a = p.datos.avance;
@@ -41,7 +71,7 @@ function pintaHecha(p, esc) {
 }
 function pintaAutonomia(datos, esc) {
   return '<section class="bot-linea emp-grupo emp-autonomia"><header><div><h2>Qué puede decidir solo</h2></div></header><ul>'
-    + Object.entries(TIPOS).map(([tipo, info]) => info.siempre ? '<li><div><b>' + info.grupo + '</b><span>' + info.siempre + '</span></div><i class="chip medio">siempre pide permiso</i></li>' : '<li><div><b>' + info.grupo + '</b><span>' + info.solo + ' Máximo ' + (tipo === 'campana' ? datos.campanaDia + ' mensajes' : Number(datos.soloDia[tipo])) + ' al día.</span></div>'
+    + Object.entries(TIPOS).map(([tipo, info]) => info.siempre || datos.pideSiempre ? '<li><div><b>' + info.grupo + '</b><span>' + (info.siempre || info.solo.replace(/^\S+/, v => EN_PRESENTE[v] || v)) + '</span></div><i class="chip medio">siempre pide permiso</i></li>' : '<li><div><b>' + info.grupo + '</b><span>' + info.solo + ' Máximo ' + (tipo === 'campana' ? datos.campanaDia + ' mensajes' : Number(datos.soloDia[tipo])) + ' al día.</span></div>'
       + '<div class="segmento" role="group" aria-label="' + info.grupo + '">' + [[false, 'Pide permiso'], [true, 'Decide solo']].map(([solo, nombre]) => '<button type="button" data-emp-solo="' + tipo + '" data-emp-valor="' + solo + '" aria-pressed="' + (datos.solo[tipo] === solo) + '"' + (datos.solo[tipo] === solo ? ' class="on"' : '') + '>' + nombre + '</button>').join('') + '</div></li>').join('')
     + '</ul><form data-emp-indicaciones><label for="emp-indicaciones"><b>Indicaciones fijas</b></label><textarea id="emp-indicaciones" name="indicaciones" rows="3" maxlength="' + LARGO_INDICACIONES + '" placeholder="Ej.: publique todos los días un producto en Marketplace y un Estado; escriba primero a quienes piden XV años">' + esc(datos.indicaciones) + '</textarea>'
     + '<div class="emp-pie"><span class="emp-dato">Las lee en cada turno.</span><button class="btn-linea">Guardar indicaciones</button></div></form></section>';
@@ -54,12 +84,10 @@ export function pintaEmpleado(datos, esc) {
   const informe = datos.trabajando ? '<p role="status"><span class="cargando"></span> Está revisando el CRM. Puede tardar varios minutos.</p>'
     : turno ? '<p class="emp-informe">' + esc(turno.informe) + '</p><p class="emp-dato">' + (turno.estado === 'fallido' ? 'Turno incompleto · ' : '') + esc(cuando(turno.fin || turno.inicio)) + ' · ' + dolares(turno.usd) + '</p>'
     : '<p class="bot-vacio">Todavía no ha trabajado ningún turno.</p>';
-  const tarjeta = p => '<article class="emp-tarjeta" data-emp-id="' + esc(p.id) + '"><h3>' + esc(p.titulo) + '</h3>' + (p.motivo ? '<p class="emp-motivo">' + esc(p.motivo) + '</p>' : '') + detalle(p, esc)
-    + '<footer><button type="button" class="btn-linea" data-emp-decide="no">Descartar</button><button type="button" class="btn-solido" data-emp-decide="si">' + TIPOS[p.tipo].aprobar + '</button></footer></article>';
   const grupos = Object.entries(TIPOS).map(([tipo, info]) => {
     const lista = abiertas.filter(p => p.tipo === tipo);
-    return lista.length ? '<section class="emp-grupo"><h2>' + info.grupo + ' · ' + lista.length + '</h2><div class="emp-tarjetas">' + lista.map(tarjeta).join('') + '</div></section>' : '';
-  }).join('');
+    return lista.length ? '<section class="emp-grupo"><h2>' + info.grupo + ' · ' + lista.length + '</h2><div class="emp-tarjetas">' + lista.map(p => pintaTarjeta(p, esc)).join('') + '</div></section>' : '';
+  }).join('') + abiertas.filter(p => !TIPOS[p.tipo]).map(p => '<section class="emp-grupo">' + pintaTarjeta(p, esc) + '</section>').join('');
   return '<div class="bot-lineas"><section class="bot-linea"><header><div><h2>Último turno</h2></div></header>' + informe + '</section>'
     + '<section class="bot-linea"><header><div><h2>Darle un encargo</h2></div></header><form data-emp-encargo><textarea name="encargo" rows="3" maxlength="' + LARGO_ENCARGO + '" aria-label="Encargo" placeholder="Ej.: busque a quienes preguntaron por XV años y no reservaron"' + (parado ? ' disabled' : '') + '></textarea>'
     + '<div class="emp-pie"><label class="emp-diario"><input type="checkbox" data-emp-activo' + (datos.activo ? ' checked' : '') + '> Turno diario, de lunes a sábado a las 8:30</label><button class="btn-solido"' + (parado ? ' disabled' : '') + '>Ponerlo a trabajar</button></div></form>'
@@ -102,24 +130,8 @@ export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible,
     const tarjeta = boton.closest('[data-emp-id]'), id = tarjeta.dataset.empId, p = datos.propuestas.find(x => x.id === id), aprobar = boton.dataset.empDecide === 'si';
     if (!aprobar) return pide({ operation:'decide', id, aprobar }, 'Propuesta descartada.');
     const texto = tarjeta.querySelector('[data-emp-texto]')?.value.trim();
-    if (p.tipo === 'mensaje') {
-      if (!texto) return avisa('Falta el mensaje', 'Escriba el texto antes de enviarlo.');
-      if (!await confirma('Se enviará por ' + LINEA[p.datos.linea] + ':\n\n' + texto, { si:'Enviar' })) return;
-    }
-    if (p.tipo === 'campana' && !await confirma('Se enviará a ' + cuantos(p.datos.personas) + ', hasta ' + datos.campanaDia + ' al día:\n\n' + p.datos.ejemplo, { si:'Iniciar' })) return;
-    if (p.tipo === 'estado' && !await confirma('El Estado saldrá para todos los clientes:\n\n' + p.datos.texto, { si:'Publicar' })) return;
-    if (p.tipo === 'marketplace' && !await confirma('Se publicará en Marketplace:\n\n' + p.datos.titulo + ' · RD$' + Number(p.datos.precio).toLocaleString('es-DO'), { si:'Publicar' })) return;
-    if (p.tipo === 'pausa' && !await confirma('Se pausará en Meta:\n\n' + p.titulo, { si:'Pausar' })) return;
-    return pide({ operation:'decide', id, aprobar, ...(p.tipo === 'mensaje' ? { texto } : {}) }, TIPOS[p.tipo].aprobar + ': hecho.');
-  }
-  async function verFlyer(boton) {
-    const tarjeta = boton.closest('[data-emp-id]');
-    boton.disabled = true;
-    const r = await llama({ action:'crmEmpleado', operation:'flyer', id: tarjeta.dataset.empId });
-    if (!r?.ok) { boton.disabled = false; return avisa('No se pudo ver el flyer', r?.error || 'Sin respuesta del servidor.'); }
-    const img = document.createElement('img');
-    Object.assign(img, { className:'emp-flyer', alt:'Flyer aprobado', src: r.imagen });
-    boton.closest('p').before(img); boton.remove();
+    if (!await confirmaPropuesta(p, texto, datos, { avisa, confirma })) return;
+    return pide({ operation:'decide', id, aprobar, ...(p.tipo === 'mensaje' ? { texto } : {}) }, quePasa(p) + ': hecho.');
   }
   async function autonomia(tipo, solo) {
     if (datos.solo[tipo] === solo) return;
@@ -135,7 +147,7 @@ export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible,
         const b = ev.target.closest('button');
         if (!b) return;
         if (b.dataset.empChat) return abreChat(b.dataset.empChat);
-        if ('empFlyer' in b.dataset) return void verFlyer(b);
+        if ('empFlyer' in b.dataset) return void traeFlyer(b, { llama, avisa });
         if (b.dataset.empSolo) return void autonomia(b.dataset.empSolo, b.dataset.empValor === 'true');
         if (b.dataset.empDetiene) return void pide({ operation:'detiene', id: b.dataset.empDetiene }, 'Campaña detenida.');
         if (b.dataset.empDecide) return void decide(b);

@@ -57,7 +57,7 @@ test('la lista de chats dice cómo quedó: cerrado con la venta hecha, en espera
 });
 
 test('el buzón no añade relojes, pregunta solo lo suyo y va suelto, no en la barra', () => {
-  const bloque = html.slice(html.indexOf('// ===== Buzón (v555'), html.indexOf('function avisaMensajesNuevos(){'));
+  const bloque = html.slice(html.indexOf('// ===== Asistente y buzón (v556'), html.indexOf('function avisaMensajesNuevos(){'));
   assert.ok(bloque.length > 1000);
   assert.doesNotMatch(bloque, /setInterval|setTimeout|onSnapshot|getDocs|fetch\(/);
   assert.deepEqual([...new Set(bloque.match(/action:'\w+'/g))], ["action:'crmEmpleado'"]);
