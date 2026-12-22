@@ -8670,7 +8670,7 @@ function cableaEnvioManualWeb(c){
 async function enviaAvisoDeReserva(c, texto){
   const conversation_id = c._id || c.id;
   if (!conversation_id || !texto) return { ok:false, error:'Falta el chat o el mensaje.' };
-  if (c.reminders_opt_in === false || c.all_messages_opt_out_at || c.proactive_blocked_at || c.do_not_contact)
+  if (sinAvisosAutomaticos(c))
     return { ok:false, error:'Esta persona no recibe avisos automáticos.' };
   if (CRM_WEB_RECUPERADO && canalDe(c) === 'whatsapp_qr') return enviaTextoWebDurable(conversation_id, texto);
   return llama(canalDe(c) === 'whatsapp_qr'
@@ -8713,8 +8713,10 @@ function informaAvisoDeReserva(r){
 }
 // WhatsApp cierra la ventana del oficial a las 24 h; el servidor usa este mismo corte para saber si avisa él (booking-reminders.cjs).
 const VENTANA_OFICIAL_MS = 23.5 * 3600000;
+// Pidió no recibir avisos o está excluida: ni se le envían ni se promete que le llegan.
+function sinAvisosAutomaticos(c){ return !!(c.reminders_opt_in === false || c.all_messages_opt_out_at || c.proactive_blocked_at || c.do_not_contact); }
 function puedeAvisarReservaAhora(c){
-  if (!c?.wa_phone || c.reminders_opt_in === false || c.all_messages_opt_out_at || c.proactive_blocked_at || c.do_not_contact) return false;
+  if (!c?.wa_phone || sinAvisosAutomaticos(c)) return false;
   if (canalDe(c) === 'whatsapp_qr') return true;
   if (esOficial(c)) {
     const ultima = Date.parse(c.last_customer_reply_at || '');
@@ -8725,7 +8727,8 @@ function puedeAvisarReservaAhora(c){
 // Quién le avisa al cliente de su cita: el panel al guardar, el sistema unos minutos después, o nadie.
 function notaAvisoReserva(c, { firme = true, editando = false } = {}){
   if (!c) return 'Elija primero a la persona.';
-  const recibe = c.wa_phone && !(c.reminders_opt_in === false || c.all_messages_opt_out_at || c.proactive_blocked_at || c.do_not_contact || c.ignored_at);
+  if (sinAvisosAutomaticos(c)) return 'Esta persona no recibe avisos automáticos.';
+  const recibe = c.wa_phone && !c.ignored_at;
   // WhatsApp no entrega lo que sale del CRM a quien nunca ha escrito (rechazo 463).
   if (recibe && !c.last_customer_reply_at && (esOficial(c) || canalDe(c) === 'whatsapp_qr')) return 'Esta persona nunca le ha escrito: WhatsApp no suele entregarle el aviso. Llámele.';
   if (puedeAvisarReservaAhora(c)) return 'Le llega al guardar, por el chat de esta ficha.';
@@ -29967,6 +29970,7 @@ function abreRecordatorio(c, { editarReserva = false, reserva = false } = {}){
   // Por el 5644 (WhatsApp Web) no hay ventana de 24 h; por el oficial si; Instagram/Messenger la manejan con atencion humana (7 dias).
   const ventanaAbierta = canalDe(c) === 'whatsapp_qr' || !!redSocial(c)
     || (Date.now() - Date.parse(c.last_customer_reply_at || '')) < VENTANA_OFICIAL_MS;
+  const puedeAvisarle = ventanaAbierta && !sinAvisosAutomaticos(c);
   abreModal('<div class="mtapa"><b id="recTitulo">' + (editarReserva ? 'Editar reservación' : 'Recordatorio') + ' · ' + esc(nombreDe(c)) + '</b>'
     + '<button class="cerrarm" data-cerrar>×</button></div>'
     + '<div class="mcuerpo">'
@@ -29999,9 +30003,9 @@ function abreRecordatorio(c, { editarReserva = false, reserva = false } = {}){
     +     '<i>Sin marcar queda como fecha tentativa, que no bloquea el hueco.</i></span></label>'
     // Al agendar se le avisa al cliente de inmediato por este mismo chat. En el numero oficial solo si su ventana de 24 h sigue abierta:
     // fuera de ella WhatsApp no entrega texto libre y el aviso saldria con ⚠ (la cita se guarda igual).
-    +   '<label class="cfgsw"><input type="checkbox" id="recAvisar"' + (ventanaAbierta && !editarReserva ? ' checked' : ventanaAbierta ? '' : ' disabled') + '><span><b>Avisarle al cliente ahora</b>'
-    +     '<i id="recAvisaNota">' + (ventanaAbierta && (c.last_customer_reply_at || redSocial(c)) ? 'Le llega este mensaje por este chat al guardar.' : notaAvisoReserva(c, { firme:!editarReserva || !!c.scheduled_at, editando:editarReserva && !!c.scheduled_at })) + '</i></span></label>'
-    +   '<div class="campo" id="recAvisoCampo"' + (ventanaAbierta && !editarReserva ? '' : ' hidden') + '><label>Mensaje para el cliente</label>'
+    +   '<label class="cfgsw"><input type="checkbox" id="recAvisar"' + (puedeAvisarle && !editarReserva ? ' checked' : puedeAvisarle ? '' : ' disabled') + '><span><b>Avisarle al cliente ahora</b>'
+    +     '<i id="recAvisaNota">' + (puedeAvisarle && (c.last_customer_reply_at || redSocial(c)) ? 'Le llega este mensaje por este chat al guardar.' : notaAvisoReserva(c, { firme:!editarReserva || !!c.scheduled_at, editando:editarReserva && !!c.scheduled_at })) + '</i></span></label>'
+    +   '<div class="campo" id="recAvisoCampo"' + (puedeAvisarle && !editarReserva ? '' : ' hidden') + '><label>Mensaje para el cliente</label>'
     +     '<textarea id="recAvisoTexto" rows="3"></textarea></div>'
     + '</div>'
     + '<div id="recBloqueRec"' + (editarReserva ? ' hidden' : '') + '>'
@@ -30069,7 +30073,7 @@ function abreRecordatorio(c, { editarReserva = false, reserva = false } = {}){
   const refrescaAviso = () => { if (!avisoEditado) $('recAvisoTexto').value = armaAviso(); };
   $('recAvisoTexto').oninput = () => { avisoEditado = true; };
   refrescaAviso();
-  if (!ventanaAbierta) $('recFirme').addEventListener('change', () => { $('recAvisaNota').textContent = notaAvisoReserva(c, { firme:$('recFirme').checked, editando:editarReserva && !!c.scheduled_at }); });
+  if (!puedeAvisarle) $('recFirme').addEventListener('change', () => { $('recAvisaNota').textContent = notaAvisoReserva(c, { firme:$('recFirme').checked, editando:editarReserva && !!c.scheduled_at }); });
   $('recAvisar').onchange = ev => { $('recAvisoCampo').hidden = !ev.target.checked; };
   ['recFirme', 'recCombo'].forEach(id => { $(id).addEventListener('input', refrescaAviso); $(id).addEventListener('change', refrescaAviso); });
   $('recCuando').onchange = () => { avisaChoque(); refrescaAviso(); };

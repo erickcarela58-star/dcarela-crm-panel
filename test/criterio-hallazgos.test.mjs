@@ -111,6 +111,24 @@ test('los textos de la reserva tratan de usted y el servidor los reconoce como a
   for (const t of [trozos[2], trozos[3]]) assert.match(t, /\ble dejamos agendada su sesión/);
 });
 
+test('en la reservación del chat no se promete ni se marca el aviso a quien pidió no recibirlos', () => {
+  for (const archivo of ['index.html', 'v2.html']) {
+    const h = lee(archivo), trozo = (a, b) => { const i = h.indexOf(a), f = h.indexOf(b, i); assert.ok(i >= 0 && f > i, a); return h.slice(i, f); };
+    const abre = new Function('canalDe', 'esOficial', 'cuadro', 'const redSocial = c => c.source === "instagram" ? "Instagram" : "", fechaLocal = () => "", instanteRD = v => new Date(v), nombreDe = () => "Ana", nombreReal = nombreDe, esc = v => String(v ?? ""), comboPickerHtml = () => "", canalRecordatorioHtml = comboPickerHtml, abreModal = h => { throw { h }; };'
+      + trozo('const VENTANA_OFICIAL_MS', '\nfunction pintaFichaActual(') + trozo('\nfunction abreRecordatorio(', '\n}\n') + '\n}\nreturn (c, o) => { try { abreRecordatorio(c, o); } catch (e) { if (!e.h) throw e; return e.h; } };')(canales.canalDe, canales.esOficial);
+    const mira = (c, o = { reserva:true }) => { const m = abre(c, o); return { casilla:m.match(/id="recAvisar"([^>]*)>/)[1], nota:m.match(/id="recAvisaNota">([^<]*)</)[1], campo:m.match(/id="recAvisoCampo"([^>]*)>/)[1] }; };
+    const ficha = { wa_phone:'18095550001', last_customer_reply_at:new Date(Date.now() - 3600000).toISOString() };
+    for (const source of ['whatsapp_qr', 'whatsapp_cloud', 'instagram']) {
+      const si = mira({ ...ficha, source }); assert.match(si.casilla, / checked/); assert.match(si.nota, /Le llega/); assert.doesNotMatch(si.campo, /hidden/);
+      for (const no of [{ do_not_contact:true }, { reminders_opt_in:false }, { all_messages_opt_out_at:'2026-12-01' }, { proactive_blocked_at:'2026-12-01' }])
+        for (const o of [{ reserva:true }, { editarReserva:true }]) for (const tel of ['18095550001', '']) {
+          const r = mira({ ...ficha, source, wa_phone:tel, ...no }, o);
+          assert.match(r.casilla, / disabled/, source); assert.doesNotMatch(r.casilla, / checked/); assert.equal(r.nota, 'Esta persona no recibe avisos automáticos.'); assert.match(r.campo, /hidden/);
+        }
+    }
+  }
+});
+
 // ---- Botones de reaccionar ----
 function medios(respuestas) {
   const relojes = [], pedidas = [], ctx = { sel:{ _id:'c1', source:'whatsapp_qr' }, pintadas:0 };
