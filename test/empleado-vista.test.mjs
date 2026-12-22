@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pintaEmpleado} from '../empleado-view.mjs';
+import {confirmaPropuesta, pintaEmpleado, pintaTarjeta, quePasa} from '../empleado-view.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const malo = '</textarea><img src=x onerror=alert(1)>';
@@ -29,4 +29,25 @@ test('sin clave, sin créditos o trabajando no deja dar otro encargo', () => {
   assert.equal(cerrado(), false);
   for (const extra of [{conClaude:false},{usdMes:12},{trabajando:true}]) assert.equal(cerrado(extra), true);
   assert.match(pintaEmpleado(datos({conClaude:false,turnos:[]}), esc), /Falta la clave/);
+});
+
+const pieza = (accion, extra) => p('pieza', {pieza:'c1',accion,canal:'instagram',categoria:'xv',formato:'carrusel',titular:malo,texto:malo,fecha:'2026-12-26',hora:'18:00',cambios:{},...extra});
+test('la pieza del Planificador dice qué hará su botón, enseña el flyer y todo lo que va a salir', () => {
+  for (const [accion, boton] of [['aprobar','Aprobar'],['rechazar','Rechazar pieza'],['cambiar','Guardar cambio'],['publicar','Publicar']]) assert.equal(quePasa(pieza(accion)), boton);
+  assert.equal(quePasa(pieza('constructor')), '');
+  const html = pintaTarjeta(pieza('publicar'), esc);
+  assert.doesNotMatch(html, /<img/);
+  assert.match(html, /Instagram · Carrusel · 2026-12-26 18:00/);
+  assert.match(html, /data-emp-flyer/);
+  assert.match(pintaTarjeta(pieza('cambiar', {cambios:{texto:'x',hora:'19:00'}}), esc), /Cambia: el texto y la hora/);
+  assert.equal(quePasa(p('colaboracion', {categoria:'xv',cuentas:['una']})), 'Crear flyer');
+  assert.match(pintaTarjeta(p('colaboracion', {categoria:'xv',cuentas:['una','otra']}), esc), /Con @una y @otra/);
+});
+test('solo publicar una pieza se confirma otra vez, con la red y el texto exacto', async () => {
+  const dicho = [], hace = {avisa(){},confirma:async (t, o) => { dicho.push([t, o.si]); return false; }};
+  assert.equal(await confirmaPropuesta(pieza('publicar', {texto:'Feliz XV'}), undefined, {}, hace), false);
+  assert.match(dicho[0][0], /Instagram.*\n\nCarrusel\n\nFeliz XV/s);
+  assert.equal(dicho[0][1], 'Publicar');
+  for (const a of ['aprobar','rechazar','cambiar']) assert.equal(await confirmaPropuesta(pieza(a), undefined, {}, hace), true);
+  assert.equal(dicho.length, 1);
 });

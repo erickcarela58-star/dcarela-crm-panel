@@ -52,7 +52,7 @@ test('cuando todo pide permiso, la pantalla no ofrece «Decide solo»', () => {
 test('el icono queda siempre a mano para el administrador de Central', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /boton\.hidden = !n && !conAsistente/);
-  assert.match(html, /asistente-view\.mjs\?v=557/);
+  assert.match(html, /asistente-view\.mjs\?v=558/);
 });
 test('los trabajos completos de marketing se ofrecen solo con el equipo', () => {
   assert.match(pintaCharla(datos(), esc), /Prepare las publicaciones de esta semana/);

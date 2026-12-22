@@ -7,6 +7,8 @@ const TIPOS = Object.freeze({
   pausa: { grupo:'Anuncios', aprobar:'Pausar anuncio', siempre:'Revisa las cifras cada turno. Pausar un anuncio le pide permiso siempre; presupuestos y campañas nuevas los maneja usted.' },
   publicacion: { grupo:'Ideas para el Planificador', aprobar:'Pasar al Planificador', solo:'Guardará ideas en el Planificador, sin publicarlas.' },
   redes: { grupo:'Publicaciones en redes', aprobar:'Publicar', siempre:'Prepara publicaciones para Instagram y Facebook con fotos suyas. Le pide permiso siempre.' },
+  pieza: { grupo:'Piezas del Planificador', aprobar:'', siempre:'Aprueba, rechaza, cambia o publica lo que ya está en el Planificador. Le pide permiso siempre.' },
+  colaboracion: { grupo:'Colaboraciones', aprobar:'Crear flyer', siempre:'Prepara flyers en colaboración con sus otras cuentas de Instagram. Le pide permiso siempre.' },
   segmento: { grupo:'Segmentos', aprobar:'Poner etiqueta', solo:'Pondrá etiquetas a grupos de clientes.' },
   cierre: { grupo:'Ordenar chats', aprobar:'Cerrar chat', siempre:'Cierra o pone en espera los chats que ya no necesitan respuesta. Le pide permiso siempre.' },
   tarea: { grupo:'Tareas del equipo', aprobar:'Crear tarea', solo:'Creará tareas para el equipo.' },
@@ -15,6 +17,12 @@ const EN_PRESENTE = Object.freeze({ Le:'Le', Enviará:'Envía', Publicará:'Publ
 const A_LA_CALLE = new Set(['mensaje', 'campana', 'estado', 'marketplace']);
 const cuantos = n => Number(n) + (Number(n) === 1 ? ' cliente' : ' clientes');
 const CANAL = Object.freeze({ instagram:'Instagram', facebook:'Facebook', whatsapp_estado:'Estado de WhatsApp', tiktok:'TikTok' });
+// Lo que se hará con una pieza que ya está en el Planificador.
+const ACCION_PIEZA = new Map([['aprobar', 'Aprobar'], ['rechazar', 'Rechazar pieza'], ['cambiar', 'Guardar cambio'], ['publicar', 'Publicar']]);
+const FORMATO = Object.freeze({ imagen:'Imagen', carrusel:'Carrusel', video:'Video' });
+const PARTE = Object.freeze({ texto:'el texto', fecha:'la fecha', hora:'la hora' });
+const seguidos = lista => lista.length < 2 ? lista.join('') : lista.slice(0, -1).join(', ') + ' y ' + lista.at(-1);
+const cuandoSale = d => [d.fecha, d.hora].filter(Boolean).join(' ');
 // Dónde sale una publicación de tipo «redes».
 const RED = Object.freeze({ instagram_historia:'Historia de Instagram', instagram_muro:'Muro de Instagram', facebook_historia:'Historia de Facebook', facebook_muro:'Muro de Facebook' });
 const redesDe = d => Array.isArray(d.redes) ? d.redes.map(String) : [];
@@ -38,6 +46,12 @@ function pintaRedes(d, esc) {
   return (fotos ? '<ul class="emp-fotos">' + fotos + '</ul>' : '') + (d.texto ? '<p class="emp-texto">' + esc(d.texto) + '</p>' : '')
     + '<p class="emp-dato">Saldrá en: ' + esc(dondeSale(d) || 'ninguna red elegida') + '</p><p class="emp-dato">' + (d.categoria ? esc(d.categoria) + ' · ' : '') + cuantasFotos(fotosDe(d).length) + '</p>';
 }
+function pintaPieza(d, esc) {
+  const cambia = d.accion === 'cambiar' ? Object.keys(PARTE).filter(k => d.cambios?.[k]).map(k => PARTE[k]) : [];
+  return (d.texto ? '<p class="emp-texto">' + esc(d.texto) + '</p>' : '') + (cambia.length ? '<p class="emp-dato">Cambia: ' + seguidos(cambia) + '</p>' : '')
+    + '<p class="emp-dato">' + esc([CANAL[d.canal] || d.canal, FORMATO[d.formato] || d.formato, cuandoSale(d)].filter(Boolean).join(' · ')) + '</p>'
+    + '<p class="emp-dato"><button type="button" class="emp-enlace" data-emp-flyer>Ver imagen</button></p>';
+}
 function detalle(p, esc) {
   const d = p.datos;
   if (p.tipo === 'mensaje') return (d.dijo ? '<p class="emp-dijo">Último mensaje: «' + esc(d.dijo) + '»</p>' : '')
@@ -50,6 +64,8 @@ function detalle(p, esc) {
   if (p.tipo === 'marketplace') return '<p class="emp-texto">' + esc(d.descripcion) + '</p><p class="emp-dato">' + esc(d.nombre) + ' · RD$' + Number(d.precio).toLocaleString('es-DO') + ' · <button type="button" class="emp-enlace" data-emp-flyer>Ver flyer</button></p>';
   if (p.tipo === 'pausa') return '<p class="emp-dato">' + esc(d.campana) + ' · 7 días: ' + dinero(d.gasto, d.moneda) + ' y ' + Number(d.conversaciones) + (Number(d.conversaciones) === 1 ? ' conversación' : ' conversaciones') + '</p>';
   if (p.tipo === 'redes') return pintaRedes(d, esc);
+  if (p.tipo === 'pieza') return pintaPieza(d, esc);
+  if (p.tipo === 'colaboracion') return '<p class="emp-dato">Con ' + esc(seguidos((d.cuentas || []).map(c => '@' + String(c).replace(/^@/, '')))) + '</p><p class="emp-dato">Queda en el Planificador para que usted lo apruebe. No se publica.</p>';
   if (p.tipo === 'segmento') return '<p class="emp-dato">' + cuantos(d.personas) + ' con la etiqueta «' + esc(d.etiqueta) + '»</p>';
   if (p.tipo === 'cierre') return '<p class="emp-texto">' + esc(d.nota) + '</p><p class="emp-dato">Vuelve solo si el cliente escribe · <button type="button" class="emp-enlace" data-emp-chat="' + esc(d.conversacion) + '">Abrir chat</button></p>';
   if (!TIPOS[p.tipo]) return '';
@@ -57,7 +73,7 @@ function detalle(p, esc) {
 }
 
 // Lo que hace el botón de aprobar. Un tipo que esta versión no conoce se enseña, pero no se puede aprobar a ciegas.
-export const quePasa = p => p.tipo === 'cierre' && p.datos.como === 'espera' ? 'Poner en espera' : TIPOS[p.tipo]?.aprobar || '';
+export const quePasa = p => p.tipo === 'pieza' ? ACCION_PIEZA.get(p.datos.accion) || '' : p.tipo === 'cierre' && p.datos.como === 'espera' ? 'Poner en espera' : TIPOS[p.tipo]?.aprobar || '';
 export function pintaTarjeta(p, esc) {
   return '<article class="emp-tarjeta" data-emp-id="' + esc(p.id) + '"><h3>' + esc(p.titulo) + '</h3>' + (p.motivo ? '<p class="emp-motivo">' + esc(p.motivo) + '</p>' : '') + detalle(p, esc)
     + '<footer><button type="button" class="btn-linea" data-emp-decide="no">Descartar</button>' + (quePasa(p) ? '<button type="button" class="btn-solido" data-emp-decide="si">' + quePasa(p) + '</button>' : '<span class="emp-dato">Actualice la página para aprobarla</span>') + '</footer></article>';
@@ -76,6 +92,10 @@ export async function confirmaPropuesta(p, texto, datos, { avisa, confirma }) {
     if (!redes) { avisa('Falta dónde publicar', 'Esta propuesta no trae ninguna red. Descártela y pídala de nuevo.'); return false; }
     return confirma('Se publica en ' + redes + ', a la vista de todos.\n\n' + dondeSale(d) + ' · ' + cuantasFotos(fotosDe(d).length) + (d.texto ? '\n\n' + d.texto : ''), { si:'Publicar' });
   }
+  if (p.tipo === 'pieza' && p.datos.accion === 'publicar') {
+    const d = p.datos;
+    return confirma('Se publica ahora en ' + (CANAL[d.canal] || d.canal) + ', a la vista de todos.\n\n' + (FORMATO[d.formato] || d.formato) + (d.texto ? '\n\n' + d.texto : ''), { si:'Publicar' });
+  }
   if (p.tipo === 'pausa') return confirma('Se pausará en Meta:\n\n' + p.titulo, { si:'Pausar' });
   return true;
 }
@@ -84,7 +104,7 @@ export async function traeFlyer(boton, { llama, avisa }) {
   const r = await llama({ action:'crmEmpleado', operation:'flyer', id: boton.closest('[data-emp-id]').dataset.empId });
   if (!r?.ok) { boton.disabled = false; return avisa('No se pudo ver el flyer', r?.error || 'Sin respuesta del servidor.'); }
   const img = document.createElement('img');
-  Object.assign(img, { className:'emp-flyer', alt:'Flyer aprobado', src: r.imagen });
+  Object.assign(img, { className:'emp-flyer', alt:'Imagen de la propuesta', src: r.imagen });
   boton.closest('p').before(img); boton.remove();
 }
 const avanceDe = a => a.enviados + ' de ' + a.total + ' enviados' + (a.omitidos ? ' · ' + a.omitidos + ' sin enviar' : '') + (a.faltan ? ' · faltan ' + a.faltan : '');
