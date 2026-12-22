@@ -105,6 +105,6 @@ test('si el teléfono cambia con la factura abierta, se enseña el nuevo antes d
 test('la baja total pide una confirmación aparte y la manda al servidor', async () => {
   const detalle = { ok:true, envio:{ ...envio({ avisos:['baja_total'], requiereConfirmacionBajaTotal:true }), mensaje:LARGO, telefonoCompleto:'809-555-0101' } };
   const x = arma({ responde:{ detalle } }); await x.f.entra(); await x.toca('ver'); assert.match(x.propia.innerHTML, /pidió que no le escriban/); await x.toca('confirmar');
-  assert.equal(x.preguntas.length, 2); assert.match(x.preguntas[0], /Él mismo|él mismo/i); assert.equal(x.de('confirmar')[0].confirmaBajaTotal, true);
+  assert.equal(x.preguntas.length, 2); assert.match(x.preguntas[0], /El propio cliente/); assert.equal(x.de('confirmar')[0].confirmaBajaTotal, true);
   const no = arma({ si:false, responde:{ detalle } }); await no.f.entra(); await no.toca('ver'); await no.toca('confirmar'); assert.equal(no.preguntas.length, 1); assert.equal(no.de('confirmar').length, 0);
 });

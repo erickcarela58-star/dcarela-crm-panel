@@ -161,8 +161,8 @@ export function createFacturaEnvio({ esc, llama, sondea = llama, avisa, confirma
         return pinta();
       }
       const e = busca(id); if (!e) return;
-      errores.delete(id);
-      if (d.bajaTotal && !await confirma((e.cliente || 'Este cliente') + ' pidió que no le escriban.\n\n¿Él mismo pidió que le mandaran esta factura? Si no la pidió, no la envíe.', { si:'Sí, él la pidió', no:'No enviar' })) return;
+      errores.delete(id); pinta();
+      if (d.bajaTotal && !await confirma((e.cliente || 'Este cliente') + ' pidió que no le escriban.\n\n¿El propio cliente pidió que le mandaran esta factura? Si no la pidió, no la envíe.', { si:'Sí, la pidió', no:'No enviar' })) return;
       if (await confirma('Se enviará por WhatsApp la factura' + (e.folio ? ' #' + e.folio : '') + (e.cliente ? ' de ' + e.cliente : '') + ' al ' + d.telefono + ', con el mensaje que acaba de leer.', { si:'Sí, enviar', no:'Volver' })) extra = { ...editado(id), ...(d.bajaTotal ? { confirmaBajaTotal:true } : {}) };
     } finally { preguntando.delete(id); }
     if (extra) await manda(id, operation, extra, alSalir);

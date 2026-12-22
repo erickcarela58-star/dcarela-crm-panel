@@ -51,3 +51,43 @@ export function createCotizacionesDeCaja({ esc, llama, abreModal, cierraModal, e
     };
   };
 }
+
+// ---- Una cotización aprobada del panel pasa a la Caja (crmCotizacion). El panel y esa función guardan en sitios distintos y sus números no son
+// los mismos: el pedido lleva el id de la fila del panel (así repetirlo no crea otra) y se reconoce por el chat y los renglones.
+const centavos = n => Math.round(Number(n) * 100), junto = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+const VIVAS = ['borrador', 'enviada', 'aprobada'], EN_CAJA = Object.freeze({ borrador:'en la Caja', enviada:'en la Caja', aprobada:'en la Caja', convertida:'ya facturada' });
+export const estadoEnCaja = c => EN_CAJA[c?.estado] || '';
+export const sigueViva = c => VIVAS.includes(c?.estado);
+// Renglones en centavos. Si hay descuentos o no suman el total va un solo renglón con el total: nunca se inventa un desglose.
+export function lineasParaCaja(q) {
+  const total = centavos(q.total), ps = Array.isArray(q.partidas) ? q.partidas : [];
+  const lineas = ps.map(p => ({ nombre:junto(p.descripcion).slice(0, 160), cantidad:String(p.cantidad ?? 1), precioUnitarioCentavos:centavos(p.precio_unitario), ...(/^[A-Za-z0-9._:-]{1,200}$/.test(p.producto_id || '') ? { productoId:p.producto_id } : {}) }));
+  const bien = lineas.length && lineas.length <= 80 && lineas.every(l => l.nombre && /^\d{1,7}(\.\d{1,3})?$/.test(l.cantidad) && Number(l.cantidad) > 0 && Number.isSafeInteger(l.precioUnitarioCentavos) && l.precioUnitarioCentavos >= 0)
+    && lineas.reduce((s, l) => s + Math.round(Number(l.cantidad) * l.precioUnitarioCentavos), 0) === total;
+  return bien ? { lineas, desglose:true } : { lineas:[{ nombre:junto('Cotización ' + (q.folio || '') + ' ' + (q.titulo || q.categoria || '')).slice(0, 160), cantidad:'1', precioUnitarioCentavos:total }], desglose:false };
+}
+export function motivoSinCaja(q) {
+  if (q.estado !== 'aprobada') return 'primero márquela como aprobada por el cliente';
+  if (!q.conversation_id) return 'no está unida a un chat';
+  if (!(centavos(q.total) > 0)) return 'no tiene un total';
+  if (!/^[A-Za-z0-9._:-]{1,80}$/.test(q.id || '')) return 'su número no es válido';
+  if (/por confirmar/i.test([q.texto, ...(q.lineas || []), ...(q.partidas || []).map(p => p.descripcion)].join(' '))) return 'tiene piezas por confirmar';
+  return '';
+}
+const firma = lineas => JSON.stringify((lineas || []).map(l => [junto(l.nombre), Number(l.cantidad), l.precioCentavos ?? l.precioUnitarioCentavos]));
+/** Las del servidor que corresponden a esa fila del panel; primero la que sigue viva o ya se facturó. */
+export function lasDeLaFila(q, enCaja) {
+  if (!q?.conversation_id) return [];
+  const f = firma(lineasParaCaja(q).lineas);
+  return (enCaja || []).filter(c => c.origen !== 'caja' && c.conversacionId === q.conversation_id && firma(c.lineas) === f).sort((a, b) => !!estadoEnCaja(b) - !!estadoEnCaja(a));
+}
+/** El pedido de crear. `anteriores`: las que ya se cerraron (cancelada, vencida…); volver a mandarla entonces sí es un pedido nuevo. */
+export function pedidoParaCaja(q, anteriores = 0) {
+  return { action:'crmCotizacion', operation:'crear', requestId:'panel-cot:' + q.id + ':' + (anteriores + 1), conversacionId:q.conversation_id, lineas:lineasParaCaja(q).lineas, estado:'aprobada', aprobadaPor:'cliente',
+    ...(junto(q.cliente) ? { clienteNombre:junto(q.cliente).slice(0, 120) } : {}), ...(q.aprobada ? { aprobadaEn:q.aprobada } : {}), notas:'Cotización ' + (q.folio || q.id) + ' del CRM' };
+}
+export function falloCaja(r) {
+  if (!r || r.red || r.tiempo || r.incompleta || r.outcomeUnknown) return 'No se recibió respuesta. Tóquelo otra vez: la misma cotización no se crea dos veces.';
+  if (r.code === 'cotizacion_repetida') return 'Esta cotización ya se había mandado con otros datos. Búsquela en la Caja antes de repetirla.';
+  return String(r.error || '') || 'No se pudo mandar.';
+}

@@ -3934,8 +3934,9 @@ import { installVersionUpdater } from './crm-version.mjs?v=513';
 import { createBotView } from './bot-view.mjs?v=549';
 import { createColaView } from './cola-view.mjs?v=549';
 import { createConfigView } from './config-view.mjs?v=513';
-import { createFacturaEnvio } from './factura-envio.mjs?v=553';
-import { createPromociones } from './promociones.mjs?v=553';
+import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=553';
+import { createClienteContacto, nuevoPedido } from './cliente-contacto.mjs?v=553';
+import { createPromociones, createPreferenciaPromo } from './promociones.mjs?v=553';
 import { enviaCobros, motivoSinCobro, preguntaCobro, resumenCobros, totalCobro } from './cobro-honesto.mjs?v=553';
 import { humaniza } from './textos-claros.mjs?v=553';
 import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=553';
@@ -3943,7 +3944,7 @@ import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos,
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { creaMiniaturas } from './contenido-minis.mjs?v=524';
-import { createCotizacionesDeCaja, textoParaLaCaja, PRECIO_VIGENTE } from './cotiza-caja.mjs?v=553';
+import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja, PRECIO_VIGENTE, sigueViva, textoParaLaCaja } from './cotiza-caja.mjs?v=553';
 import { creaCanales } from './canales-view.mjs?v=529';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=543';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
@@ -5612,6 +5613,24 @@ const facturaSrv = createFacturaEnvio({ esc, llama, sondea: cuerpo => llamaInter
   copia: texto => navigator.clipboard.writeText(texto), abreChat: id => abreConversacionAgenda(id) });
 document.addEventListener('visibilitychange', () => { void facturaSrv.tic(); });
 const promocionesFicha = createPromociones({ esc, lee: async id => { const s = await getDoc(doc(db, 'crm_conversations', id)); return s.exists() && s.data().business_id === NEGOCIO ? s.data() : null; } });
+// Corregir nombre o teléfono: solo administradores de Central (lo mismo que exige el servidor).
+const puedeCorregirCliente = () => ROL_ACTUAL === 'admin' && NEGOCIO === NEGOCIO_PRINCIPAL;
+const corrigeCliente = createClienteContacto({ esc, llama, avisa, abreModal, cierraModal, alGuardar: (id, cliente) => {
+  const fila = CC.filas.find(x => String(x.customer_id) === id);
+  if (fila) Object.assign(fila, { name:cliente.nombre || fila.name, phone:cliente.telefono || fila.phone });
+  delete CC.detalle[id];
+  if (montadas.has('poscustomers') && CC.filas.length) { pintaClientesCaja(); if (CC.abierto === id) void ccCargaDetalle(id).then(pintaClientesCaja); }
+  for (const c of CONVS_TODAS) if (String(c.pos_client_id || '') === id && cliente.nombre) c.pos_client_nombre = cliente.nombre;
+  if (sel && String(sel.pos_client_id || '') === id) repintaFicha();
+} });
+const verPromociones = createPreferenciaPromo({ esc, llama, avisa, abreModal, cierraModal, pedido:nuevoPedido, quien: uid => uid === auth.currentUser?.uid ? 'usted' : '', alCambiar: (id, p) => {
+  const suya = buscaConv(id); if (!suya || !p?.recibePromociones) return;
+  const cola = soloDigitos(suya.wa_phone).slice(-10);
+  for (const c of CONVS_TODAS) if (c === suya || cola.length === 10 && soloDigitos(c.wa_phone).slice(-10) === cola) {
+    promocionesFicha.olvida(c.id || c._id); Object.assign(c, { marketing_opt_out_at:null, marketing_opt_in:p.estado === 'acepta' });
+  }
+  repintaFicha();
+} });
 function montaFacturas(){
   if (!montadas.has('facturas')) {
     montadas.add('facturas');
@@ -13647,6 +13666,7 @@ function tarjetaClienteFicha(c){
     + '<div class="fc-nombre"><b title="' + esc(nombre) + '">' + esc(nombre) + '</b>'
     + (tel ? '<button type="button" class="fc-copia" data-fccopia="+' + esc(tel) + '" title="Copiar número">' + esc(telefonoLegible(tel)) + '</button>' : '<span>' + esc(red || '') + '</span>') + '</div></div>'
     + '<div class="fc-promo" data-fcpromo role="note">' + promocionesFicha.marca(c) + '</div>'
+    + (NEGOCIO === NEGOCIO_PRINCIPAL ? '<button type="button" class="fc-copia fc-verpromo" data-fcverpromo>Ver o cambiar promociones</button>' : '')
     + '<div class="fc-acciones">'
     + accion('agendar', '<rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 3v3.600M16 3v3.600"/>', 'Agendar')
     + accion('cotizar', '<rect x="5" y="3" width="14" height="18" rx="2.600"/><path d="M8.500 7.500h7M8.500 11.500h2M13 11.500h2.500M8.500 15h2M13 15h2.500"/>', 'Cotizar')
@@ -13853,6 +13873,7 @@ function pintaFicha(c){
     else if (accion === 'combos') $('adjCombo')?.click();
     else if (accion === 'ignorar') ignorarRapido(sel);
     else if (ev.target.closest('[data-fcseguimiento]')) cancelaSeguimiento(sel);
+    else if (ev.target.closest('[data-fcverpromo]')) void verPromociones(String(c.id || c._id), nombreReal(c) || '');
   };
   resuelveAvatares();
   // «No quiere promociones»: la bandeja no trae ese dato, así que se lee la ficha de esta persona y se completa la marca.
@@ -14600,6 +14621,7 @@ function ccDetalleHtml(id){
         + '<span>' + esc(c.articulos.slice(0, 6).join(', ') || 'Venta sin detalle') + (c.articulos.length > 6 ? ' +' + (c.articulos.length - 6) : '') + '</span><b>' + esc(pesos(c.total_centavos)) + '</b></div>').join('') + '</div>'
       : '<p class="bajada">Todavía no hay compras a su nombre en la caja.</p>')
     + '<div class="cc-botones"><button class="btn-linea" data-ccprint="' + esc(id) + '">Imprimir estado de cuenta</button>'
+    + (puedeCorregirCliente() ? '<button class="btn-linea" data-cccorrige="' + esc(id) + '">Corregir nombre o teléfono</button>' : '')
     + (conv ? '<button class="btn-linea" data-ccchat="' + esc(conv.id || conv._id) + '">Abrir su chat</button>' : '<small>Sin chat en el CRM</small>')
     + (d.balance_centavos > 0 ? '<button class="btn-solido" data-cccobrar="' + esc(id) + '">Cobrar con respeto</button>' : '') + '</div>';
 }
@@ -14710,6 +14732,7 @@ function montaClientesCaja(){
       const ver = ev.target.closest('[data-ccver]');
       if (ver) { const id = ver.dataset.ccver; CC.abierto = CC.abierto === id ? null : id; pintaClientesCaja(); if (CC.abierto) { await ccCargaDetalle(id); if (CC.abierto === id) pintaClientesCaja(); } return; }
       const cobrar = ev.target.closest('[data-cccobrar]'); if (cobrar) return ccAbreCobro([cobrar.dataset.cccobrar]);
+      const co = ev.target.closest('[data-cccorrige]'); if (co) return corrigeCliente(co.dataset.cccorrige, CC.detalle[co.dataset.cccorrige]?.nombre || '');
       const pr = ev.target.closest('[data-ccprint]'); if (pr) return ccImprime(pr.dataset.ccprint);
       const chat = ev.target.closest('[data-ccchat]'); if (chat) { const c = buscaConv(chat.dataset.ccchat); if (c) { ve('conversations'); abre(c); } }
     });
@@ -25735,7 +25758,7 @@ async function guardaFormContenido(f){
 /* ---- Cotizaciones: lista, aprobar, mandar a la Caja, borrar --------------------------------------------------------------------- */
 // Una cotizacion nace «enviada» (al mandarla desde el chat). Cuando el cliente dice que si se marca «aprobada»; entonces «Enviar a la Caja» la baja a la Caja
 // (evento `CotizacionCrm`) con sus partidas y montos ya hechos. La Caja devuelve su folio y cuando la factura. «Borrar» anula (se recupera en «Anuladas»).
-let COTZ = { lista: [], conteo: {}, filtro: 'activas', q: '', sel: new Set(), cargando: false };
+let COTZ = { lista: [], conteo: {}, filtro: 'activas', q: '', sel: new Set(), cargando: false, enCaja: [], pasa: false, mandando: new Set() };
 const COTZ_FILTROS = [['activas', 'Todas'], ['enviada', 'Enviadas'], ['aprobada', 'Aprobadas'], ['en_caja', 'En la Caja'], ['facturada', 'Facturadas'], ['rechazada', 'Rechazadas'], ['anulada', 'Anuladas'], ['catalogo', 'Catálogo de la Caja']];
 const cotzDinero = n => 'RD$' + Number(n || 0).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // ---- Productos / Combos y catálogo PDF (referencia del dueño 25/10/2026) ----
@@ -26133,7 +26156,7 @@ function montaCotizaciones(){
     hueco('cotizaciones', '<div class="hoja"><h1>Cotizaciones</h1>'
       + (NEGOCIO !== 'plaza-artesanal'
         ? '<p class="bajada">Las cotizaciones que mandas desde un chat o que se hacen en la Caja. '
-          + (CRM_WEB_RECUPERADO ? 'Cuando el cliente la aprueba, cópiela y hágala en la Caja. ' : 'Cuando el cliente la aprueba, <b>Enviar a la Caja</b> la baja allá con todos sus montos hechos. ')
+          + (CRM_WEB_RECUPERADO ? 'Cuando el cliente la aprueba, pásela a la Caja desde aquí. ' : 'Cuando el cliente la aprueba, <b>Enviar a la Caja</b> la baja allá con todos sus montos hechos. ')
           + 'Lo que la Caja factura vuelve aquí solo.</p>'
         // v382 · Plaza cotiza con los precios de su Caja; mandar a la Caja se abre cuando se valide con la Caja de Plaza.
         : '<p class="bajada">Las cotizaciones de Plaza Artesanal, con los precios de su propia Caja. Se ven solo en Plaza. Por ahora, la venta aprobada se registra a mano en la Caja.</p>')
@@ -26173,6 +26196,49 @@ async function cargaCotizaciones(){
   const ids = new Set(COTZ.lista.map(x => x.id));
   for (const id of [...COTZ.sel]) if (!ids.has(id)) COTZ.sel.delete(id);
   pintaCotizaciones();
+  void cargaPaseCaja();
+}
+// ¿El servidor ya pasa cotizaciones a la Caja (crmCotizacion)? Si no, la pantalla sigue como siempre, con «Copiar para la Caja», y no es un error.
+const cotzEnCaja = async extra => { const r = await llamaInterna({ action:'crmCotizacion', operation:'lista', ...extra }); return r?.ok && Array.isArray(r.cotizaciones) ? { ok:true, lista:r.cotizaciones } : { ok:false, r }; };
+async function cargaPaseCaja(){
+  if (!CRM_WEB_RECUPERADO || NEGOCIO !== NEGOCIO_PRINCIPAL || cargaPaseCaja.en || Date.now() < (cargaPaseCaja.hasta || 0)) return;
+  cargaPaseCaja.en = true;
+  try {
+    const x = await cotzEnCaja();
+    if (x.ok) { COTZ.enCaja = x.lista; COTZ.pasa = true; pintaCotizaciones(); }
+    else if (sinSoporte(x.r)) { cargaPaseCaja.hasta = Date.now() + 600_000; if (COTZ.pasa) { COTZ.pasa = false; COTZ.enCaja = []; pintaCotizaciones(); } }
+  } finally { cargaPaseCaja.en = false; }
+}
+async function mandaALaCaja(q){
+  if (COTZ.mandando.has(q.id)) return;
+  COTZ.mandando.add(q.id); pintaCotizaciones();
+  try {
+    // Se mira primero qué tiene ya la Caja de este chat, también si la mandó otra persona.
+    const x = await cotzEnCaja({ conversacionId:q.conversation_id });
+    if (!x.ok) return avisa('No se mandó', 'No se pudo comprobar si ya estaba en la Caja. Inténtelo de nuevo.');
+    const suyas = lasDeLaFila(q, x.lista), ya = suyas.find(estadoEnCaja);
+    COTZ.enCaja = [...x.lista, ...COTZ.enCaja.filter(c => c.conversacionId !== q.conversation_id)];
+    if (ya) return avisa('Ya está en la Caja', 'No se mandó otra vez. Estado: ' + estadoEnCaja(ya) + '.');
+    const { lineas, desglose } = lineasParaCaja(q);
+    if (!await confirmaAqui('Va a mandar a la Caja la cotización ' + (q.folio || '') + ' de ' + (q.cliente || 'este cliente') + ' por ' + cotzDinero(q.total) + '.\n\n'
+      + (desglose ? 'Lleva ' + lineas.length + (lineas.length === 1 ? ' renglón.' : ' renglones.') : 'Llega como un solo renglón con el total, porque su desglose tiene descuentos o no suma exacto.')
+      + '\n\nNo cobra nada ni le escribe al cliente. Al cobrar vale el precio vigente.', { si:'Enviar a la Caja', no:'Volver' })) return;
+    const r = await llama(pedidoParaCaja(q, suyas.length));
+    if (!r?.ok) return avisa('No se confirmó', falloCaja(r));
+    if (r.cotizacion) COTZ.enCaja = [r.cotizacion, ...COTZ.enCaja.filter(c => c.cotizacionId !== r.cotizacion.cotizacionId)];
+    if (r.cotizacion && !estadoEnCaja(r.cotizacion)) return avisa('Esa ya se había cerrado', 'La Caja la tiene como ' + r.cotizacion.estado + '. Haga una cotización nueva.');
+    avisa(r.ya ? 'Ya estaba mandada' : 'Mandada a la Caja', 'La Caja la recibe en su próxima sincronización.');
+  } finally { COTZ.mandando.delete(q.id); pintaCotizaciones(); }
+}
+// Al anular en el panel, la que se había mandado a la Caja se cancela allá también. Lo facturado no se toca.
+async function retiraDeLaCaja(filas){
+  let mal = 0;
+  for (const q of filas) {
+    const x = await cotzEnCaja({ conversacionId:q.conversation_id });
+    if (!x.ok) { mal++; continue; }
+    for (const c of lasDeLaFila(q, x.lista).filter(sigueViva)) { const r = await llama({ action:'crmCotizacion', operation:'cancelar', cotizacionId:c.cotizacionId, motivo:'Anulada en el CRM' }); if (!r?.ok) mal++; }
+  }
+  if (mal) avisa('Revise la Caja', (mal === 1 ? 'Una cotización anulada puede seguir abierta' : mal + ' cotizaciones anuladas pueden seguir abiertas') + ' en la Caja.');
 }
 function cotzCuando(iso){
   const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return '';
@@ -26199,12 +26265,14 @@ function pintaCotizaciones(){
   }
   const fila = q => {
     const acciones = [];
+    const enCaja = COTZ.pasa ? lasDeLaFila(q, COTZ.enCaja).find(estadoEnCaja) : null, puedeCaja = COTZ.pasa && !enCaja && !motivoSinCaja(q);
     if (q.conversation_id) acciones.push('<button type="button" class="btn-linea" data-cabrir="' + esc(q.id) + '">Abrir chat</button>');
     if (['enviada', 'rechazada'].includes(q.estado)) acciones.push('<button type="button" class="btn-linea" data-cestado="aprobada" data-cid="' + esc(q.id) + '">✓ Aprobada por el cliente</button>');
     if (q.estado === 'enviada') acciones.push('<button type="button" class="btn-linea" data-cestado="rechazada" data-cid="' + esc(q.id) + '">Rechazada</button>');
     // v382 · en Plaza «Enviar a la Caja» sigue cerrado hasta validarlo con su Caja.
     // El servidor recuperado todavía no escribe en la Caja: en vez del botón se dice dónde hacerlo.
-    if (q.estado === 'aprobada' && NEGOCIO !== 'plaza-artesanal') acciones.push(CRM_WEB_RECUPERADO ? '<button type="button" class="btn-solido" data-ccopia="' + esc(q.id) + '">Copiar para la Caja</button>' : '<button type="button" class="btn-solido" data-ccaja="' + esc(q.id) + '">Enviar a la Caja →</button>');
+    if (q.estado === 'aprobada' && NEGOCIO !== 'plaza-artesanal') acciones.push(CRM_WEB_RECUPERADO ? (puedeCaja ? '<button type="button" class="btn-solido" data-cpasa="' + esc(q.id) + '"' + (COTZ.mandando.has(q.id) ? ' disabled>Un momento…' : '>Enviar a la Caja') + '</button>' : '')
+      + (enCaja ? '' : '<button type="button" class="' + (puedeCaja ? 'btn-linea' : 'btn-solido') + '" data-ccopia="' + esc(q.id) + '">Copiar para la Caja</button>') : '<button type="button" class="btn-solido" data-ccaja="' + esc(q.id) + '">Enviar a la Caja →</button>');
     if (q.conversation_id && q.estado !== 'anulada') acciones.push('<button type="button" class="btn-linea" data-cnueva="' + esc(q.id) + '">Nueva cotización</button>');
     if (q.estado === 'en_caja' && NEGOCIO !== 'plaza-artesanal') acciones.push(CRM_WEB_RECUPERADO ? '<small class="cont-sub">Para cambiar sus montos, hazlo en la Caja.</small>' : '<button type="button" class="btn-linea" data-ccaja="' + esc(q.id) + '" title="Vuelve a mandarla con los montos actuales">Reenviar a la Caja</button>');
     // El servidor recuperado solo anula: una anulada ya no tiene nada que borrar ni que elegir.
@@ -26218,7 +26286,7 @@ function pintaCotizaciones(){
       : (q.lineas && q.lineas.length ? '<ul class="cotz-lineas">' + q.lineas.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '');
     const caja = q.caja_folio || q.caja_venta_folio || q.enviada_caja
       ? '<div class="cotz-caja">Caja' + (q.caja_folio ? ' · cotización ' + esc(q.caja_folio) : '') + (q.caja_venta_folio ? ' · venta ' + esc(q.caja_venta_folio) : '')
-        + (q.caja_envios ? ' · enviada ' + q.caja_envios + (q.caja_envios === 1 ? ' vez' : ' veces') : '') + '</div>' : '';
+        + (q.caja_envios ? ' · enviada ' + q.caja_envios + (q.caja_envios === 1 ? ' vez' : ' veces') : '') + '</div>' : enCaja ? '<div class="cotz-caja">Mandada a la Caja · ' + esc(estadoEnCaja(enCaja)) + (enCaja.folio ? ' · N.º ' + esc(enCaja.folio) : '') + '</div>' : '';
     return '<div class="cotz"><div class="cotz-cab">'
       + (puedeGestionar && q.estado !== 'facturada' && !sinBorrado ? '<input type="checkbox" data-csel="' + esc(q.id) + '"' + (COTZ.sel.has(q.id) ? ' checked' : '') + ' aria-label="Elegir ' + esc(q.folio || '') + '">' : '')
       + '<span class="cotz-folio">' + esc(q.folio || 'Cotización') + '</span><span class="cotz-est ' + esc(q.estado) + '">' + esc(q.etiqueta) + '</span>'
@@ -26301,6 +26369,7 @@ async function clicCotizaciones(ev){
     catch { avisa('No se pudo copiar', 'Ábrala en «Ver montos» y cópiela a mano.'); }
     return;
   }
+  if (b.dataset.cpasa) { const cot = q(b.dataset.cpasa); return cot && mandaALaCaja(cot); }
   if (b.dataset.cnueva) {
     const cot = q(b.dataset.cnueva), c = cot && buscaConv(cot.conversation_id);
     if (!c) return avisa('No encuentro ese chat', 'La conversación ya no está en la lista.');
@@ -26340,6 +26409,8 @@ async function clicCotizaciones(ev){
       { si: definitivo ? 'Eliminar' : 'Borrar' })) return;
     const r = await llama({ action: 'cotizacionBorrar', ids: borrarIds, definitivo });
     if (!r.ok) return avisa('No se pudo borrar', r.error);
+    const retira = COTZ.pasa && !definitivo ? (r.hechas || []).map(h => q(h.id)).filter(x => x?.conversation_id && lasDeLaFila(x, COTZ.enCaja).some(sigueViva)) : [];
+    if (retira.length) await retiraDeLaCaja(retira);
     COTZ.sel.clear();
     avisa(definitivo ? 'Eliminadas' : 'Borradas', r.hechas.length + (r.omitidas.length ? ' · ' + r.omitidas.length + ' no se pudieron: ' + r.omitidas.map(o => (o.folio || o.id) + ' (' + o.motivo + ')').join(', ') : ''));
     return cargaCotizaciones();
@@ -28748,6 +28819,7 @@ function cuerpoCajaFicha(c){
   return '<div class="dato"><div class="k">En la caja</div><div class="v">'
       + esc(c.pos_client_nombre || 'sin nombre')
       + (c.pos_client_activo === false ? ' · <b>dado de baja</b>' : '') + '</div></div>'
+    + (puedeCorregirCliente() ? '<button type="button" class="btn-linea" id="cajaCorrige" style="margin:0 0 8px">Corregir nombre o teléfono</button>' : '')
     + (c.pos_client_folio ? '<div class="dato"><div class="k">Folio</div><div class="v">' + esc(c.pos_client_folio) + '</div></div>' : '')
     + (compras
       ? '<div class="dato"><div class="k">Compras</div><div class="v">' + compras
@@ -28768,6 +28840,8 @@ function cuerpoCajaFicha(c){
 function cableaCajaFicha(c){
   const b = $('cajaGuardar');
   if (b) b.onclick = () => abreGuardarContacto(c);
+  const k = $('cajaCorrige');
+  if (k) k.onclick = () => void corrigeCliente(String(c.pos_client_id), c.pos_client_nombre || '');
 }
 
 // La lista a la vista: a quien afecta, antes de hacer nada.
