@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cambiosDe, falloContacto, juntaConflicto, mismoDato, nuevoPedido } from '../cliente-contacto.mjs';
-import { falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja } from '../cotiza-caja.mjs';
+import { falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja, tieneGemela } from '../cotiza-caja.mjs';
 import { falloPromo } from '../promociones.mjs';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const PEDIDO = /^[A-Za-z0-9._:-]{8,100}$/;   // el del servidor
@@ -47,4 +47,15 @@ test('la pantalla mira la Caja antes de crear y el cobro sigue cerrado en este s
   const i = html.indexOf('async function mandaALaCaja'), f = html.slice(i, html.indexOf('async function retiraDeLaCaja'));
   assert.ok(f.indexOf('cotzEnCaja({') < f.indexOf('confirmaAqui(') && f.indexOf('confirmaAqui(') < f.indexOf('pedidoParaCaja('));
   assert.match(readFileSync(new URL('../crm-rediseno.css', import.meta.url), 'utf8'), /\.wa-web-recuperado #ccCobrar/);
+});
+test('dos cotizaciones iguales del mismo chat: anular una no cancela la otra en la Caja', () => {
+  const otra = q({ id:'q2', folio:'CRM-0011' });
+  assert.equal(tieneGemela(q(), [q(), otra]), true); assert.equal(tieneGemela(q(), [q(), otra], ['q1', 'q2']), false);
+  for (const x of [{ estado:'enviada' }, { estado:'anulada' }, { conversation_id:'conv-2' }, { total:4501 }]) assert.equal(tieneGemela(q(), [{ ...otra, ...x }]), false);
+  const retira = html.slice(html.indexOf('async function retiraDeLaCaja'), html.indexOf('function cotzCuando'));
+  assert.ok(retira.indexOf('tieneGemela(') < retira.indexOf("operation:'cancelar'"));
+  assert.doesNotMatch(retira, /avisa\(/);   // lo dice el aviso de «Borradas»; uno propio quedaría tapado al instante
+});
+test('cancelar el seguimiento desde la ficha manda el id del chat, no la conversación entera', () => {
+  assert.match(html, /cancelaSeguimiento\(String\(c\.id \|\| c\._id\)\)/); assert.doesNotMatch(html, /cancelaSeguimiento\(sel\)/);
 });

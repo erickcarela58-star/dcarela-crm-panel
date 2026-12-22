@@ -30,7 +30,7 @@ export function createClienteContacto({ esc, llama, avisa, abreModal, cierraModa
       + '<div class="mpatas"><button class="btn-linea" data-cerrar>Cancelar</button><button class="btn-solido" data-cc-guarda disabled>Guardar</button></div>');
     const caja = m.querySelector('[data-cc-cuerpo]'), guarda = m.querySelector('[data-cc-guarda]');
     const pide = async b => { try { return await llama(b); } catch { return null; } };
-    let ficha = null, choque = null, llave = '', requestId = '';
+    let ficha = null, choque = null, llave = '', requestId = '', dudoso = null;   // dudoso: lo que se mandó sin que llegara respuesta
     const escrito = () => Object.fromEntries(CAMPOS_CONTACTO.map(([k]) => [k, caja.querySelector('[data-cc="' + k + '"]')?.value ?? '']));
     const dice = (texto, mal = true) => { const e = caja.querySelector('[data-cc-dice]'); if (e) { e.textContent = texto; e.className = mal ? 'cc-mal' : 'cfgnota'; } };
     function pinta(valores = ficha, pasa = ficha.pasa) {
@@ -58,7 +58,13 @@ export function createClienteContacto({ esc, llama, avisa, abreModal, cierraModa
       const r = await pide(cuerpo('corregir', clienteId, { versionVista:ficha.version, requestId, cambios }));
       if (r?.ok) { alGuardar(clienteId, r.cliente || {}, r); if (caja.isConnected) cierraModal(); return avisa(r.caja === 'sin_cambios' ? 'Sin cambios' : 'Ficha corregida', r.mensaje || ''); }
       if (!caja.isConnected) return avisa('No se confirmó el cambio', falloContacto(r));
-      if (r?.code === 'contacto_version') { const antes = ficha; if (!await lee()) return; choque = juntaConflicto(antes, ficha, mio); return pinta(choque); }
+      if (r?.code === 'contacto_version') {
+        const antes = ficha; if (!await lee()) return;
+        // Lo que cambió fue su propio guardado anterior, que sí llegó aunque la respuesta se perdió: no es otra persona.
+        if (dudoso && CAMPOS_CONTACTO.every(([k]) => mismoDato(k, ficha[k], dudoso[k] ?? antes[k]))) { dudoso = null; choque = null; pinta(mio); return dice('Lo que guardó antes sí llegó. Toque «Guardar» para dejar lo que escribió ahora.', false); }
+        choque = juntaConflicto(antes, ficha, mio); return pinta(choque);
+      }
+      if (sinRespuesta(r) || r.status >= 500) dudoso = cambios;
       guarda.disabled = false; dice(falloContacto(r));
     };
     if (await lee()) { pinta(); caja.querySelector('[data-cc]')?.focus(); }

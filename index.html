@@ -3944,7 +3944,7 @@ import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos,
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { creaMiniaturas } from './contenido-minis.mjs?v=524';
-import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja, PRECIO_VIGENTE, sigueViva, textoParaLaCaja } from './cotiza-caja.mjs?v=553';
+import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja, PRECIO_VIGENTE, sigueViva, textoParaLaCaja, tieneGemela } from './cotiza-caja.mjs?v=553';
 import { creaCanales } from './canales-view.mjs?v=529';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=543';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
@@ -13682,7 +13682,7 @@ async function cancelaSeguimiento(id){
   if (!r?.ok) return avisa('No se pudo cancelar', r?.error || 'Sin respuesta del servidor.');
   const c = CONVS_TODAS.find(x => (x.id || x._id) === id);
   if (c) c.seguimiento_auto = null;
-  if (sel === id) document.querySelector('[data-fcseguimiento]')?.closest('div')?.remove();
+  if (sel && String(sel.id || sel._id) === id) document.querySelector('[data-fcseguimiento]')?.closest('div')?.remove();
   avisa('Seguimiento cancelado', 'A esta persona no se le escribirá automáticamente.');
 }
 // Actividad reciente: las fechas que la ficha ya guarda, de la más nueva a la más vieja. Sale de la conversación (no de los mensajes cargados,
@@ -13873,7 +13873,7 @@ function pintaFicha(c){
     else if (accion === 'cotizar') $('adjCotiza')?.click();
     else if (accion === 'combos') $('adjCombo')?.click();
     else if (accion === 'ignorar') ignorarRapido(sel);
-    else if (ev.target.closest('[data-fcseguimiento]')) cancelaSeguimiento(sel);
+    else if (ev.target.closest('[data-fcseguimiento]')) cancelaSeguimiento(String(c.id || c._id));
     else if (ev.target.closest('[data-fcverpromo]')) void verPromociones(String(c.id || c._id), nombreReal(c) || '');
   };
   resuelveAvatares();
@@ -26233,13 +26233,18 @@ async function mandaALaCaja(q){
 }
 // Al anular en el panel, la que se había mandado a la Caja se cancela allá también. Lo facturado no se toca.
 async function retiraDeLaCaja(filas){
-  let mal = 0;
+  let mal = 0, iguales = 0;
+  const todas = await llamaInterna({ action:'cotizacionesLista', estado:'' }), quitadas = filas.map(q => q.id);   // la pantalla puede estar filtrada
   for (const q of filas) {
+    if (!todas?.ok) { mal++; continue; }
+    if (tieneGemela(q, todas.cotizaciones, quitadas)) { iguales++; continue; }
     const x = await cotzEnCaja({ conversacionId:q.conversation_id });
     if (!x.ok) { mal++; continue; }
     for (const c of lasDeLaFila(q, x.lista).filter(sigueViva)) { const r = await llama({ action:'crmCotizacion', operation:'cancelar', cotizacionId:c.cotizacionId, motivo:'Anulada en el CRM' }); if (!r?.ok) mal++; }
   }
-  if (mal) avisa('Revise la Caja', (mal === 1 ? 'Una cotización anulada puede seguir abierta' : mal + ' cotizaciones anuladas pueden seguir abiertas') + ' en la Caja.');
+  // Se dice en el mismo aviso de «Borradas»: uno aparte lo taparía el siguiente.
+  return [mal ? (mal === 1 ? 'Una cotización anulada puede seguir abierta' : mal + ' cotizaciones anuladas pueden seguir abiertas') + ' en la Caja: revísela.' : '',
+    iguales ? 'En la Caja no se canceló: este chat tiene otra aprobada igual. Si tampoco va, bórrela también.' : ''].filter(Boolean).join(' ');
 }
 function cotzCuando(iso){
   const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return '';
@@ -26287,7 +26292,7 @@ function pintaCotizaciones(){
       : (q.lineas && q.lineas.length ? '<ul class="cotz-lineas">' + q.lineas.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '');
     const caja = q.caja_folio || q.caja_venta_folio || q.enviada_caja
       ? '<div class="cotz-caja">Caja' + (q.caja_folio ? ' · cotización ' + esc(q.caja_folio) : '') + (q.caja_venta_folio ? ' · venta ' + esc(q.caja_venta_folio) : '')
-        + (q.caja_envios ? ' · enviada ' + q.caja_envios + (q.caja_envios === 1 ? ' vez' : ' veces') : '') + '</div>' : enCaja ? '<div class="cotz-caja">Mandada a la Caja · ' + esc(estadoEnCaja(enCaja)) + (enCaja.folio ? ' · N.º ' + esc(enCaja.folio) : '') + '</div>' : '';
+        + (q.caja_envios ? ' · enviada ' + q.caja_envios + (q.caja_envios === 1 ? ' vez' : ' veces') : '') + '</div>' : enCaja ? '<div class="cotz-caja">Mandada a la Caja' + (sigueViva(enCaja) ? '' : ' · ' + esc(estadoEnCaja(enCaja))) + (enCaja.folio ? ' · N.º ' + esc(enCaja.folio) : '') + '</div>' : '';
     return '<div class="cotz"><div class="cotz-cab">'
       + (puedeGestionar && q.estado !== 'facturada' && !sinBorrado ? '<input type="checkbox" data-csel="' + esc(q.id) + '"' + (COTZ.sel.has(q.id) ? ' checked' : '') + ' aria-label="Elegir ' + esc(q.folio || '') + '">' : '')
       + '<span class="cotz-folio">' + esc(q.folio || 'Cotización') + '</span><span class="cotz-est ' + esc(q.estado) + '">' + esc(q.etiqueta) + '</span>'
@@ -26411,9 +26416,9 @@ async function clicCotizaciones(ev){
     const r = await llama({ action: 'cotizacionBorrar', ids: borrarIds, definitivo });
     if (!r.ok) return avisa('No se pudo borrar', r.error);
     const retira = COTZ.pasa && !definitivo ? (r.hechas || []).map(h => q(h.id)).filter(x => x?.conversation_id && lasDeLaFila(x, COTZ.enCaja).some(sigueViva)) : [];
-    if (retira.length) await retiraDeLaCaja(retira);
+    const enCaja = retira.length ? await retiraDeLaCaja(retira) : '';
     COTZ.sel.clear();
-    avisa(definitivo ? 'Eliminadas' : 'Borradas', r.hechas.length + (r.omitidas.length ? ' · ' + r.omitidas.length + ' no se pudieron: ' + r.omitidas.map(o => (o.folio || o.id) + ' (' + o.motivo + ')').join(', ') : ''));
+    avisa(enCaja ? 'Borradas aquí; mire la Caja' : definitivo ? 'Eliminadas' : 'Borradas', (enCaja ? enCaja + ' Borradas: ' : '') + r.hechas.length + (r.omitidas.length ? ' · ' + r.omitidas.length + ' no se pudieron: ' + r.omitidas.map(o => (o.folio || o.id) + ' (' + o.motivo + ')').join(', ') : ''));
     return cargaCotizaciones();
   }
 }

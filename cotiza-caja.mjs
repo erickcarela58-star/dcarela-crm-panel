@@ -81,6 +81,9 @@ export function lasDeLaFila(q, enCaja) {
   const f = firma(lineasParaCaja(q).lineas);
   return (enCaja || []).filter(c => c.origen !== 'caja' && c.conversacionId === q.conversation_id && firma(c.lineas) === f).sort((a, b) => !!estadoEnCaja(b) - !!estadoEnCaja(a));
 }
+/** Otra fila aprobada del panel, del mismo chat y con los mismos renglones: la Caja no las distingue, así que anular una no puede cancelar la de la otra. */
+export const tieneGemela = (q, filas, quitadas = []) => { const f = firma(lineasParaCaja(q).lineas);
+  return (filas || []).some(x => x.id !== q.id && !quitadas.includes(x.id) && ['aprobada', 'en_caja', 'facturada'].includes(x.estado) && x.conversation_id === q.conversation_id && firma(lineasParaCaja(x).lineas) === f); };
 /** El pedido de crear. `anteriores`: las que ya se cerraron (cancelada, vencida…); volver a mandarla entonces sí es un pedido nuevo. */
 export function pedidoParaCaja(q, anteriores = 0) {
   return { action:'crmCotizacion', operation:'crear', requestId:'panel-cot:' + q.id + ':' + (anteriores + 1), conversacionId:q.conversation_id, lineas:lineasParaCaja(q).lineas, estado:'aprobada', aprobadaPor:'cliente',
