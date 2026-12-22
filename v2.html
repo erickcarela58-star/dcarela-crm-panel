@@ -14520,6 +14520,12 @@ function convPorTelefono(tel){
   lista.sort((a, b) => String(b.last_customer_reply_at || b.last_message_at || '').localeCompare(String(a.last_customer_reply_at || a.last_message_at || '')));
   return lista[0] || null;
 }
+// Cobro: con el mismo teléfono en las dos líneas, el chat de WhatsApp Web (es la vía del cobro) y no el más reciente. Si en cualquiera pidió no recibir, manda eso.
+function chatParaCobro(tel){
+  const d = soloDigitos(tel).slice(-10), reciente = convPorTelefono(tel); if (!reciente) return null;
+  const suyos = CONVS.filter(c => soloDigitos(c.wa_phone).slice(-10) === d);
+  return suyos.find(c => c.do_not_contact || c.all_messages_opt_out_at) || (canalDe(reciente) === 'whatsapp_qr' ? reciente : suyos.find(c => canalDe(c) === 'whatsapp_qr') || reciente);
+}
 const ccDebe = r => Number(r.balance_centavos || 0) > 0;
 function ccFiltradas(){
   const q = CC.q.trim().toLowerCase();
@@ -14615,7 +14621,7 @@ async function ccAbreCobro(idsIniciales){
   const deudores = CC.filas.filter(r => r.active !== false && ccDebe(r));
   const marcados = new Set(idsIniciales && idsIniciales.length ? idsIniciales : deudores.slice(0, 0).map(r => String(r.customer_id)));
   const fila = (r) => {
-    const conv = convPorTelefono(r.phone);
+    const conv = chatParaCobro(r.phone);
     const pega = motivoSinCobro(conv, conv && canalDe(conv)), estado = pega || 'WhatsApp Web · texto sin botones', hecho = CC.cobros?.[r.customer_id];
     return '<label class="cc-cobro-fila"><input type="checkbox" data-ccsel="' + esc(String(r.customer_id)) + '"' + (marcados.has(String(r.customer_id)) && !pega ? ' checked' : '') + (pega ? ' disabled' : '') + '>'
       + '<span><b>' + esc(r.name) + '</b> · ' + esc(pesos(r.balance_centavos)) + '<small data-ccres="' + esc(String(r.customer_id)) + '">' + esc(hecho ? hecho.texto : estado) + '</small></span></label>';
@@ -14626,25 +14632,26 @@ async function ccAbreCobro(idsIniciales){
     + '<label class="campo" style="margin-top:10px"><label>Mensaje base (se personaliza por cliente)</label><textarea id="ccTexto" rows="4">' + esc(COBRO_TEXTO) + '</textarea></label>'
     + '<p class="aviso" id="ccResumen" style="margin:8px 0">Marca a quién enviarle.</p>'
     + '<div class="cc-botones"><button class="btn-solido" id="ccEnviar">Enviar a los marcados</button><button class="btn-linea" data-cerrar>Cancelar</button></div>');
-  const cuenta = () => { const n = m.querySelectorAll('[data-ccsel]:checked').length; $('ccResumen').textContent = n ? 'Se enviará a ' + n + ' cliente(s), uno cada pocos segundos.' : 'Marca a quién enviarle.'; };
+  const cuenta = () => { const n = m.querySelectorAll('[data-ccsel]:checked').length, e = $('ccResumen'); if (e) e.textContent = n ? 'Se enviará a ' + n + ' cliente(s), uno cada pocos segundos.' : 'Marca a quién enviarle.'; };
   m.querySelectorAll('[data-ccsel]').forEach(i => i.onchange = cuenta); cuenta();
   $('ccEnviar').onclick = async () => {
     const ids = [...m.querySelectorAll('[data-ccsel]:checked')].map(i => i.dataset.ccsel);
     if (!ids.length) return avisa('Marca al menos un cliente');
+    if (CC.cobrando) return avisa('Ya hay un cobro saliendo', 'Espere a que termine para no escribirle dos veces a nadie.');
     if (!await confirmaAqui('Se enviará el cobro a ' + ids.length + ' cliente(s), de a uno y con pausa.\n\nNada sale hasta que confirmes. ¿Enviar?')) return;
     const base = $('ccTexto').value.trim();
     if (!base) return avisa('Falta el mensaje');
-    const b = $('ccEnviar'); if (b.disabled) return; b.disabled = true;
-    CC.cobros ||= {};
+    const b = $('ccEnviar'); if (!b || b.disabled || CC.cobrando) return; b.disabled = true;
+    CC.cobros ||= {}; CC.cobrando = true;   // cerrar y volver a abrir el cuadro no lanza un segundo cobro a la vez
     const pone = (id, x) => { CC.cobros[id] = x; const e = [...document.querySelectorAll('[data-ccres]')].find(n => n.dataset.ccres === id); if (e) { e.textContent = x.texto; e.className = x.clase; } };
     const hechos = await enviaCobros({ ids, pausa: 3500, alEmpezar: (id, i) => { b.textContent = 'Enviando ' + (i + 1) + ' de ' + ids.length + '…'; pone(id, { texto: 'Enviando…', clase: '' }); }, alTerminar: pone,
       envia: async id => {
-        const r = CC.filas.find(x => String(x.customer_id) === id), conv = r && convPorTelefono(r.phone), pega = motivoSinCobro(conv, conv && canalDe(conv));
+        const r = CC.filas.find(x => String(x.customer_id) === id), conv = r && chatParaCobro(r.phone), pega = motivoSinCobro(conv, conv && canalDe(conv));
         if (!r || pega) return { ok:false, error: pega || 'ya no está en la lista' };
         await ccCargaDetalle(id);
         const res = await enviaTextoWebDurable(conv.id || conv._id, personalizaCobro(base, r, CC.detalle[id]));
         return res.ok ? res : { ...res, error: traduceErrorMeta(res.error, res.code) };
-      } });
+      } }).finally(() => { CC.cobrando = false; });
     // El cuadro queda abierto con lo que pasó con cada uno; los que ya se intentaron se desmarcan para no repetirlos por error.
     m.querySelectorAll('[data-ccsel]').forEach(i => { if (hechos.has(i.dataset.ccsel)) i.checked = false; });
     b.disabled = false; b.textContent = 'Enviar a los marcados'; cuenta();

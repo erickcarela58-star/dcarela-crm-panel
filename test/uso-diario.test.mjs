@@ -59,3 +59,14 @@ test('Facturas por enviar está en el menú, junto a las cotizaciones', () => {
   assert.ok(GRUPOS_MENU.flatMap(([, e]) => e).find(([n]) => n === 'Ventas')[1].some(([id]) => id === 'facturas'));
   assert.match(html, /if \(id === 'facturas'\) return montaFacturas\(\)/);
 });
+
+test('el cobro elige el chat de WhatsApp Web, respeta la baja en cualquiera de los dos y no se lanza dos veces', () => {
+  const crea = CONVS => new Function('CONVS', 'soloDigitos', 'canalDe', entre('function convPorTelefono', 'const ccDebe') + 'return chatParaCobro;')(CONVS, v => String(v || '').replace(/\D/g, ''), c => c.source);
+  const web = { id:'w', wa_phone:'18095550101', source:'whatsapp_qr', last_message_at:'2026-12-01' }, oficial = { id:'o', wa_phone:'18095550101', source:'whatsapp', last_message_at:'2026-12-20' };
+  assert.equal(crea([oficial, web])('809-555-0101').id, 'w');
+  assert.equal(crea([oficial])('8095550101').id, 'o'); assert.equal(crea([web])('8095550199'), null);
+  assert.equal(motivoSinCobro(crea([{ ...oficial, all_messages_opt_out_at:'2026-12-02' }, web])('8095550101'), 'whatsapp'), 'pidió no recibir mensajes');
+  const cobro = entre('async function ccAbreCobro', 'const personalizaCobro');
+  assert.match(cobro, /CC\.cobrando\) return avisa/); assert.match(cobro, /finally\(\(\) => \{ CC\.cobrando = false/);
+  assert.match(cobro, /e = \$\('ccResumen'\); if \(e\)/);
+});
