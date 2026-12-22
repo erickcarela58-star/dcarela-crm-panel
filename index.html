@@ -3836,7 +3836,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 <link rel="stylesheet" href="./crm-chat.css?v=553">
 <link rel="stylesheet" href="./config-view.css?v=513">
 <link rel="stylesheet" href="./factura-envio.css?v=553">
-<!-- Capa «Erikc Premium» (estética, tema claro y oscuro). Quitar estas tres líneas devuelve el aspecto anterior. Ver PREMIUM-LEEME.md. -->
+<!-- Capa «Erikc Premium» (estética, tema claro y oscuro). Quitar estas tres líneas devuelve el aspecto anterior. -->
 <link rel="preload" href="./fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="./fonts/instrument-serif-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./css/erikc-premium.css?v=553">
@@ -4323,7 +4323,7 @@ function ve(id){
     ? '<nav class="pestanas" aria-label="' + esc(entrada.nombre) + '">' + entrada.vistas.map(v => '<a href="#' + v.id + '" data-vista="' + v.id + '"' + (v.id === (marcada || id) ? ' aria-current="page"' : '') + '>' + esc(v.pestana) + '</a>').join('') + '</nav>'
     : '<span>' + esc(entrada?.nombre || c?.nombre || '') + '</span>';
   const pestana = rotulo?.querySelector('.pestanas [aria-current]');   // en el teléfono las pestañas se desplazan: la vigente siempre a la vista
-  if (pestana) { const caja = pestana.parentElement; caja.scrollLeft = pestana.offsetLeft - (caja.clientWidth - pestana.offsetWidth) / 2; }
+  if (pestana) { const caja = pestana.parentElement; const c = caja.getBoundingClientRect(), t = pestana.getBoundingClientRect(); caja.scrollLeft += t.left - c.left - Math.max(8, (c.width - t.width) / 2); }
   window.dispatchEvent(new CustomEvent('dcarela-vista'));
 }
 // En el teléfono el chat tapa la bandeja: se vuelve con el botón de la cabecera, con Atrás o con «Conversaciones».

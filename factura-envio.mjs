@@ -143,7 +143,7 @@ export function createFacturaEnvio({ esc, llama, sondea = llama, avisa, confirma
   const toca = () => pedido !== 'apagado' && visible() && (aLaVista() ? (soporte === 'si' ? ahora() - leido >= REFRESCO_MS : ahora() >= proximo) : soporte === 'si' && ahora() - leido >= LEJOS_MS);
   const tic = () => toca() ? actualiza() : undefined;
 
-  const documento = d => [d.folio ? 'factura #' + d.folio : 'factura', d.vendidaEn ? 'venta del ' + cuando(d.vendidaEn) : '', Array.isArray(d.lineas) ? d.lineas.length + (d.lineas.length === 1 ? ' renglón' : ' renglones') : '', dinero(d.totalCobradoCentavos)].filter(Boolean).join(' · ');
+  const documento = d => [d.folio ? 'factura #' + d.folio : 'factura', d.vendidaEn ? 'venta del ' + cuando(d.vendidaEn) : '', d.lineas?.length ? d.lineas.length + (d.lineas.length === 1 ? ' renglón' : ' renglones') : '', dinero(d.totalCobradoCentavos)].filter(Boolean).join(' · ');
   // Sin el mensaje completo a la vista no se pregunta; mientras la pregunta está abierta, otro toque no abre otra.
   async function preguntaYManda(id, operation) {
     const e = busca(id);
