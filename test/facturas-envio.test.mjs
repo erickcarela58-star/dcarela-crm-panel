@@ -11,7 +11,7 @@ function arma({ responde = {}, modo = 'encendido', si = true, cambio } = {}) {
   const pedidos = [], preguntas = [], hoy = raiz(), propia = raiz(); let reloj = 1e6;
   const llama = async b => { pedidos.push(b); await pausa(); const f = responde[b.operation]; if (f) return typeof f === 'function' ? f(b) : f;
     if (b.operation === 'lista') return { ok:true, envios:[envio()] };
-    if (b.operation === 'detalle') return { ok:true, envio:{ ...envio(), mensaje:LARGO, lineas:[1, 2], vendidaEn:'2026-12-20T15:00:00Z' } };
+    if (b.operation === 'detalle') return { ok:true, envio:{ ...envio(), telefonoCompleto:'809-555-0101', mensaje:LARGO, lineas:[1, 2], vendidaEn:'2026-12-20T15:00:00Z' } };
     return { ok:true, estado:'enviando' }; };
   const f = createFacturaEnvio({ esc, llama, avisa(){}, copia: async () => {}, modo, cambio, ahora: () => reloj, confirma: async t => { preguntas.push(t); await pausa(); return si; } });
   f.monta(hoy); f.monta(propia, { propia:true });
@@ -51,7 +51,7 @@ test('no se confirma sin haber cargado el mensaje completo, el teléfono y el do
   assert.doesNotMatch(x.propia.innerHTML, /data-fx="confirmar"/); assert.match(x.propia.innerHTML, /Revisar para enviar/);
   await x.toca('confirmar'); assert.equal(x.preguntas.length + x.de('confirmar').length, 0);
   await x.toca('ver'); assert.equal(x.de('detalle').length, 1);
-  for (const t of [/FIN DEL MENSAJE/, /809 \*\*\*-0101/, /factura #1042 · venta del .* · 2 renglones · RD\$2,250\.00/, /data-fx="confirmar"/]) assert.match(x.propia.innerHTML, t);
+  for (const t of [/FIN DEL MENSAJE/, /Se enviará al<\/b> 809-555-0101/, /factura #1042 · venta del .* · 2 renglones · RD\$2,250\.00/, /data-fx="confirmar"/]) assert.match(x.propia.innerHTML, t);
 });
 
 test('si el detalle no se puede leer, tampoco se confirma', async () => {
@@ -88,4 +88,23 @@ test('lo que viene del servidor se escapa y la baja de promociones no frena la f
 test('el menú recibe cuántas esperan y apagado ni pregunta', async () => {
   let n = -1; const x = arma({ cambio: c => { n = c; } }); await x.f.arranca(); assert.equal(n, 1); x.f.reinicia(); assert.equal(n, 0);
   const a = arma({ modo:'apagado' }); await a.f.arranca(); await a.f.entra(); assert.equal(a.pedidos.length, 0); assert.match(a.propia.innerHTML, /Está apagado/);
+});
+
+test('sin el teléfono completo no se confirma', async () => {
+  const x = arma({ responde:{ detalle:{ ok:true, envio:{ ...envio(), mensaje:LARGO } } } }); await x.f.entra(); await x.toca('ver'); await x.toca('confirmar');
+  assert.match(x.propia.innerHTML, /data-fx="confirmar"[^>]* disabled>/); assert.equal(x.preguntas.length + x.de('confirmar').length, 0);
+});
+
+test('si el teléfono cambia con la factura abierta, se enseña el nuevo antes de preguntar', async () => {
+  let tel = '809-555-0101'; const x = arma({ responde:{ detalle: () => ({ ok:true, envio:{ ...envio(), mensaje:LARGO, telefonoCompleto:tel } }) } });
+  await x.f.entra(); await x.toca('ver'); tel = '809-555-0144'; await x.toca('confirmar');
+  assert.equal(x.preguntas.length + x.de('confirmar').length, 0); assert.match(x.propia.innerHTML, /cambió mientras la tenía abierta/); assert.match(x.propia.innerHTML, /809-555-0144/);
+  await x.toca('confirmar'); assert.match(x.preguntas[0], /al 809-555-0144/); assert.equal(x.de('confirmar').length, 1);
+});
+
+test('la baja total pide una confirmación aparte y la manda al servidor', async () => {
+  const detalle = { ok:true, envio:{ ...envio({ avisos:['baja_total'], requiereConfirmacionBajaTotal:true }), mensaje:LARGO, telefonoCompleto:'809-555-0101' } };
+  const x = arma({ responde:{ detalle } }); await x.f.entra(); await x.toca('ver'); assert.match(x.propia.innerHTML, /pidió que no le escriban/); await x.toca('confirmar');
+  assert.equal(x.preguntas.length, 2); assert.match(x.preguntas[0], /Él mismo|él mismo/i); assert.equal(x.de('confirmar')[0].confirmaBajaTotal, true);
+  const no = arma({ si:false, responde:{ detalle } }); await no.f.entra(); await no.toca('ver'); await no.toca('confirmar'); assert.equal(no.preguntas.length, 1); assert.equal(no.de('confirmar').length, 0);
 });

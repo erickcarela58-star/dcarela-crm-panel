@@ -16,6 +16,7 @@ const AVISOS = Object.freeze({
   ficha_sin_telefono:'La ficha del cliente ya no tiene teléfono: no se manda al número anterior.',
   ficha_no_disponible:'La ficha del cliente todavía no está en el CRM; se usa el teléfono con que se pidió.',
   sin_conversacion:'Este cliente nunca ha escrito por WhatsApp: no hay chat donde mandar. Copie el mensaje y use «Ya la mandé yo».',
+  baja_total:'Este cliente pidió que no le escriban. Mándela solo si él mismo pidió esta factura.',
   opt_out_marketing:'No quiere promociones; la factura sí se le puede enviar.',
   totales_no_cuadran:'Las líneas no suman el total: revise antes de enviar.',
   redondeo_no_cuadra:'El redondeo no cuadra con lo cobrado: revise antes de enviar.',
@@ -28,7 +29,7 @@ const MOTIVOS = Object.freeze({
   revision_manual:'WhatsApp Web la dejó en revisión: mire el chat antes de repetir.', expirado_en_cola:'Venció en la cola sin salir.', cancelado_en_cola:'Se canceló en la cola.',
 });
 const ERRORES = Object.freeze({
-  no_contactar:'Este contacto pidió no recibir mensajes. No se envió.', sin_telefono:'Falta el teléfono: escríbalo y vuelva a intentar.',
+  no_contactar:'Este contacto pidió no recibir mensajes. No se envió.', baja_total:'Este cliente pidió que no le escriban. No se envió: confirme aparte que él mismo pidió su factura.', sin_telefono:'Falta el teléfono: escríbalo y vuelva a intentar.',
   sin_conversacion:AVISOS.sin_conversacion, expirado:'Pasaron 72 horas y venció. Pídala de nuevo desde la Caja.', venta_anulada:'La venta está anulada. No se envió.',
   factura_estado:'Este envío ya cambió. La lista se actualizó.', factura_texto:'El mensaje debe tener de 1 a ' + TOPE_TEXTO + ' caracteres.', factura_no_existe:'Ese envío ya no existe.',
   wa_web_offline:'La línea de WhatsApp Web no está conectada.', wa_web_access:'Esta cuenta no puede enviar mensajes.', wa_web_blocked:'Este contacto tiene bloqueados los mensajes.',
@@ -63,20 +64,22 @@ export function createFacturaEnvio({ esc, llama, sondea = llama, avisa, confirma
   const efectivo = () => pedido === 'encendido' && !frenaServidor ? 'encendido' : pedido === 'apagado' ? 'apagado' : 'sombra';
   const busca = id => envios.find(e => e.envioId === id);
 
+  // Se confirma con el mensaje y el teléfono completos a la vista: el servidor solo manda ese número si el envío todavía se puede confirmar.
+  const listo = d => !!d && !d.error && !!d.mensaje && !!d.telefono;
   function mensajeHtml(e) {
     const id = esc(e.envioId), d = detalles.get(e.envioId);
     if (!abiertos.has(e.envioId)) return e.vistaPrevia ? '<p class="fx-previa">' + esc(e.vistaPrevia) + (e.vistaPrevia.length >= 160 ? '…' : '') + '</p>' : '';
     if (!d) return '<p class="fx-dato" role="status">Leyendo el mensaje…</p>';
     if (d.error) return '<p class="fx-error" role="alert">' + esc(d.error) + '</p>';
     const editable = efectivo() === 'encendido' && (acciones(e).confirmar || acciones(e).reintentar);
-    return '<p class="fx-dato fx-doc"><b>Documento:</b> ' + esc(d.documento) + '</p><p class="fx-dato"><b>Teléfono:</b> ' + esc(e.destinatarioMascara || 'sin escribir') + '</p><textarea class="fx-texto" data-fx-texto="' + id + '" rows="8" maxlength="' + TOPE_TEXTO + '" aria-label="Mensaje completo de la factura ' + esc(e.folio) + '"' + (editable ? '' : ' readonly') + '>'
+    return '<p class="fx-dato fx-doc"><b>Documento:</b> ' + esc(d.documento) + '</p><p class="fx-dato' + (d.telefono ? ' fx-numero' : '') + '"><b>' + (d.telefono ? 'Se enviará al' : 'Teléfono:') + '</b> ' + esc(d.telefono || e.destinatarioMascara || 'sin escribir') + '</p><textarea class="fx-texto" data-fx-texto="' + id + '" rows="8" maxlength="' + TOPE_TEXTO + '" aria-label="Mensaje completo de la factura ' + esc(e.folio) + '"' + (editable ? '' : ' readonly') + '>'
       + esc(borradores.get(e.envioId) ?? d.mensaje) + '</textarea>';
   }
   function tarjeta(e) {
     const id = esc(e.envioId), a = acciones(e), enciende = efectivo() === 'encendido', libre = enciende && !ocupados.has(e.envioId);
     const boton = (accion, texto, puede = true, clase = 'btn-linea') => '<button type="button" class="' + clase + '" data-fx="' + accion + '" data-fx-id="' + id + '"' + (puede ? '' : ' disabled') + '>' + texto + '</button>';
     const avisos = (Array.isArray(e.avisos) ? e.avisos : []).map(x => AVISOS[x]).filter(Boolean);
-    const leido = abiertos.has(e.envioId) && !!detalles.get(e.envioId)?.mensaje;
+    const leido = abiertos.has(e.envioId) && listo(detalles.get(e.envioId));
     const revisa = enciende && !abiertos.has(e.envioId) && (a.confirmar || a.reintentar);
     const sale = (accion, texto, puede) => !puede || leido || !enciende ? boton(accion, texto, libre && puede, 'btn-solido') : boton(revisa ? 'ver' : accion, revisa ? 'Revisar para enviar' : texto, libre && revisa, 'btn-solido');
     const pideTel = a.telefono && (!e.puedeConfirmar || telefonos.has(e.envioId));
@@ -144,19 +147,34 @@ export function createFacturaEnvio({ esc, llama, sondea = llama, avisa, confirma
   const tic = () => toca() ? actualiza() : undefined;
 
   const documento = d => [d.folio ? 'factura #' + d.folio : 'factura', d.vendidaEn ? 'venta del ' + cuando(d.vendidaEn) : '', d.lineas?.length ? d.lineas.length + (d.lineas.length === 1 ? ' renglón' : ' renglones') : '', dinero(d.totalCobradoCentavos)].filter(Boolean).join(' · ');
-  // Sin el mensaje completo a la vista no se pregunta; mientras la pregunta está abierta, otro toque no abre otra.
+  // Sin el mensaje y el teléfono completos a la vista no se pregunta; mientras la pregunta está abierta, otro toque no abre otra.
   async function preguntaYManda(id, operation) {
-    const e = busca(id);
-    if (efectivo() !== 'encendido' || !e || ocupados.has(id) || preguntando.has(id) || !abiertos.has(id) || !detalles.get(id)?.mensaje) return;
+    const visto = detalles.get(id);
+    if (efectivo() !== 'encendido' || !busca(id) || ocupados.has(id) || preguntando.has(id) || !abiertos.has(id) || !listo(visto)) return;
     preguntando.add(id);
-    let si = false; try { si = await confirma('Se enviará por WhatsApp la factura' + (e.folio ? ' #' + e.folio : '') + (e.cliente ? ' de ' + e.cliente : '') + ' a ' + (e.destinatarioMascara || 'su número') + ', con el mensaje que acaba de leer.', { si:'Sí, enviar', no:'Volver' }); } finally { preguntando.delete(id); }
-    if (si) await manda(id, operation, editado(id), alSalir);
+    let extra = null;
+    try {
+      // Se vuelve a leer justo antes: si el teléfono o el mensaje cambiaron, primero se enseñan.
+      const d = await leeDetalle(id, true); if (!d) return;
+      if (!listo(d) || d.telefono !== visto.telefono || d.mensaje !== visto.mensaje || d.bajaTotal !== visto.bajaTotal) {
+        if (!d.error) errores.set(id, d.telefono ? 'La factura cambió mientras la tenía abierta. Revise el teléfono y el mensaje, y confirme de nuevo.' : 'Este envío ya no se puede confirmar. No se envió nada.');
+        return pinta();
+      }
+      const e = busca(id); if (!e) return;
+      errores.delete(id);
+      if (d.bajaTotal && !await confirma((e.cliente || 'Este cliente') + ' pidió que no le escriban.\n\n¿Él mismo pidió que le mandaran esta factura? Si no la pidió, no la envíe.', { si:'Sí, él la pidió', no:'No enviar' })) return;
+      if (await confirma('Se enviará por WhatsApp la factura' + (e.folio ? ' #' + e.folio : '') + (e.cliente ? ' de ' + e.cliente : '') + ' al ' + d.telefono + ', con el mensaje que acaba de leer.', { si:'Sí, enviar', no:'Volver' })) extra = { ...editado(id), ...(d.bajaTotal ? { confirmaBajaTotal:true } : {}) };
+    } finally { preguntando.delete(id); }
+    if (extra) await manda(id, operation, extra, alSalir);
   }
-  async function leeDetalle(id) {
-    if (detalles.get(id) && !detalles.get(id).error) return detalles.get(id);
+  const AHORA = ['destinatarioMascara', 'avisos', 'puedeConfirmar', 'motivo', 'conversacionId'];   // el detalle dice cómo está hoy; la lista, cómo estaba al llegar
+  async function leeDetalle(id, denuevo = false) {
+    if (!denuevo && detalles.get(id) && !detalles.get(id).error) return detalles.get(id);
     const mio = turno; let r; try { r = await llama(cuerpo('detalle', { envioId:id })); } catch { r = null; }
     if (mio !== turno) return null;
-    const d = r?.ok && typeof r.envio?.mensaje === 'string' ? { mensaje: r.envio.mensajeEnviado || r.envio.mensaje, documento: documento(r.envio) } : { error: r?.ok ? 'El servidor no mandó el mensaje completo.' : textoFallo(r) };
+    const x = r?.ok && typeof r.envio?.mensaje === 'string' ? r.envio : null;
+    const d = x ? { mensaje: x.mensajeEnviado || x.mensaje, documento: documento(x), telefono: x.puedeConfirmar === true ? String(x.telefonoCompleto || '') : '', bajaTotal: x.requiereConfirmacionBajaTotal === true || (x.avisos || []).includes('baja_total') } : { error: r?.ok ? 'El servidor no mandó el mensaje completo.' : textoFallo(r) };
+    const e = busca(id); if (x && e) for (const k of AHORA) if (x[k] !== undefined) e[k] = x[k];
     detalles.set(id, d); return d;
   }
   async function manda(id, operation, extra, hecho) {

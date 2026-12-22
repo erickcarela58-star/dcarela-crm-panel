@@ -28,3 +28,11 @@ export async function enviaCobros({ ids, envia, pausa = 3500, espera = ms => new
   }
   return hechos;
 }
+export const totalCobro = filas => filas.reduce((s, r) => s + Math.max(0, Number(r.balance_centavos) || 0), 0);
+// La pregunta de antes de mandar: a cuántos, cuánto suman y a quiénes.
+export function preguntaCobro(filas, pesos, tope = 6) {
+  const n = filas.length, a = n + (n === 1 ? ' cliente' : ' clientes');
+  const nombres = filas.slice(0, tope).map(r => '• ' + (r.name || 'Cliente') + ' — ' + pesos(r.balance_centavos));
+  if (n > tope) nombres.push('• y ' + (n - tope) + ' más');
+  return { texto: 'Va a escribirle por WhatsApp a ' + a + '.\nTotal por cobrar: ' + pesos(totalCobro(filas)) + '\n\n' + nombres.join('\n') + '\n\nSale de a uno y no se puede deshacer.', si: 'Sí, enviar a ' + a };
+}

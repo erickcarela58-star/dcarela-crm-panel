@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { enviaCobros, motivoSinCobro, resultadoCobro, resumenCobros } from '../cobro-honesto.mjs';
+import { enviaCobros, motivoSinCobro, preguntaCobro, resultadoCobro, resumenCobros } from '../cobro-honesto.mjs';
 import { textoParaLaCaja } from '../cotiza-caja.mjs';
 import { GRUPOS_MENU } from '../panel-vistas.mjs';
 
@@ -69,4 +69,13 @@ test('el cobro elige el chat de WhatsApp Web, respeta la baja en cualquiera de l
   const cobro = entre('async function ccAbreCobro', 'const personalizaCobro');
   assert.match(cobro, /CC\.cobrando\) return avisa/); assert.match(cobro, /finally\(\(\) => \{ CC\.cobrando = false/);
   assert.match(cobro, /e = \$\('ccResumen'\); if \(e\)/);
+});
+
+test('el cobro se confirma con la cantidad de clientes y el total', () => {
+  const pesos = c => 'RD$' + (c / 100).toLocaleString('en-US'), fila = (name, balance_centavos) => ({ name, balance_centavos });
+  const p = preguntaCobro([fila('Marisol Prueba', 150000), fila('Yokasta Ficticia', 325050)], pesos);
+  assert.match(p.texto, /a 2 clientes\.\nTotal por cobrar: RD\$4,750\.5/); assert.match(p.texto, /Marisol Prueba — RD\$1,500/); assert.equal(p.si, 'Sí, enviar a 2 clientes');
+  assert.match(preguntaCobro(Array.from({ length:9 }, () => fila('X', 100)), pesos).texto, /y 3 más/); assert.equal(preguntaCobro([fila('X', 1)], pesos).si, 'Sí, enviar a 1 cliente');
+  const cobro = entre('async function ccAbreCobro', 'const personalizaCobro');
+  assert.ok(cobro.indexOf('preguntaCobro(') < cobro.indexOf('enviaCobros(')); assert.match(cobro, /if \(!await confirmaAqui\(p\.texto/);
 });

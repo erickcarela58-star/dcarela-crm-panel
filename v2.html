@@ -3936,7 +3936,7 @@ import { createColaView } from './cola-view.mjs?v=549';
 import { createConfigView } from './config-view.mjs?v=513';
 import { createFacturaEnvio } from './factura-envio.mjs?v=553';
 import { createPromociones } from './promociones.mjs?v=553';
-import { enviaCobros, motivoSinCobro, resumenCobros } from './cobro-honesto.mjs?v=553';
+import { enviaCobros, motivoSinCobro, preguntaCobro, resumenCobros, totalCobro } from './cobro-honesto.mjs?v=553';
 import { humaniza } from './textos-claros.mjs?v=553';
 import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=553';
 import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos, horaCorta, cuandoEnLista, rotuloDia } from './panel-fluidez.mjs?v=513';
@@ -4320,12 +4320,24 @@ function ve(id){
   const c = VISTAS.find(v => v.id === id);
   const rotulo = $('tituloVista');
   if (rotulo) rotulo.innerHTML = entrada && entrada.vistas.length > 1
-    ? '<nav class="pestanas" aria-label="' + esc(entrada.nombre) + '">' + entrada.vistas.map(v => '<a href="#' + v.id + '" data-vista="' + v.id + '"' + (v.id === (marcada || id) ? ' aria-current="page"' : '') + '>' + esc(v.pestana) + '</a>').join('') + '</nav>'
+    ? '<nav class="pestanas" aria-label="' + esc(entrada.nombre) + '">' + entrada.vistas.map(v => '<a href="#' + v.id + '" data-vista="' + v.id + '"' + (v.id === (marcada || id) ? ' aria-current="page"' : '') + '>' + esc(v.id === 'facturas' ? 'Facturas' : v.pestana) + '</a>').join('') + '</nav>'
+      + '<button type="button" class="pest-mas izq" data-pestmas="-1" tabindex="-1" aria-label="Ver las pestañas anteriores">‹</button><button type="button" class="pest-mas der" data-pestmas="1" tabindex="-1" aria-label="Ver más pestañas">›</button>'
     : '<span>' + esc(entrada?.nombre || c?.nombre || '') + '</span>';
   const pestana = rotulo?.querySelector('.pestanas [aria-current]');   // en el teléfono las pestañas se desplazan: la vigente siempre a la vista
-  if (pestana) { const caja = pestana.parentElement; const c = caja.getBoundingClientRect(), t = pestana.getBoundingClientRect(); caja.scrollLeft += t.left - c.left - Math.max(8, (c.width - t.width) / 2); }
+  if (pestana) {
+    const caja = pestana.parentElement, marca = () => marcaPestanas(caja);
+    marca();   // primero los bordes: cambian el sitio que queda para la vigente
+    const c = caja.getBoundingClientRect(), t = pestana.getBoundingClientRect(); caja.scrollLeft += t.left - c.left - Math.max(0, (c.width - t.width) / 2);
+    marca(); caja.addEventListener('scroll', marca, { passive:true });
+  }
   window.dispatchEvent(new CustomEvent('dcarela-vista'));
 }
+// Pestañas que no caben: el lado con más se difumina y lleva una flecha que las corre.
+function marcaPestanas(caja){
+  const resto = caja.scrollWidth - caja.clientWidth, x = caja.scrollLeft, rotulo = caja.parentElement;
+  rotulo.classList.toggle('mas-izq', resto > 2 && x > 2); rotulo.classList.toggle('mas-der', resto > 2 && x < resto - 2);
+}
+window.addEventListener('resize', () => { const n = document.querySelector('#tituloVista .pestanas'); if (n) marcaPestanas(n); });
 // En el teléfono el chat tapa la bandeja: se vuelve con el botón de la cabecera, con Atrás o con «Conversaciones».
 function pantallaEstrecha(){ return window.matchMedia('(max-width:760px)').matches; }
 function chatTapado(){ return pantallaEstrecha() && !document.body.classList.contains('chat-abierto'); }
@@ -4344,6 +4356,8 @@ function vuelveALaLista(){
 window.addEventListener('popstate', () => { if (!history.state?.chatAbierto) cierraChatEnTelefono(); });
 document.addEventListener('click', ev => { if (ev.target.closest?.('#btnVolver')) vuelveALaLista(); });
 $('tituloVista')?.addEventListener('click', ev => {
+  const mas = ev.target.closest('[data-pestmas]');
+  if (mas) { const n = mas.parentElement.querySelector('.pestanas'); n.scrollBy({ left:Number(mas.dataset.pestmas) * n.clientWidth * .7, behavior:matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); return; }
   const a = ev.target.closest('a[data-vista]');
   if (a) { ev.preventDefault(); ve(a.dataset.vista); }
 });
@@ -14630,17 +14644,20 @@ async function ccAbreCobro(idsIniciales){
     + '<p class="bajada" style="margin:0 0 10px">Cada mensaje sale <b>personalizado</b> (nombre, monto y artículo) y de a uno, con pausa, por WhatsApp Web. Es texto sin botones: el cliente contesta escribiendo. A quien solo tiene chat por el número oficial se le escribe desde su chat.</p>'
     + '<div class="cc-cobro-lista">' + (deudores.length ? deudores.map(fila).join('') : '<p class="bajada">Nadie debe.</p>') + '</div>'
     + '<label class="campo" style="margin-top:10px"><label>Mensaje base (se personaliza por cliente)</label><textarea id="ccTexto" rows="4">' + esc(COBRO_TEXTO) + '</textarea></label>'
-    + '<p class="aviso" id="ccResumen" style="margin:8px 0">Marca a quién enviarle.</p>'
+    + '<p class="aviso" id="ccResumen" style="margin:8px 0">Marque a quién enviarle.</p>'
     + '<div class="cc-botones"><button class="btn-solido" id="ccEnviar">Enviar a los marcados</button><button class="btn-linea" data-cerrar>Cancelar</button></div>');
-  const cuenta = () => { const n = m.querySelectorAll('[data-ccsel]:checked').length, e = $('ccResumen'); if (e) e.textContent = n ? 'Se enviará a ' + n + ' cliente(s), uno cada pocos segundos.' : 'Marca a quién enviarle.'; };
+  const elegidos = () => [...m.querySelectorAll('[data-ccsel]:checked')].map(i => CC.filas.find(r => String(r.customer_id) === i.dataset.ccsel)).filter(Boolean);
+  const cuenta = () => { const n = elegidos().length, e = $('ccResumen'); if (e) e.textContent = n ? 'Marcados: ' + n + (n === 1 ? ' cliente' : ' clientes') + ' · ' + pesos(totalCobro(elegidos())) + ' por cobrar. Sale uno cada pocos segundos.' : 'Marque a quién enviarle.'; };
   m.querySelectorAll('[data-ccsel]').forEach(i => i.onchange = cuenta); cuenta();
   $('ccEnviar').onclick = async () => {
     const ids = [...m.querySelectorAll('[data-ccsel]:checked')].map(i => i.dataset.ccsel);
     if (!ids.length) return avisa('Marca al menos un cliente');
     if (CC.cobrando) return avisa('Ya hay un cobro saliendo', 'Espere a que termine para no escribirle dos veces a nadie.');
-    if (!await confirmaAqui('Se enviará el cobro a ' + ids.length + ' cliente(s), de a uno y con pausa.\n\nNada sale hasta que confirmes. ¿Enviar?')) return;
     const base = $('ccTexto').value.trim();
     if (!base) return avisa('Falta el mensaje');
+    // Lo que se confirma es lo que sale: cuántos clientes y cuánto suman; con la pregunta abierta la selección ya no cambia.
+    const p = preguntaCobro(elegidos(), pesos);
+    if (!await confirmaAqui(p.texto, { si:p.si, no:'Volver' })) return;
     const b = $('ccEnviar'); if (!b || b.disabled || CC.cobrando) return; b.disabled = true;
     CC.cobros ||= {}; CC.cobrando = true;   // cerrar y volver a abrir el cuadro no lanza un segundo cobro a la vez
     const pone = (id, x) => { CC.cobros[id] = x; const e = [...document.querySelectorAll('[data-ccres]')].find(n => n.dataset.ccres === id); if (e) { e.textContent = x.texto; e.className = x.clase; } };
