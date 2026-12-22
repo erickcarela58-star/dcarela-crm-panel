@@ -4322,8 +4322,9 @@ function ve(id){
   const rotulo = $('tituloVista');
   if (rotulo) rotulo.innerHTML = entrada && entrada.vistas.length > 1
     ? '<nav class="pestanas" aria-label="' + esc(entrada.nombre) + '">' + entrada.vistas.map(v => '<a href="#' + v.id + '" data-vista="' + v.id + '"' + (v.id === (marcada || id) ? ' aria-current="page"' : '') + '>' + esc(v.id === 'facturas' ? 'Facturas' : v.pestana) + '</a>').join('') + '</nav>'
-      + '<button type="button" class="pest-mas izq" data-pestmas="-1" tabindex="-1" aria-label="Ver las pestañas anteriores">‹</button><button type="button" class="pest-mas der" data-pestmas="1" tabindex="-1" aria-label="Ver más pestañas">›</button>'
+      + '<button type="button" class="pest-mas pest-izq" data-pestmas="-1" tabindex="-1" aria-label="Ver las pestañas anteriores">‹</button><button type="button" class="pest-mas pest-der" data-pestmas="1" tabindex="-1" aria-label="Ver más pestañas">›</button>'
     : '<span>' + esc(entrada?.nombre || c?.nombre || '') + '</span>';
+  rotulo?.classList.remove('mas-izq', 'mas-der');
   const pestana = rotulo?.querySelector('.pestanas [aria-current]');   // en el teléfono las pestañas se desplazan: la vigente siempre a la vista
   if (pestana) {
     const caja = pestana.parentElement, marca = () => marcaPestanas(caja);
