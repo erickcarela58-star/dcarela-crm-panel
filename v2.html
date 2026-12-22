@@ -5155,7 +5155,7 @@ function cargaAnteriores(){
   revisionMsgs++;
   abreEscuchaMensajes(escuchaMsgId, false);
 }
-const CAMPOS_MENSAJE_CRM_WEB = ['id','conversation_id','direction','sender','body','msg_type','created_at','occurred_at','updated_at','delivery_status','wamid','read_at','deleted_at','edited_at','media_id','media_url','media_mime','media_filename','media_size','media_seconds','media_ptt','media_borrado_at','metadata','attachments','quoted_message_id','normalized_text'];
+const CAMPOS_MENSAJE_CRM_WEB = ['id','conversation_id','direction','sender','body','msg_type','created_at','occurred_at','updated_at','delivery_status','delivery_error','delivered_at','wamid','read_at','deleted_at','edited_at','media_id','media_url','media_mime','media_filename','media_size','media_seconds','media_ptt','media_borrado_at','metadata','attachments','quoted_message_id','normalized_text'];
 // Los últimos chats abiertos se quedan en memoria: al volver se ven al instante y el servidor los pone al día.
 const MSGS_RECIENTES = memoriaReciente(40);
 let preparaReloj = null, preparando = false;
@@ -5291,7 +5291,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-22-crm-v559-asistente';
+const VERSION_CARGADA = '2026-12-22-crm-v560-entregas';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -13498,6 +13498,20 @@ function apuntaEnviando({ conv, tipo, body, mime, datos, requestId, cita }){
   return globo;
 }
 
+// WhatsApp no entrega lo que sale del CRM a quien nunca ha escrito (rechazo 463): del 17 al 22/12, 0 de 6
+// llegaron. Se veían con ✓. Pasados diez minutos sin acuse en un chat donde el cliente nunca escribió, se dice.
+const ESPERA_ACUSE_MS = 10 * 60 * 1000;
+function sinEntregaAContactoNuevo(m){
+  if (m.direction !== 'out' || String(m.delivery_status || 'sent') !== 'sent' || !m.metadata?.crm_web_request_id) return false;
+  if (!sel || sel.last_customer_reply_at || MSGS.some(x => x.direction === 'in')) return false;
+  return Date.now() - instanteMsg(m) > ESPERA_ACUSE_MS;
+}
+function motivoNoEntregado(m){
+  return !m.delivery_error || m.delivery_error === '463'
+    ? 'WhatsApp no lo entregó: esta persona nunca le ha escrito. Mándele el primer mensaje desde el teléfono; cuando conteste, siga desde aquí.'
+    : 'WhatsApp no aceptó este mensaje (código ' + m.delivery_error + '). Escríbale desde el teléfono.';
+}
+
 // Un globo optimista desaparece en cuanto llega el de verdad. Solo cuenta lo que se guardo
 // DESPUES de pulsar Enviar: sin esa condicion, un mensaje identico mandado ayer lo borraria
 // de la pantalla al instante y el reloj no se veria nunca.
@@ -13622,11 +13636,11 @@ function pintaMensajes(conservaLugar = false){
       ? ' title="Leído ' + esc(leidoA.toLocaleString('es-DO', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })) + '"' : '';
     const ticks = sale ? ({
       read: ' <b class="leido"' + leidoTitulo + '>✓✓</b>', delivered: ' ✓✓', sent: ' ✓',
-      failed: ' <b class="fallo">⚠</b>',
+      failed: ' <b class="fallo" title="' + esc(motivoNoEntregado(m)) + '">⚠ No entregado</b>',
       // Todavia en la cola del puente: ni un ✓, que seria decir que ya salio.
       enviando: ' <span title="En cola, saliendo">🕓</span>',
       review: ' <b class="fallo" title="WhatsApp no confirmó el envío. Revisa el chat en el teléfono antes de repetirlo.">?</b>',
-    }[String(m.delivery_status || 'sent')] ?? ' ·') : '';
+    }[sinEntregaAContactoNuevo(m) ? 'failed' : String(m.delivery_status || 'sent')] ?? ' ·') : '';
     const autor = (sale && m.sender === 'bot' && primero) ? '<div class="autor">Bot</div>' : '';
     const cita = citaDelMensaje(m, originales);
     const idMsg = m.id || m.wamid || m._id || '';
@@ -13775,7 +13789,7 @@ function postPintaMensajes(){ pintaFijado(); if (BUSCA_CHAT.q) aplicaBusquedaCha
 function abreInfoMensaje(m){
   const fecha = v => { const d = new Date(v); return v && !Number.isNaN(d.getTime()) ? d.toLocaleString('es-DO', { day:'numeric', month:'long', year:'numeric', hour:'numeric', minute:'2-digit', second:'2-digit' }) : ''; };
   const sale = m.direction === 'out';
-  const estado = { read:'Leído', delivered:'Entregado', sent:'Enviado', failed:'No se pudo enviar', enviando:'En cola', review:'Sin confirmar' }[String(m.delivery_status || (sale ? 'sent' : ''))] || '';
+  const estado = { read:'Leído', delivered:'Entregado', sent:'Enviado', failed:motivoNoEntregado(m), enviando:'En cola', review:'Sin confirmar' }[sinEntregaAContactoNuevo(m) ? 'failed' : String(m.delivery_status || (sale ? 'sent' : ''))] || '';
   const filas = [
     [sale ? 'Enviado' : 'Recibido', fecha(m.created_at || m.occurred_at)],
     sale ? ['Estado', estado] : null,
