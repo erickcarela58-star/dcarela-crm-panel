@@ -14,8 +14,8 @@ const ATAJOS = Object.freeze([
   { texto:'Prepare los seguimientos de quienes cotizaron y no reservaron' },
   { texto:'Ordene los chats que ya terminaron', equipo:true },
 ]);
-// La nota del servidor solo hace falta cuando el texto promete algo que no quedó guardado.
 const MAX_ATENDIDOS = 40;   // los que el servidor acepta de una vez
+// La nota del servidor solo hace falta cuando el texto promete algo que no quedó guardado.
 const promete = t => /dej[éoó]|prepar|propuest|propuse|aprob/i.test(t);
 const limpia = t => String(t || '').replace(/\*\*/g, '').trim();
 const turnoVivo = datos => datos?.trabajando ? datos.turnos[0] : null;

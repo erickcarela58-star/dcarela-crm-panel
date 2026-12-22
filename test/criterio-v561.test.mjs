@@ -59,7 +59,7 @@ test('una fecha apartada de hoy en adelante sale aunque esté «Atendido»; pasa
   assert.equal(buzon([{ ...c, tentative_date:'2026-12-22' }]).length, 1, 'hoy todavía cuenta');
   assert.doesNotMatch(buzon([{ ...c, tentative_date:'2026-12-23' }])[0].razones[0].texto, /:\d\d/, 'sin hora no se inventa una');
   assert.match(buzon([{ ...c, tentative_date:'2026-12-23' }])[0].razones[0].texto, /miércoles, 23/);
-  for (const x of [{ tentative_date:'2026-12-21' }, { tentative_date:'' }, { session_status:'confirmada' }, { session_status:'cancelada' }, { reservation_status:'cancelado' }, { reservation_status:'abonado' }, { merged_into:'z' }, { ignored_at:'2026-12-01T00:00:00Z' }])
+  for (const x of [{ tentative_date:'2026-12-21' }, { tentative_date:'' }, { session_status:'confirmada' }, { session_status:'cancelada' }, { session_status:'asistio' }, { session_status:'no_asistio' }, { reservation_status:'cancelado' }, { reservation_status:'abonado' }, { merged_into:'z' }, { ignored_at:'2026-12-01T00:00:00Z' }])
     assert.deepEqual(buzon([{ ...c, ...x }]), [], JSON.stringify(x));
   const enAgenda = { id:'b', scheduled_at:'2026-12-26T15:00:00Z', session_status:'por_confirmar' };
   assert.ok(fechaApartada(enAgenda, AHORA)); assert.equal(fechaApartada({ ...enAgenda, session_status:'confirmada' }, AHORA), 0); assert.equal(fechaApartada(null, AHORA), 0);

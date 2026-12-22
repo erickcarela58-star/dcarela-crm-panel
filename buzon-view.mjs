@@ -16,7 +16,7 @@ const diaRD = v => /^\d{4}-\d\d-\d\d$/.test(String(v || '')) ? String(v) : ms(v)
 /* Una fecha apartada de hoy en adelante que nadie ha confirmado ni anulado, en milisegundos, o 0. «Atendido» no la quita: el cliente puede llegar ese día.
    Si solo se sabe el día, vale su mediodía. */
 export function fechaApartada(c, ahora = Date.now()) {
-  if (!c || c.merged_into || c.session_status === 'cancelada' || c.reservation_status === 'cancelado') return 0;
+  if (!c || c.merged_into || ['cancelada', 'asistio', 'no_asistio'].includes(c.session_status) || c.reservation_status === 'cancelado') return 0;
   const firme = PAGADA.includes(c.reservation_status), cita = ms(c.scheduled_at);
   if (cita > ahora) return c.session_status === 'por_confirmar' && !firme ? cita : 0;
   const dia = diaRD(c.tentative_date);
