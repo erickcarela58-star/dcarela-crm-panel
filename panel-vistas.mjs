@@ -9,7 +9,7 @@ export const GRUPOS_MENU = [
     ['Agenda', [['agenda']]],
   ]],
   ['Vender', [
-    ['Ventas', [['cotizaciones', 'Cotizaciones'], ['funnel', 'Funnel'], ['combos', 'Combos']]],
+    ['Ventas', [['cotizaciones', 'Cotizaciones'], ['facturas', 'Facturas por enviar'], ['funnel', 'Funnel'], ['combos', 'Combos']]],
     ['Clientes', [['poscustomers', 'Clientes de caja'], ['satisfaccion', 'Satisfacción'], ['prospecting', 'Prospección']]],
     ['Dashboard', [['dashboard']]],
   ]],

@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { enviaCobros, motivoSinCobro, resultadoCobro, resumenCobros } from '../cobro-honesto.mjs';
+import { textoParaLaCaja } from '../cotiza-caja.mjs';
+import { GRUPOS_MENU } from '../panel-vistas.mjs';
+
+const lee = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const html = lee('index.html'), entre = (a, b) => { const i = html.indexOf(a); assert.ok(i > 0, a); return html.slice(i, html.indexOf(b, i)); };
+
+test('index.html y v2.html son el mismo archivo', () => assert.ok(html === lee('v2.html')));
+
+test('el cobro usa la vía durable, sin acciones cerradas ni promesas de entrega', () => {
+  const cobro = entre('async function ccAbreCobro', 'const personalizaCobro');
+  for (const no of [/bridgeQueue/, /Ya les llegó/, /ccPlantilla/, /operation: 'create'/, /botones: \[/]) assert.doesNotMatch(cobro, no);
+  assert.match(cobro, /enviaTextoWebDurable\(/); assert.match(cobro, /await confirmaAqui\(/); assert.match(cobro, /texto sin botones/);
+  assert.doesNotMatch(html, /Ya les llegó/);
+});
+
+test('cada resultado del cobro dice lo que pasó', () => {
+  const t = r => resultadoCobro(r).tipo;
+  assert.deepEqual([{ ok:true, status:'submitted' }, { ok:true, status:'queued' }, { ok:true, status:'review' }, { ok:true, status:'expired' }, { ok:true }, null, { ok:false, red:true }, { ok:false, outcomeUnknown:true }, { ok:false, error:'x' }].map(t),
+    ['enviado', 'cola', 'duda', 'fallo', 'duda', 'duda', 'duda', 'duda', 'fallo']);
+  assert.match(resultadoCobro({ ok:false, error:'línea desconectada' }).texto, /línea desconectada/);
+  assert.equal(resumenCobros([{ tipo:'enviado' }, { tipo:'fallo' }, { tipo:'fallo' }])[0], 'Cobro: 1 enviado a WhatsApp · 2 no salieron');
+});
+
+test('a quién no se le cobra por aquí', () => {
+  assert.equal(motivoSinCobro({}, 'whatsapp_qr'), ''); assert.match(motivoSinCobro(null), /sin chat/);
+  assert.match(motivoSinCobro({ do_not_contact:true }, 'whatsapp_qr'), /no recibir/); assert.match(motivoSinCobro({ all_messages_opt_out_at:'2026-12-01' }, 'whatsapp_qr'), /no recibir/);
+  assert.match(motivoSinCobro({}, 'whatsapp_cloud'), /número oficial/);
+});
+
+test('los cobros van de a uno, con pausa, y un fallo no corta ni se repite', async () => {
+  const pedidos = []; let pausas = 0;
+  const h = await enviaCobros({ ids:['a', 'b', 'b', 'c'], espera: async () => { pausas++; }, envia: async id => { pedidos.push(id); if (id === 'a') throw new Error('x'); return { ok:true, status:'submitted' }; } });
+  assert.deepEqual(pedidos, ['a', 'b', 'c']); assert.equal(pausas, 2); assert.deepEqual([...h.values()].map(x => x.tipo), ['duda', 'enviado', 'enviado']);
+});
+
+test('el menú del chat incluye buscar, agendar, cotizar y etapa con las funciones de siempre', () => {
+  const menu = entre("'<div class=\"menu\"><button data-mas=\"sesion\"", "+ '<div class=\"chat-flujo\"");
+  for (const x of ['buscar', 'agendar', 'cotizar', 'etapa']) { assert.ok(menu.includes('data-mas="' + x + '"'), x); assert.ok(html.includes("b.dataset.mas === '" + x + "'"), x); }
+  const css = lee('crm-chat.css'); assert.match(css, /\.mas \.menu button\{min-height:44px\}/); assert.match(css, /max-width:430px[^]*#masEtapa\{display:block\}/);
+});
+
+test('satisfacción no promete una encuesta que el servidor no admite', () => {
+  assert.match(html, /Enviar encuestas desde el chat todavía no está abierto en este servidor/);
+  assert.match(html, /CRM_WEB_RECUPERADO \? '' : '<button data-mas="encuesta">/);
+});
+
+test('la cotización se copia para la Caja sin prometer el precio', () => {
+  const t = textoParaLaCaja({ folio:'C-12', cliente:'Marisol Prueba', telefono:'809-555-0101', total:3300, partidas:[{ descripcion:'Retrato 11x14', cantidad:2, precio_unitario:1650, total:3300 }] });
+  assert.equal(t, 'Cotización C-12\nCliente: Marisol Prueba · 809-555-0101\n• 2 × Retrato 11x14 — RD$1,650.00 c/u — RD$3,300.00\nTotal cotizado: RD$3,300.00\nPrecio vigente al cobrar.');
+  assert.match(textoParaLaCaja({ lineas:['XV básico'], total:0 }), /• XV básico/);
+  assert.doesNotMatch(html, /todavía no está abierto: hazla en la Caja/);
+});
+
+test('Facturas por enviar está en el menú, junto a las cotizaciones', () => {
+  assert.ok(GRUPOS_MENU.flatMap(([, e]) => e).find(([n]) => n === 'Ventas')[1].some(([id]) => id === 'facturas'));
+  assert.match(html, /if \(id === 'facturas'\) return montaFacturas\(\)/);
+});

@@ -146,11 +146,12 @@
 
 /* Cabecera estrecha (ficha abierta en pantallas medianas): buscar pasa al menú, agendar queda en la ficha y «Atendido» en un icono. */
 .conversacion .cabecera{container-type:inline-size;position:relative;z-index:6}
-#masBuscar{display:none}
+#masBuscar,#masAgendar,#masCotizar,#masEtapa{display:none}
 @container (max-width:600px){
   .cabecera>*{margin-left:0;margin-right:0}
   .cabecera #btnBuscaChat,.cabecera #btnAgendar{display:none}
-  .cabecera #masBuscar{display:block}
+  .cabecera :is(#masBuscar,#masAgendar,#masCotizar){display:block}
+  .cabecera .mas .menu button{min-height:44px}
   .cabecera #btnAtendido{width:34px;padding:0;font-size:0;flex:0 0 34px}
   .cabecera #btnAtendido::before{content:"✓";font-size:15px}
   .cabecera #btnIgnorar{width:34px;padding:0;font-size:0;flex:0 0 34px}
@@ -160,7 +161,12 @@
 }
 @container (max-width:430px){
   .cabecera .etapa-cab{display:none}
+  .cabecera #masEtapa{display:block}
   /* Con la ficha abierta la columna es estrecha: botones más juntos para no cortar el nombre. */
   .conversacion .cabecera{gap:2px;padding-left:10px;padding-right:6px}
   .conversacion .cabecera #btnModo,.conversacion .cabecera #btnAtendido,.conversacion .cabecera #btnIgnorar,.conversacion .cabecera #btnLlamar5644{width:30px;min-width:0;padding:0;flex:0 0 30px;display:inline-flex;align-items:center;justify-content:center}
 }
+
+.etapa-lista{display:grid;gap:8px}
+.etapa-lista button{min-height:44px;text-align:left}
+.etapa-lista [aria-checked=true]{border-color:var(--accent);font-weight:600}

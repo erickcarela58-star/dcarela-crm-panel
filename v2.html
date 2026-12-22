@@ -3833,7 +3833,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
 <link rel="stylesheet" href="./crm-rediseno.css?v=553">
-<link rel="stylesheet" href="./crm-chat.css?v=548">
+<link rel="stylesheet" href="./crm-chat.css?v=553">
 <link rel="stylesheet" href="./config-view.css?v=513">
 <link rel="stylesheet" href="./factura-envio.css?v=553">
 <!-- Capa «Erikc Premium» (estética, tema claro y oscuro). Quitar estas tres líneas devuelve el aspecto anterior. Ver PREMIUM-LEEME.md. -->
@@ -3936,13 +3936,14 @@ import { createColaView } from './cola-view.mjs?v=549';
 import { createConfigView } from './config-view.mjs?v=513';
 import { createFacturaEnvio } from './factura-envio.mjs?v=553';
 import { createPromociones } from './promociones.mjs?v=553';
+import { enviaCobros, motivoSinCobro, resumenCobros } from './cobro-honesto.mjs?v=553';
 import { humaniza } from './textos-claros.mjs?v=553';
-import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=543';
+import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=553';
 import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos, horaCorta, cuandoEnLista, rotuloDia } from './panel-fluidez.mjs?v=513';
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
 import { creaMiniaturas } from './contenido-minis.mjs?v=524';
-import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
+import { createCotizacionesDeCaja, textoParaLaCaja, PRECIO_VIGENTE } from './cotiza-caja.mjs?v=553';
 import { creaCanales } from './canales-view.mjs?v=529';
 import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=543';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
@@ -4118,6 +4119,7 @@ const VISTAS = [
   { id:'fototeca',      nombre:'Inyector de fotos',         fija:true,  icono:ico('<rect x="3.5" y="6" width="17" height="13.5" rx="3"/><circle cx="12" cy="12.8" r="3.4"/><path d="M8.5 6l1.4-2.2h4.2L15.5 6"/>') },
   { id:'galeria',       nombre:'Galería de flyers',         fija:true,  icono:ico('<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/>') },
   { id:'agenda',        nombre:'Agenda',        fija:true,  icono:ico('<rect x="3.5" y="5" width="17" height="15.5" rx="3.6"/><path d="M3.5 10h17M8 3v3.600M16 3v3.600"/><circle cx="8.500" cy="14" r=".7" fill="currentColor"/><circle cx="12" cy="14" r=".7" fill="currentColor"/><circle cx="15.500" cy="14" r=".7" fill="currentColor"/>') },
+  { id:'facturas',      nombre:'Facturas por enviar', icono:ico('<path d="M6 3.500h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9 8.500h6M9 12.500h6"/>') },
   { id:'dashboard',     nombre:'Dashboard',     icono:ico('<rect x="3.500" y="4" width="17" height="16" rx="3.600"/><path d="M8.200 16v-3.400M12 16V8.600M15.800 16v-5.400"/>') },
   { id:'funnel',        nombre:'Funnel · Kanban', icono:ico('<path d="M4.200 5.500h15.600a.7.7 0 01.5 1.200L14.500 12.800v5.900a.7.7 0 01-1 .6l-3-1.500a.7.7 0 01-.4-.6v-4.400L3.700 6.700a.7.7 0 01.5-1.200z"/>') },
   { id:'prospecting',   nombre:'Prospección',   icono:ico('<circle cx="12" cy="12" r="7.600"/><circle cx="12" cy="12" r="2.800"/><path d="M12 2.800v3.400M12 17.800v3.400M2.800 12h3.400M17.800 12h3.400"/>') },
@@ -5591,15 +5593,26 @@ document.addEventListener('visibilitychange', () => { void colaSrv.tic(); });
 // Facturas que la Caja pidió mandar (crm-config.js: facturaEnvio). La primera pregunta va sin registrar el fallo: un servidor que todavía no
 // la tiene no es un error, y el apartado simplemente no aparece.
 const facturaSrv = createFacturaEnvio({ esc, llama, sondea: cuerpo => llamaInterna(cuerpo), avisa, confirma: confirmaAqui, modo: CFG.facturaEnvio,
-  visible: () => !document.hidden, aLaVista: () => vistaActual === 'hoy' && !!auth.currentUser,
+  visible: () => !document.hidden, aLaVista: () => ['hoy', 'facturas'].includes(vistaActual) && !!auth.currentUser,
+  cambio: n => { const e = document.querySelector('[data-cuenta="facturas"]'); if (e) { e.textContent = n; e.hidden = !n; } },
   copia: texto => navigator.clipboard.writeText(texto), abreChat: id => abreConversacionAgenda(id) });
 document.addEventListener('visibilitychange', () => { void facturaSrv.tic(); });
 const promocionesFicha = createPromociones({ esc, lee: async id => { const s = await getDoc(doc(db, 'crm_conversations', id)); return s.exists() && s.data().business_id === NEGOCIO ? s.data() : null; } });
+function montaFacturas(){
+  if (!montadas.has('facturas')) {
+    montadas.add('facturas');
+    hueco('facturas', '<div class="hoja"><h1>Facturas por enviar</h1>'
+      + '<p class="bajada">Las que la Caja pidió mandar por WhatsApp. Lea el mensaje, revise el teléfono y confirme: ninguna sale sola.</p><div id="facturasVista"></div></div>');
+    facturaSrv.monta($('facturasVista'), { propia:true });
+  }
+  void facturaSrv.entra();
+}
 function monta(id){
   if (id === 'conversations') return montaConversaciones();
   if (id === 'estados') return montaEstados();
   if (id === 'bot') return montaBot();
   if (id === 'cotizaciones') return montaCotizaciones();
+  if (id === 'facturas') return montaFacturas();
   if (id === 'contenido') return montaContenido();
   if (id === 'editorflyers') return montaEditorFlyers();
   if (id === 'galeria') return montaGaleria();
@@ -8027,7 +8040,11 @@ function abre(c){
     +   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.500" y="5" width="17" height="15.500" rx="3.600"/><path d="M3.500 10h17M8 3v3.600M16 3v3.600"/><circle cx="8.500" cy="14" r=".8" fill="currentColor" stroke="none"/><circle cx="12" cy="14" r=".8" fill="currentColor" stroke="none"/></svg></button>'
     + '<div class="mas" id="mas"><button aria-label="Más opciones">⋯</button>'
     +   '<div class="menu"><button data-mas="sesion" id="masSesion">Marcar sesión realizada</button>'
-    +   '<button data-mas="buscar" id="masBuscar">Buscar en la conversación</button>'
+    +   '<button data-mas="buscar" id="masBuscar">Buscar en el chat</button>'
+    +   '<button data-mas="agendar" id="masAgendar">Agendar</button>'
+    +   '<button data-mas="cotizar" id="masCotizar">Cotizar</button>'
+    +   '<button data-mas="etapa" id="masEtapa">Cambiar etapa</button>'
+    +   (CRM_WEB_RECUPERADO ? '' : '<button data-mas="encuesta">Encuesta de satisfacción</button>')
     +   '<button data-mas="recordar">Añadir recordatorio</button>'
     +   '<button data-mas="contacto">Guardar contacto</button><hr>'
     +   '<button data-mas="anclar" id="masAnclar">Anclar arriba</button>'
@@ -8825,7 +8842,7 @@ function pintaAvisoLinea(){
   }
   if (consulta) {
     for (const id of ['adjMas', 'adjCotiza']) { const e = $(id); if (e) e.disabled = false; }
-    for (const id of ['btnModo','btnAtendido','btnTransferir','btnAgendar','btnSesionRealizada','masSesion','chatEtapa','btnNuevoChat']) {
+    for (const id of ['btnModo','btnAtendido','btnTransferir','btnAgendar','masAgendar','masEtapa','btnSesionRealizada','masSesion','chatEtapa','btnNuevoChat']) {
       const e = $(id); if (e) { e.disabled = true; e.title = 'Disponible cuando se complete la configuración independiente de Plaza.'; }
     }
   }
@@ -9028,6 +9045,10 @@ function cableaChat(c){
     mas.classList.remove('on');
     if (b.dataset.mas === 'sesion') return $('btnSesionRealizada')?.click();
     if (b.dataset.mas === 'buscar') return abreBuscaChat();
+    if (b.dataset.mas === 'agendar') return $('btnAgendar')?.click();
+    if (b.dataset.mas === 'cotizar') return abreCotizador(sel);
+    if (b.dataset.mas === 'etapa') return abreEtapaChat();
+    if (b.dataset.mas === 'encuesta') return abreEncuesta(sel);
     if (b.dataset.mas === 'recordar') return abreRecordatorio(sel);
     if (b.dataset.mas === 'contacto') return abreGuardarContacto(sel);
     if (b.dataset.mas === 'silenciar') return abreSilencio(sel);
@@ -13310,6 +13331,18 @@ function pintaMensajes(conservaLugar = false){
 
 /* ---- Lo que faltaba para no abrir WhatsApp Web (K19): buscar en el chat, fijar mensajes, Info, no leido, nuevo chat y atajos ---- */
 const BUSCA_CHAT = { q: '', ids: [], i: 0 };
+// En el teléfono la cabecera no tiene sitio para el selector de etapa: el mismo selector, en un cuadro.
+function abreEtapaChat(){
+  const s = $('chatEtapa'); if (!s || s.disabled) return;
+  const chat = escuchaMsgId, m = abreModal('<div class="mtapa"><b>Cambiar etapa</b><button class="cerrarm" data-cerrar>×</button></div><div class="mcuerpo etapa-lista" role="radiogroup" aria-label="Etapa de este cliente">'
+    + [...s.options].map(o => '<button type="button" role="radio" class="btn-linea" data-etapa-nueva="' + esc(o.value) + '" aria-checked="' + (o.value === s.value) + '"' + (o.disabled ? ' disabled' : '') + '>' + esc(o.textContent) + '</button>').join('') + '</div>');
+  m.querySelector('.etapa-lista').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-etapa-nueva]'); if (!b) return;
+    cierraModal();
+    const actual = $('chatEtapa'); if (chat !== escuchaMsgId || !actual || actual.disabled || actual.value === b.dataset.etapaNueva) return;
+    actual.value = b.dataset.etapaNueva; actual.dispatchEvent(new Event('change'));
+  });
+}
 function abreBuscaChat(){
   const barra = $('barraBusca'); if (!barra || !sel) return;
   barra.hidden = false; const caja = $('busChat'); caja.focus(); caja.select();
@@ -14270,9 +14303,10 @@ const TABLERO = {
     // es lo que se mira aqui, no la lista de reseñas una a una.
     encabezado: pintaScorecard,
     titulo: 'Satisfacción',
-    bajada: 'Lo que contestaron los clientes en la encuesta. Se pide desde el menú «⋯» de cada chat.',
+    bajada: 'Lo que contestaron los clientes en la encuesta.' + (CRM_WEB_RECUPERADO ? ' Enviar encuestas desde el chat todavía no está abierto en este servidor.' : ' Se pide desde el menú «⋯» de cada chat.'),
     tabla: 'reviews',
-    queLoLlena: 'Se llena cuando un cliente contesta la encuesta. La encuesta se pide desde el menú «⋯» de cada chat, o sola al cerrar como cliente si lo activas en Configuración.',
+    queLoLlena: CRM_WEB_RECUPERADO ? 'Se llena cuando un cliente contesta la encuesta. Enviarla todavía no está abierto en este servidor: aquí se ven las que ya contestaron.'
+      : 'Se llena cuando un cliente contesta la encuesta. La encuesta se pide desde el menú «⋯» de cada chat, o sola al cerrar como cliente si lo activas en Configuración.',
     orden: [{ field:'created_at', ascending:false }],
     // Sin este filtro se cuelan las encuestas enviadas y sin contestar, y el listado
     // parece lleno de gente que en realidad no dijo nada.
@@ -14582,52 +14616,41 @@ async function ccAbreCobro(idsIniciales){
   const marcados = new Set(idsIniciales && idsIniciales.length ? idsIniciales : deudores.slice(0, 0).map(r => String(r.customer_id)));
   const fila = (r) => {
     const conv = convPorTelefono(r.phone);
-    const oficial = conv && conv.source !== 'whatsapp_qr';
-    const enVentana = conv && Date.now() - (Date.parse(conv.last_customer_reply_at || conv.last_message_at || '') || 0) < 23 * 3600000;
-    const estado = !conv ? 'sin chat' : oficial ? (enVentana ? 'oficial · con botones' : 'oficial · fuera de 24 h (pide plantilla)') : '5644 · opciones en el texto';
-    return '<label class="cc-cobro-fila"><input type="checkbox" data-ccsel="' + esc(String(r.customer_id)) + '"' + (marcados.has(String(r.customer_id)) ? ' checked' : '') + (conv ? '' : ' disabled') + '>'
-      + '<span><b>' + esc(r.name) + '</b> · ' + esc(pesos(r.balance_centavos)) + '<small>' + esc(estado) + '</small></span></label>';
+    const pega = motivoSinCobro(conv, conv && canalDe(conv)), estado = pega || 'WhatsApp Web · texto sin botones', hecho = CC.cobros?.[r.customer_id];
+    return '<label class="cc-cobro-fila"><input type="checkbox" data-ccsel="' + esc(String(r.customer_id)) + '"' + (marcados.has(String(r.customer_id)) && !pega ? ' checked' : '') + (pega ? ' disabled' : '') + '>'
+      + '<span><b>' + esc(r.name) + '</b> · ' + esc(pesos(r.balance_centavos)) + '<small data-ccres="' + esc(String(r.customer_id)) + '">' + esc(hecho ? hecho.texto : estado) + '</small></span></label>';
   };
   const m = abreModal('<h2 style="margin:0 0 6px">Cobrar con respeto</h2>'
-    + '<p class="bajada" style="margin:0 0 10px">Cada mensaje sale <b>personalizado</b> (nombre, monto y artículo) y de a uno, con pausa. El cliente contesta con un toque: <b>«Pasaré hoy»</b> o <b>«Prefiero otro día»</b>. Por el número oficial fuera de 24 h hace falta una plantilla aprobada.</p>'
+    + '<p class="bajada" style="margin:0 0 10px">Cada mensaje sale <b>personalizado</b> (nombre, monto y artículo) y de a uno, con pausa, por WhatsApp Web. Es texto sin botones: el cliente contesta escribiendo. A quien solo tiene chat por el número oficial se le escribe desde su chat.</p>'
     + '<div class="cc-cobro-lista">' + (deudores.length ? deudores.map(fila).join('') : '<p class="bajada">Nadie debe.</p>') + '</div>'
     + '<label class="campo" style="margin-top:10px"><label>Mensaje base (se personaliza por cliente)</label><textarea id="ccTexto" rows="4">' + esc(COBRO_TEXTO) + '</textarea></label>'
     + '<p class="aviso" id="ccResumen" style="margin:8px 0">Marca a quién enviarle.</p>'
-    + '<div class="cc-botones"><button class="btn-solido" id="ccEnviar">Enviar a los marcados</button><button class="btn-linea" id="ccPlantilla" title="Pide a Meta una plantilla de cobro con dos botones, para escribir fuera de las 24 h">Pedir plantilla de cobro a Meta</button><button class="btn-linea" data-cerrar>Cancelar</button></div>');
+    + '<div class="cc-botones"><button class="btn-solido" id="ccEnviar">Enviar a los marcados</button><button class="btn-linea" data-cerrar>Cancelar</button></div>');
   const cuenta = () => { const n = m.querySelectorAll('[data-ccsel]:checked').length; $('ccResumen').textContent = n ? 'Se enviará a ' + n + ' cliente(s), uno cada pocos segundos.' : 'Marca a quién enviarle.'; };
   m.querySelectorAll('[data-ccsel]').forEach(i => i.onchange = cuenta); cuenta();
-  $('ccPlantilla').onclick = async () => {
-    if (!await confirmaAqui('Se pide a Meta la plantilla «dcarela_cobro_pendiente_v1» (utilidad) con dos botones: «Pasaré hoy» y «Prefiero otro día».\n\nMeta la revisa en minutos u horas. ¿Pedirla?')) return;
-    const r = await llama({ action: 'templates', operation: 'create', template_name: 'dcarela_cobro_pendiente_v1', category: 'UTILITY', language_code: 'es',
-      body_text: 'Hola {{1}}, en D\' Carela Compufoto tienes un saldo pendiente de {{2}} por {{3}}. Puedes pasar a pagarlo y retirar tu trabajo cuando te quede bien. ¿Cómo prefieres?',
-      examples: ['María', 'RD$1,500', 'un cuadro 11x14'], buttons: ['Pasaré hoy', 'Prefiero otro día'] });
-    if (!r.ok) return avisa('No se pudo pedir la plantilla', r.error);
-    avisa('Plantilla pedida a Meta', r.aviso || 'Sincroniza Plantillas en un rato para ver si la aprobó.');
-  };
   $('ccEnviar').onclick = async () => {
     const ids = [...m.querySelectorAll('[data-ccsel]:checked')].map(i => i.dataset.ccsel);
     if (!ids.length) return avisa('Marca al menos un cliente');
     if (!await confirmaAqui('Se enviará el cobro a ' + ids.length + ' cliente(s), de a uno y con pausa.\n\nNada sale hasta que confirmes. ¿Enviar?')) return;
     const base = $('ccTexto').value.trim();
-    const b = $('ccEnviar'); b.disabled = true;
-    let ok = 0; const fallos = [];
-    for (let i = 0; i < ids.length; i++) {
-      const r = CC.filas.find(x => String(x.customer_id) === ids[i]); const conv = r && convPorTelefono(r.phone);
-      b.textContent = 'Enviando ' + (i + 1) + ' de ' + ids.length + '…';
-      if (!r || !conv) { fallos.push((r && r.name) + ': sin chat'); continue; }
-      await ccCargaDetalle(ids[i]);
-      const texto = personalizaCobro(base, r, CC.detalle[ids[i]]);
-      const oficial = conv.source !== 'whatsapp_qr';
-      const cuerpo = oficial
-        ? { action: 'send', conversation_id: conv.id || conv._id, body: texto, botones: [{ id: 'cobro_pasare', titulo: 'Pasaré hoy' }, { id: 'cobro_otro_dia', titulo: 'Otro día' }] }
-        : { action: 'bridgeQueue', conversation_id: conv.id || conv._id, body: texto + '\n\nResponde 1 si pasas hoy, o 2 si prefieres otro día.' };
-      const res = await llama(cuerpo);
-      if (res.ok) ok++; else fallos.push(r.name + ': ' + (res.error || 'error'));
-      if (i < ids.length - 1) await new Promise(rs => setTimeout(rs, 3500));
-    }
-    b.disabled = false; b.textContent = 'Enviar a los marcados';
-    cierraModal();
-    avisa('Cobro enviado a ' + ok + ' de ' + ids.length, fallos.length ? fallos.slice(0, 3).join(' · ') : 'Ya les llegó con sus dos botones.');
+    if (!base) return avisa('Falta el mensaje');
+    const b = $('ccEnviar'); if (b.disabled) return; b.disabled = true;
+    CC.cobros ||= {};
+    const pone = (id, x) => { CC.cobros[id] = x; const e = [...document.querySelectorAll('[data-ccres]')].find(n => n.dataset.ccres === id); if (e) { e.textContent = x.texto; e.className = x.clase; } };
+    const hechos = await enviaCobros({ ids, pausa: 3500, alEmpezar: (id, i) => { b.textContent = 'Enviando ' + (i + 1) + ' de ' + ids.length + '…'; pone(id, { texto: 'Enviando…', clase: '' }); }, alTerminar: pone,
+      envia: async id => {
+        const r = CC.filas.find(x => String(x.customer_id) === id), conv = r && convPorTelefono(r.phone), pega = motivoSinCobro(conv, conv && canalDe(conv));
+        if (!r || pega) return { ok:false, error: pega || 'ya no está en la lista' };
+        await ccCargaDetalle(id);
+        const res = await enviaTextoWebDurable(conv.id || conv._id, personalizaCobro(base, r, CC.detalle[id]));
+        return res.ok ? res : { ...res, error: traduceErrorMeta(res.error, res.code) };
+      } });
+    // El cuadro queda abierto con lo que pasó con cada uno; los que ya se intentaron se desmarcan para no repetirlos por error.
+    m.querySelectorAll('[data-ccsel]').forEach(i => { if (hechos.has(i.dataset.ccsel)) i.checked = false; });
+    b.disabled = false; b.textContent = 'Enviar a los marcados'; cuenta();
+    const [titulo, detalle] = resumenCobros([...hechos.values()]);
+    if ($('ccResumen')) $('ccResumen').textContent = titulo + '. ' + detalle;
+    avisa(titulo, detalle);
   };
 }
 const personalizaCobro = (base, r, d) => {
@@ -18813,7 +18836,7 @@ async function abreMensajesMasivos(origen){
       if (i < ids.length - 1 && !parar) await new Promise(rs => setTimeout(rs, MM_PAUSA_PERSONAS));
     }
     cierraModal();
-    avisa('Escrito a ' + ok + ' de ' + ids.length + (parar ? ' (detenido)' : ''), fallos.length ? fallos.slice(0, 3).join(' · ') : 'Ya les llegó.');
+    avisa('Escrito a ' + ok + ' de ' + ids.length + (parar ? ' (detenido)' : ''), fallos.length ? fallos.slice(0, 3).join(' · ') : 'WhatsApp todavía no confirma la entrega: mírela en cada chat.');
     pintaMovilizacion(); pintaChats();
   };
 }
@@ -26086,7 +26109,7 @@ function montaCotizaciones(){
     hueco('cotizaciones', '<div class="hoja"><h1>Cotizaciones</h1>'
       + (NEGOCIO !== 'plaza-artesanal'
         ? '<p class="bajada">Las cotizaciones que mandas desde un chat o que se hacen en la Caja. '
-          + (CRM_WEB_RECUPERADO ? 'Cuando el cliente la aprueba, la cotización se hace en la Caja. ' : 'Cuando el cliente la aprueba, <b>Enviar a la Caja</b> la baja allá con todos sus montos hechos. ')
+          + (CRM_WEB_RECUPERADO ? 'Cuando el cliente la aprueba, cópiela y hágala en la Caja. ' : 'Cuando el cliente la aprueba, <b>Enviar a la Caja</b> la baja allá con todos sus montos hechos. ')
           + 'Lo que la Caja factura vuelve aquí solo.</p>'
         // v382 · Plaza cotiza con los precios de su Caja; mandar a la Caja se abre cuando se valide con la Caja de Plaza.
         : '<p class="bajada">Las cotizaciones de Plaza Artesanal, con los precios de su propia Caja. Se ven solo en Plaza. Por ahora, la venta aprobada se registra a mano en la Caja.</p>')
@@ -26157,7 +26180,8 @@ function pintaCotizaciones(){
     if (q.estado === 'enviada') acciones.push('<button type="button" class="btn-linea" data-cestado="rechazada" data-cid="' + esc(q.id) + '">Rechazada</button>');
     // v382 · en Plaza «Enviar a la Caja» sigue cerrado hasta validarlo con su Caja.
     // El servidor recuperado todavía no escribe en la Caja: en vez del botón se dice dónde hacerlo.
-    if (q.estado === 'aprobada' && NEGOCIO !== 'plaza-artesanal') acciones.push(CRM_WEB_RECUPERADO ? '<small class="cont-sub">Enviarla a la Caja desde aquí todavía no está abierto: hazla en la Caja.</small>' : '<button type="button" class="btn-solido" data-ccaja="' + esc(q.id) + '">Enviar a la Caja →</button>');
+    if (q.estado === 'aprobada' && NEGOCIO !== 'plaza-artesanal') acciones.push(CRM_WEB_RECUPERADO ? '<button type="button" class="btn-solido" data-ccopia="' + esc(q.id) + '">Copiar para la Caja</button>' : '<button type="button" class="btn-solido" data-ccaja="' + esc(q.id) + '">Enviar a la Caja →</button>');
+    if (q.conversation_id && q.estado !== 'anulada') acciones.push('<button type="button" class="btn-linea" data-cnueva="' + esc(q.id) + '">Nueva cotización</button>');
     if (q.estado === 'en_caja' && NEGOCIO !== 'plaza-artesanal') acciones.push(CRM_WEB_RECUPERADO ? '<small class="cont-sub">Para cambiar sus montos, hazlo en la Caja.</small>' : '<button type="button" class="btn-linea" data-ccaja="' + esc(q.id) + '" title="Vuelve a mandarla con los montos actuales">Reenviar a la Caja</button>');
     // El servidor recuperado solo anula: una anulada ya no tiene nada que borrar ni que elegir.
     const sinBorrado = CRM_WEB_RECUPERADO && q.estado === 'anulada';
@@ -26180,7 +26204,7 @@ function pintaCotizaciones(){
       + partidas + caja
       + '<div class="cotz-acc">' + acciones.join('') + '</div></div>';
   };
-  cuerpo.innerHTML = '<div class="cotz-lista">' + COTZ.lista.map(fila).join('') + '</div>'
+  cuerpo.innerHTML = '<p class="cfgnota">' + PRECIO_VIGENTE + '</p><div class="cotz-lista">' + COTZ.lista.map(fila).join('') + '</div>'
     + (COTZ.sel.size && puedeGestionar ? '<div class="cotz-lote"><b>' + COTZ.sel.size + ' elegidas</b>'
       + (CRM_WEB_RECUPERADO && COTZ.filtro === 'anulada' ? '' : '<button type="button" class="btn-linea" data-cborrar-lote="1">' + (COTZ.filtro === 'anulada' ? 'Eliminar definitivamente' : 'Borrar elegidas') + '</button>')
       + '<button type="button" class="btn-linea" data-cquita="1">Quitar selección</button></div>' : '');
@@ -26247,6 +26271,17 @@ async function clicCotizaciones(ev){
   const q = id => COTZ.lista.find(x => x.id === id);
   if (b.dataset.ccatrecarga) return cargaCatalogoCaja();
   if (b.dataset.cquita) { COTZ.sel.clear(); return pintaCotizaciones(); }
+  if (b.dataset.ccopia) {
+    const cot = q(b.dataset.ccopia); if (!cot) return;
+    try { await navigator.clipboard.writeText(textoParaLaCaja(cot)); avisa('Copiada para la Caja', 'Péguela en la Caja. No se envió ni se cobró nada.'); }
+    catch { avisa('No se pudo copiar', 'Ábrala en «Ver montos» y cópiela a mano.'); }
+    return;
+  }
+  if (b.dataset.cnueva) {
+    const cot = q(b.dataset.cnueva), c = cot && buscaConv(cot.conversation_id);
+    if (!c) return avisa('No encuentro ese chat', 'La conversación ya no está en la lista.');
+    ve('conversations'); abre(c); return abreCotizador(c);
+  }
   if (b.dataset.cabrir) {
     const cot = q(b.dataset.cabrir); const c = cot && buscaConv(cot.conversation_id);
     if (!c) return avisa('No encuentro ese chat', 'La conversación ya no está en la lista.');
@@ -26569,7 +26604,7 @@ async function enviaAcercamientoAhora(lista){
     }
     b.disabled = false; b.textContent = 'Enviar a los marcados';
     cierraModal();
-    avisa('Acercamiento enviado a ' + ok + ' de ' + ids.length, fallos.length ? fallos.slice(0, 3).join(' · ') : 'Ya les llegó.');
+    avisa('Acercamiento enviado a ' + ok + ' de ' + ids.length, fallos.length ? fallos.slice(0, 3).join(' · ') : 'WhatsApp todavía no confirma la entrega: mírela en cada chat.');
     pintaLimpieza();
   };
 }
@@ -29613,6 +29648,7 @@ function abreCotizador(c){
   abreModal('<div class="mtapa"><b>Cotizar · ' + esc(nombreDe(c)) + '</b><button class="cerrarm" data-cerrar>×</button></div>'
     + '<div class="mcuerpo">'
     + (consultaSucursal ? '<p class="aviso">Cotización de consulta. Los precios son de Plaza; el envío y el registro comercial esperan la configuración de su canal independiente.</p>' : '')
+    + '<p class="cfgnota">' + PRECIO_VIGENTE + '</p>'
     + (!consultaSucursal && CRM_WEB_RECUPERADO && NEGOCIO === NEGOCIO_PRINCIPAL ? '<p><button type="button" class="btn-linea" id="cotDeCaja">Usar una cotización hecha en la Caja</button></p>' : '')
     + '<div class="par"><div class="campo"><label>Tipo de sesión</label><select id="cotCat">' + op(COT_CATS, categoriaParaCotizar(c)) + '</select></div>'
     +   '<div class="campo"><label>Presupuesto del cliente (opcional)</label><input type="number" min="0" id="cotPres" placeholder="RD$"></div></div>'
@@ -31336,6 +31372,7 @@ const AYUDAS = {
   canales: ['Canales', 'Conecta y administra tus números y redes: WhatsApp oficial, WhatsApp Web, Instagram y Messenger.', ['Ver si cada canal está conectado', 'Abrir Administrar para ver el detalle de un canal'], 'El estado de cada canal se lee del servidor.'],
   config: ['Configuración', 'Los ajustes del CRM por secciones, con buscador arriba.', ['Bot y horario de cada línea', 'Automatizaciones, avisos y sonidos', 'Chats y envíos, y la protección de la línea', 'Equipo, contactos ignorados y datos del negocio'], 'Si dudas de un ajuste, lee su explicación antes de cambiarlo.'],
   bot: ['Empleado digital', 'Trabaja por turnos: revisa los chats y propone mensajes y tareas. Usted decide.', ['Leer lo que hizo en el último turno', 'Darle un encargo', 'Aprobar, corregir o descartar lo que propone', 'Ver quién atiende cada línea de WhatsApp'], 'Pide permiso siempre, salvo en lo que usted marque como «Decide solo».'],
+  facturas: ['Facturas por enviar', 'Las facturas que la Caja pidió mandar por WhatsApp y esperan a que usted las confirme.', ['Leer el mensaje completo, el teléfono y el documento', 'Escribir el teléfono que falta', 'Confirmar el envío o marcar que ya la mandó'], 'Ninguna sale sola. En sombra se ven y se copian, pero no se envían.'],
   cotizaciones: ['Cotizaciones', 'Las cotizaciones de los chats y de la Caja, con su estado hasta que se facturan.', ['Filtrar por enviadas, aprobadas, en la Caja o facturadas', 'Buscar por cliente, teléfono o folio', 'Marcar si el cliente la aprobó o la rechazó', 'Ver el catálogo de la Caja'], 'Desde aquí no se cobra ni se factura: eso se hace en la Caja.'],
   contenido: ['Planificador', 'Las publicaciones de la semana: qué falta decidir, qué sale y qué días quedan vacíos.', ['Revisar y aprobar cada pieza', 'Ver los días sin publicación', 'Abrir «Más herramientas» para el resto'], 'Nada se publica sin que alguien lo apruebe. Crear y subir desde aquí todavía no está abierto en este servidor.'],
   editorflyers: ['Editor de flyers', 'Diseña flyers con plantillas, tus fotos y tus textos.', ['Elegir una plantilla y cambiar textos, fotos y colores', 'Cambiar el formato: publicación, historia o cuadrado', 'Guardar un borrador y descargar la pieza'], 'Todavía no está abierto en este servidor: los flyers ya hechos se descargan en «Galería de flyers».'],
@@ -31536,6 +31573,8 @@ onAuthStateChanged(auth, async u => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   // La cola del servidor solo existe para Central; en las demas sucursales «Hoy» no cambia.
   void colaSrv.arranca({ aplica: NEGOCIO === NEGOCIO_PRINCIPAL && vistaHabilitada('hoy') });
+  // Cuántas facturas esperan, para el número del menú: una sola pregunta, y si el servidor no la tiene no se insiste.
+  if (vistaHabilitada('facturas')) setTimeout(() => { if (auth.currentUser) void facturaSrv.arranca(); }, 5000);
   // La barra de etiquetas guardada se lee al entrar, sin esperar a que se abra la Agenda o Configuración.
   if (CRM_WEB_RECUPERADO && NEGOCIO === NEGOCIO_PRINCIPAL) void cargaAjustesPropios();
   // El estado de la linea llega en vivo y para cualquier rol. Antes se pedia una vez al entrar,

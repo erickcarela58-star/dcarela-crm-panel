@@ -65,7 +65,7 @@ test('una cotización aprobada no ofrece «Enviar a la Caja» en el servidor rec
     const codigo = trozo(lee(file), 'function pintaCotizaciones(){', '// ---- Catálogo de la Caja');
     const pinta = (recuperado, estado, negocio = 'dcarela') => {
       const cuerpo = { innerHTML:'' };
-      const context = createContext({ CRM_WEB_RECUPERADO:recuperado, NEGOCIO:negocio, ROL_ACTUAL:'agent', esc, $:() => cuerpo,
+      const context = createContext({ PRECIO_VIGENTE:'', CRM_WEB_RECUPERADO:recuperado, NEGOCIO:negocio, ROL_ACTUAL:'agent', esc, $:() => cuerpo,
         COTZ:{ filtro:'activas', q:'', sel:new Set(), lista:[{ id:'q1', estado, etiqueta:estado, total:100 }] },
         pintaFiltrosCotz(){}, cotzDinero:v => String(v), cotzCuando:() => '' });
       runInContext(codigo, context);
@@ -75,7 +75,7 @@ test('una cotización aprobada no ofrece «Enviar a la Caja» en el servidor rec
     for (const estado of ['aprobada', 'en_caja']) {
       const html = pinta(true, estado);
       assert.doesNotMatch(html, /data-ccaja/, file);
-      assert.match(html, /hazla en la Caja|hazlo en la Caja/);
+      assert.match(html, /Copiar para la Caja|hazlo en la Caja/);
       assert.match(pinta(false, estado), /data-ccaja="q1"/);
     }
     assert.doesNotMatch(pinta(true, 'enviada'), /en la Caja/);
@@ -127,7 +127,7 @@ test('en lote y en Ajustes no se ofrecen desinterés, análisis con IA ni apagar
     exige([['[data-lote="desinteres"]', 'data-lote="desinteres"'], ['[data-lote="analizar"]', 'data-lote="analizar"'],
       ['[data-lote="apagar"]', 'data-lote="apagar"'], ['#anPrevia', 'id="anPrevia"'], ['#anLoteCfg', 'id="anLoteCfg"']], html);
     conserva(['[data-lote="atendido"]', '[data-lote="etq"]', '[data-lote="ignorar"]', '[data-lote="nada"]']);
-    assert.match(html, /crm-rediseno\.css\?v=547/);
+    assert.match(html, /crm-rediseno\.css\?v=553/);
     assert.match(trozo(html, 'function analisisCfg(){', 'async function pintaUsoAnalisis(){'), /CRM_WEB_RECUPERADO/);
   }
 });
@@ -239,7 +239,7 @@ test('las cotizaciones anuladas no ofrecen eliminarse definitivamente, ni por fi
     const codigo = trozo(lee(file), 'function pintaCotizaciones(){', '// ---- Catálogo de la Caja');
     const pinta = (recuperado, filtro, estado) => {
       const cuerpo = { innerHTML:'' };
-      const context = createContext({ CRM_WEB_RECUPERADO:recuperado, NEGOCIO:'dcarela', ROL_ACTUAL:'admin', esc, $:() => cuerpo,
+      const context = createContext({ PRECIO_VIGENTE:'', CRM_WEB_RECUPERADO:recuperado, NEGOCIO:'dcarela', ROL_ACTUAL:'admin', esc, $:() => cuerpo,
         COTZ:{ filtro, q:'', sel:new Set(['q1']), lista:[{ id:'q1', estado, etiqueta:estado, total:100 }] },
         pintaFiltrosCotz(){}, cotzDinero:v => String(v), cotzCuando:() => '' });
       runInContext(codigo, context);
@@ -346,7 +346,7 @@ test('no se ofrecen botones de Plantillas, iPhone, Planificador, Combos de la Pl
     // Quitar un grupo sí lo admite el servidor; las campañas se quedan como estaban.
     conserva(['[data-cgquita]', '[data-mkacc="preparar"]', '[data-mkacc="meta"]', '[data-mkacc="ver"]', '[data-mkacc="linea"]',
       '[data-bpanel="colab"]', '[data-bpanel="flyer"]', '[data-hcrear]', '[data-cmuestra]', '[data-cmbsuc="central"]', '#btnRecargaTpl', '[data-tpl-propia]']);
-    assert.match(html, /crm-rediseno\.css\?v=547/);
+    assert.match(html, /crm-rediseno\.css\?v=553/);
   }
 });
 
