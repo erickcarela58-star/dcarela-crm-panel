@@ -1,4 +1,4 @@
-// El asistente del dueño (v557): conversación, el trabajo del equipo a la vista y propuestas para aprobar sin salir de donde se está.
+// El asistente del dueño (v559): conversación, el trabajo del equipo a la vista y propuestas para aprobar sin salir de donde se está.
 // Nada llega a un cliente desde aquí sin pasar por las mismas confirmaciones de «Empleado digital».
 import { confirmaPropuesta, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=558';
 import { enMs, pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
@@ -6,6 +6,7 @@ import { enMs, pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
 const LARGO = 600, TURNOS = 6, CADA_ABIERTO_MS = 3000, CADA_CERRADO_MS = 12000, SEGUNDO_MS = 1000, AIRE = 12, NOTA = '\n\nRegistro del sistema:';
 const ATAJOS = Object.freeze([
   { texto:'¿Qué es lo más importante hoy?' },
+  { texto:'¿Qué clientes esperan respuesta?', equipo:true },
   { texto:'Prepare las publicaciones de esta semana', equipo:true },
   { texto:'Revise los anuncios y dígame qué cambiar', equipo:true },
   { texto:'¿Cuánto se vendió hoy?', equipo:true },
@@ -20,10 +21,16 @@ const turnoVivo = datos => datos?.trabajando ? datos.turnos[0] : null;
 // Lo que se abre mientras trabaja se pliega al terminar: son dos llaves distintas.
 const llaveDe = (id, vivo) => id + (vivo ? ':vivo' : '');
 
+// Las personas que nombra la respuesta, para abrir su chat de una vez.
+function pintaChats(chats, esc) {
+  const lista = (Array.isArray(chats) ? chats : []).filter(c => c?.id && c.nombre);
+  return lista.length ? '<div class="asi-atajos" role="group" aria-label="Abrir chat">' + lista.map(c => '<button type="button" data-emp-chat="' + esc(c.id) + '" aria-label="Abrir el chat de ' + esc(c.nombre) + '">' + esc(c.nombre) + '</button>').join('') + '</div>' : '';
+}
 function pintaRespuesta(turno, esc) {
   const [informe, nota] = String(turno.informe || '').split(NOTA);
   return '<p class="asi-el">' + esc(limpia(informe) || 'No dejó respuesta.') + '</p>'
-    + (/no guardó ninguna/.test(nota || '') && promete(informe) ? '<p class="asi-nota">En esta respuesta no quedó guardada ninguna acción.</p>' : '');
+    + (/no guardó ninguna/.test(nota || '') && promete(informe) ? '<p class="asi-nota">En esta respuesta no quedó guardada ninguna acción.</p>' : '')
+    + pintaChats(turno.chats, esc);
 }
 /* La charla en partes con nombre: al actualizar solo se cambia la que trae algo nuevo, y lo que se está leyendo o corrigiendo no se toca. */
 export function bloquesDeCharla(datos, esc, abiertos = new Map()) {
@@ -49,7 +56,8 @@ export const pintaCharla = (datos, esc, abiertos) => bloquesDeCharla(datos, esc,
 export function impide(datos) {
   if (!datos) return '';
   if (!datos.conClaude) return 'Falta la clave de Claude: todavía no puede trabajar.';
-  return datos.usdMes >= datos.topeUsd ? 'Llegó al tope de créditos del mes.' : '';
+  // Al llegar al tope sigue con la IA gratuita si el servidor la tiene; el aviso lo dice.
+  return datos.usdMes >= datos.topeUsd && !datos.sigueGratis ? 'Llegó al tope de créditos del mes.' : '';
 }
 
 // Cambia solo los bloques distintos. Un mensaje a medio corregir conserva su texto y su cursor aunque su tarjeta cambie.

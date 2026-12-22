@@ -52,7 +52,7 @@ test('cuando todo pide permiso, la pantalla no ofrece «Decide solo»', () => {
 test('el icono queda siempre a mano para el administrador de Central', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /boton\.hidden = !n && !conAsistente/);
-  assert.match(html, /asistente-view\.mjs\?v=558/);
+  assert.match(html, /asistente-view\.mjs\?v=559/);
 });
 test('los trabajos completos de marketing se ofrecen solo con el equipo', () => {
   assert.match(pintaCharla(datos(), esc), /Prepare las publicaciones de esta semana/);
@@ -83,4 +83,12 @@ test('el botón flotante va solo: nada reserva una franja que corte la ficha, y 
   assert.doesNotMatch(html, /con-buzon #ficha\s*\{/); assert.match(html, /body\.con-buzon \.hoja:not\(\.estudio-hoja\)/);
   assert.match(html, /\.atn-boton:hover,\.atn-boton\[aria-expanded="true"\]\{background:linear-gradient\(var\(--boton-hover\),var\(--boton-hover\)\) var\(--panel\)\}/);
   assert.equal(html, readFileSync(new URL('../v2.html', import.meta.url), 'utf8'));
+});
+test('desde la respuesta se abre el chat de cada persona nombrada, con el nombre escapado', () => {
+  const html = pintaCharla(datos({ turnos:[{ ...turno('1', '¿Quién espera?', 'Dos personas.'), chats:[{ id:'c1', nombre:'Ana <i>' }, { id:'c2', nombre:'Cliente que termina en 1234' }, { id:'', nombre:'x' }] }] }), esc);
+  assert.match(html, /data-emp-chat="c1"[^>]*>Ana &lt;i&gt;</); assert.match(html, /data-emp-chat="c2"/); assert.equal(html.match(/data-emp-chat/g).length, 2);
+  assert.doesNotMatch(pintaCharla(datos({ turnos:[turno('1', 'Hola', 'Buenas.')] }), esc), /data-emp-chat/);
+});
+test('al llegar al tope sigue si el servidor tiene la IA gratuita', () => {
+  assert.equal(impide(datos({ usdMes:50, topeUsd:50, sigueGratis:true })), ''); assert.match(impide(datos({ usdMes:50, topeUsd:50 })), /tope/);
 });
