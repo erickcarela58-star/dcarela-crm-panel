@@ -13,7 +13,8 @@ import { pintaPresupuesto, pintaRelevo } from '../config-view.mjs';
 import { pintaResumen } from '../cola-view.mjs';
 
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
-const LISTA = 'aaaaaaaa-0000-4000-8000-000000000001', HECHA = 'bbbbbbbb-0000-4000-8000-000000000002';
+// Los turnos se llaman como los nombra el servidor: «encargo-<uuid>» y «dia-AAAA-MM-DD».
+const LISTA = 'encargo-aaaaaaaa-0000-4000-8000-000000000001', HECHA = 'bbbbbbbb-0000-4000-8000-000000000002', OTRA = 'encargo-cccccccc-0000-4000-8000-000000000003', DIA = 'dia-2026-12-22';
 const CHATS = [{ id:'c1', nombre:'Ana <i>' }, { id:'c2', nombre:'Berta' }];
 const ofrece = { operacion:'atendidos', texto:'Ya los atendí', turno:LISTA, ids:['c1', 'c2'], chats:CHATS };
 const turno = (id, extra) => ({ id, encargo:'¿Quién espera?', informe:'Esperan dos personas.', estado:'listo', usd:0, pasos:1, inicio:'2026-12-22T14:00:00Z', fin:'2026-12-22T14:01:00Z', chats:CHATS, ofrece:null, ...extra });
@@ -22,12 +23,12 @@ const marcada = (d, extra) => ({ id:HECHA, tipo:'atendidos', titulo:'Marcar aten
   datos:{ chats:CHATS, personas:2, origen:'boton', marcados:CHATS, omitidos:[], marcado_at:'2026-12-22T14:05:00Z', se_puede_deshacer:true, ...d }, ...extra });
 
 test('el botón sale solo si el servidor lo ofrece y nunca mientras trabaja', () => {
-  assert.match(pintaCharla(datos({ turnos:[turno(LISTA, { ofrece })] }), esc), /data-asi-atendidos="aaaaaaaa[^>]*>Ya los atendí</);
+  assert.match(pintaCharla(datos({ turnos:[turno(LISTA, { ofrece })] }), esc), /data-asi-atendidos="encargo-aaaaaaaa-0000-4000-8000-000000000001">Ya los atendí</);
   for (const t of [turno(LISTA), turno(LISTA, { ofrece:undefined }), turno(LISTA, { ofrece:{ ...ofrece, ids:[] } })]) assert.doesNotMatch(pintaCharla(datos({ turnos:[t] }), esc), /data-asi-atendidos/);
   assert.doesNotMatch(pintaCharla(datos({ trabajando:true, turnos:[turno(LISTA, { ofrece, estado:'trabajando' })] }), esc), /data-asi-atendidos/);
 });
 test('lo marcado sale debajo de su lista, escapado y con «Deshacer» solo si se puede', () => {
-  const nueva = turno('t2', { encargo:'Otra cosa', chats:[], inicio:'2026-12-22T14:03:00Z' });
+  const nueva = turno(OTRA, { encargo:'Otra cosa', chats:[], inicio:'2026-12-22T14:03:00Z' });
   const html = pintaCharla(datos({ turnos:[nueva, turno(LISTA)], propuestas:[marcada()] }), esc);
   assert.ok(html.indexOf('data-emp-deshace') < html.indexOf('Otra cosa'), 'va con la lista que nombra a esas personas');
   assert.match(html, /marcados &lt;como&gt; atendidos/); assert.doesNotMatch(html, /Por aprobar/);
@@ -35,8 +36,8 @@ test('lo marcado sale debajo de su lista, escapado y con «Deshacer» solo si se
   assert.match(deshecha, /Deshecho: Berta/); assert.doesNotMatch(deshecha, /data-emp-deshace/); assert.match(deshecha, /data-asi-atendidos/);
 });
 test('una lista posterior a la marca no se da por atendida', () => {
-  const html = pintaCharla(datos({ turnos:[turno('t9', { inicio:'2026-12-22T20:00:00Z', ofrece:{ ...ofrece, turno:'t9' } })], propuestas:[marcada()] }), esc);
-  assert.doesNotMatch(html, /data-emp-deshace/); assert.match(html, /data-asi-atendidos="t9"/);
+  const html = pintaCharla(datos({ turnos:[turno(DIA, { inicio:'2026-12-22T20:00:00Z', ofrece:{ ...ofrece, turno:DIA } })], propuestas:[marcada()] }), esc);
+  assert.doesNotMatch(html, /data-emp-deshace/); assert.match(html, /data-asi-atendidos="dia-2026-12-22"/);
 });
 test('«ya los atendí» escrito se aprueba en su tarjeta, y «Deshacer» también está en «Hechas»', () => {
   const p = marcada({ origen:'lista', se_puede_deshacer:false }, { estado:'propuesta', resultado:'' }), html = pintaTarjeta(p, esc);

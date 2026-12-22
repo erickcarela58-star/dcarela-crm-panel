@@ -1,7 +1,8 @@
 // El asistente del dueño (v561): conversación, el trabajo del equipo a la vista y propuestas para aprobar sin salir de donde se está.
 // Nada llega a un cliente desde aquí sin pasar por las mismas confirmaciones de «Empleado digital».
-import { confirmaPropuesta, pintaDeshacer, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=561';
+import { confirmaPropuesta, impide, pintaDeshacer, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=561';
 import { enMs, pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
+export { impide };
 
 const LARGO = 600, TURNOS = 6, CADA_ABIERTO_MS = 3000, CADA_CERRADO_MS = 12000, SEGUNDO_MS = 1000, AIRE = 12, NOTA = '\n\nRegistro del sistema:';
 const ATAJOS = Object.freeze([
@@ -72,13 +73,6 @@ export function bloquesDeCharla(datos, esc, abiertos = new Map()) {
   ];
 }
 export const pintaCharla = (datos, esc, abiertos) => bloquesDeCharla(datos, esc, abiertos).map(b => b.html).join('');
-// Por qué no puede trabajar ahora, o cadena vacía.
-export function impide(datos) {
-  if (!datos) return '';
-  if (!datos.conClaude) return 'Falta la clave de Claude: todavía no puede trabajar.';
-  // Al llegar al tope sigue con la IA gratuita si el servidor la tiene; el aviso lo dice.
-  return datos.usdMes >= datos.topeUsd && !datos.sigueGratis ? 'Llegó al tope de créditos del mes.' : '';
-}
 
 // Cambia solo los bloques distintos. Un mensaje a medio corregir conserva su texto y su cursor aunque su tarjeta cambie.
 function cambiaBloque(nodo, html) {
@@ -135,7 +129,7 @@ export function createAsistente({ esc, llama, avisa, confirma, abreChat, alCambi
     if (!abierto) return;
     const aviso = impide(datos) || datos?.aviso || '', pie = raiz.querySelector('.asi-aviso'), c = cuerpo();
     pie.textContent = aviso; pie.hidden = !aviso;
-    forma().querySelector('button').disabled = ocupado || !datos || datos.trabajando || !!impide(datos);
+    forma().querySelector('button').disabled = ocupado || !datos || datos.trabajando;
     const ancla = anclaDe(c), estaba = ancla ? ancla.offsetTop - c.scrollTop : 0;
     poneBloques(c, falla && !datos ? [{ clave:'falla', html:falla }] : bloquesDeCharla(datos, esc, abiertos), pintados);
     if (ancla?.isConnected) c.scrollTop = ancla.offsetTop - estaba;
@@ -171,7 +165,7 @@ export function createAsistente({ esc, llama, avisa, confirma, abreChat, alCambi
   }
   async function envia(texto) {
     const encargo = texto.trim(), caja = forma().encargo;
-    if (!encargo || ocupado || !datos || datos.trabajando || impide(datos)) return;
+    if (!encargo || ocupado || !datos || datos.trabajando) return;
     if (await pide({ operation:'trabaja', encargo })) { if (caja.value.trim() === encargo) caja.value = ''; alUltimo(); }
   }
   async function decide(boton) {

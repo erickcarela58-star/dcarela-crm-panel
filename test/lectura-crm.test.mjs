@@ -640,7 +640,7 @@ test('Agendar desde Central no ofrece la ficha que creó la agenda de Plaza', ()
       CLIENTES_CAJA:{filas:[{name:'Persona de Caja',phone:'18095550001'}]},clientesDeCaja(){},telefonoParaChat:v=>v,
       coincideContacto:()=>true,soloDigitos:v=>String(v||''),nombreDe:c=>c.contact_name,esc:v=>String(v??''),telefonoLegible:v=>v,
       fechaLocal:()=>'2026-12-20T10:00',abreModal(){},comboPickerHtml:()=>'',canalRecordatorioHtml:()=>'',
-      puedeAvisarReservaAhora:()=>false,montaComboPicker(){},cierraModal(){}});
+      puedeAvisarReservaAhora:()=>false,notaAvisoReserva:()=>'',montaComboPicker(){},cierraModal(){}});
     runInContext(funcion,context);
     context.abreAgendar();
     $('agBusca').value='Persona';

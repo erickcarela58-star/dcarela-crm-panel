@@ -134,10 +134,16 @@ function pintaAutonomia(datos, esc) {
     + '<div class="emp-pie"><span class="emp-dato">Las lee en cada turno.</span><button class="btn-linea">Guardar indicaciones</button></div></form></section>';
 }
 
+// Por qué no puede trabajar ahora, o cadena vacía. Solo se avisa: hay encargos que el servidor resuelve sin modelo ni saldo («ya los atendí»), y él dice si no puede.
+export function impide(datos) {
+  if (!datos) return '';
+  if (!datos.conClaude) return 'Falta la clave de Claude: todavía no puede trabajar.';
+  // Al llegar al tope sigue con la IA gratuita si el servidor la tiene; el aviso lo dice.
+  return datos.usdMes >= datos.topeUsd && !datos.sigueGratis ? 'Llegó al tope de créditos del mes.' : '';
+}
 export function pintaEmpleado(datos, esc) {
   const turno = datos.turnos[0], abiertas = datos.propuestas.filter(p => p.estado === 'propuesta'), hechas = datos.propuestas.filter(p => p.estado !== 'propuesta');
-  const parado = datos.trabajando || !datos.conClaude || datos.usdMes >= datos.topeUsd;
-  const aviso = !datos.conClaude ? 'Falta la clave de Claude: todavía no puede trabajar.' : datos.usdMes >= datos.topeUsd ? 'Llegó al tope de créditos del mes.' : '';
+  const parado = datos.trabajando, aviso = impide(datos) || datos.aviso || '';
   const informe = datos.trabajando ? '<p role="status"><span class="cargando"></span> Está revisando el CRM. Puede tardar varios minutos.</p>'
     : turno ? '<p class="emp-informe">' + esc(turno.informe) + '</p><p class="emp-dato">' + (turno.estado === 'fallido' ? 'Turno incompleto · ' : '') + esc(cuando(turno.fin || turno.inicio)) + ' · ' + dolares(turno.usd) + '</p>'
     : '<p class="bot-vacio">Todavía no ha trabajado ningún turno.</p>';
@@ -148,7 +154,7 @@ export function pintaEmpleado(datos, esc) {
   return '<div class="bot-lineas"><section class="bot-linea"><header><div><h2>Último turno</h2></div></header>' + informe + '</section>'
     + '<section class="bot-linea"><header><div><h2>Darle un encargo</h2></div></header><form data-emp-encargo><textarea name="encargo" rows="3" maxlength="' + LARGO_ENCARGO + '" aria-label="Encargo" placeholder="Ej.: busque a quienes preguntaron por XV años y no reservaron"' + (parado ? ' disabled' : '') + '></textarea>'
     + '<div class="emp-pie"><label class="emp-diario"><input type="checkbox" data-emp-activo' + (datos.activo ? ' checked' : '') + '> Turno diario, de lunes a sábado a las 8:30</label><button class="btn-solido"' + (parado ? ' disabled' : '') + '>Ponerlo a trabajar</button></div></form>'
-    + (aviso ? '<p class="bot-aviso">' + aviso + '</p>' : '') + '<p>Claude este mes: <b>' + dolares(datos.usdMes) + '</b> de ' + dolares(datos.topeUsd) + '</p></section></div>'
+    + (aviso ? '<p class="bot-aviso">' + esc(aviso) + '</p>' : '') + '<p>Claude este mes: <b>' + dolares(datos.usdMes) + '</b> de ' + dolares(datos.topeUsd) + '</p></section></div>'
     + (grupos || '<section class="bot-lista emp-grupo"><h2>Por aprobar</h2><p class="bot-vacio">No hay propuestas pendientes.</p></section>')
     + (hechas.length ? '<section class="bot-lista emp-grupo"><h2>Hechas</h2><ul>' + hechas.map(p => pintaHecha(p, esc)).join('') + '</ul></section>' : '')
     + pintaAutonomia(datos, esc);

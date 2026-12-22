@@ -24,10 +24,10 @@ test('cada propuesta se puede aprobar o descartar y nada de un cliente se interp
   assert.match(html, /data-emp-solo="campana" data-emp-valor="false" aria-pressed="true"/);
 });
 
-test('sin clave, sin créditos o trabajando no deja dar otro encargo', () => {
+test('solo trabajando no deja dar otro encargo: sin clave o sin créditos lo decide el servidor', () => {
   const cerrado = extra => /name="encargo"[^>]* disabled/.test(pintaEmpleado(datos(extra), esc));
-  assert.equal(cerrado(), false);
-  for (const extra of [{conClaude:false},{usdMes:12},{trabajando:true}]) assert.equal(cerrado(extra), true);
+  for (const extra of [{},{conClaude:false},{usdMes:12}]) assert.equal(cerrado(extra), false);
+  assert.equal(cerrado({trabajando:true}), true);
   assert.match(pintaEmpleado(datos({conClaude:false,turnos:[]}), esc), /Falta la clave/);
 });
 

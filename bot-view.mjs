@@ -11,6 +11,9 @@ const ENVIO = Object.freeze({
   sent:['ok','enviado'], submitted:['ok','enviado'], queued:['medio','en cola'], sending:['medio','saliendo'], nota:['medio','sin respuesta automática'],
   review:['medio','sin confirmar'], rejected:['mal','rechazado'], expired:['mal','no salió'], canceled:['mal','cancelado'],
 });
+// Lo que la atención por turnos habría hecho en sombra.
+const HARIA = Object.freeze({ responder:'contestaría', persona:'pasaría a una persona', callar:'no contestaría' });
+const QUIEN = Object.freeze({ bot:' el bot', agente:' el agente' });
 const NUBE_AL_DIA_MS = 15 * 60_000;
 
 const telefono = n => String(n || '').replace(/^1?(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
@@ -55,12 +58,18 @@ export function pintaBot(datos, esperan, esc, ahora = Date.now()) {
   const filaHecha = a => '<li><button type="button"' + (a.conversation_id ? ' data-bot-chat="' + esc(a.conversation_id) + '"' : ' disabled') + '><b>' + esc(a.nombre || 'Contacto') + '</b>'
     + '<span>' + esc(a.texto || a.motivo) + '</span>' + chip(a.persona && a.estado === 'nota' ? ['medio', 'pasó a una persona'] : ENVIO[a.estado] || ['medio', esc(a.estado)])
     + '<time>' + esc(cuando(a.at)) + '</time></button></li>';
+  const enSombra = Array.isArray(datos.sombra) ? datos.sombra : [], anota = Object.values(datos.lineas).some(l => l.relevo === 'sombra');
+  const haria = s => Object.hasOwn(HARIA, s.accion) ? HARIA[s.accion] + (s.accion === 'responder' && QUIEN[s.quien] || '') : s.accion || 'sin decidir';
+  const filaSombra = s => '<li><button type="button"' + (s.conversation_id ? ' data-bot-chat="' + esc(s.conversation_id) + '"' : ' disabled') + '><b>' + esc(s.nombre || 'Contacto') + '</b>'
+    + '<span>' + esc([LINEAS[s.linea]?.titulo, s.motivo].filter(Boolean).join(' · ')) + '</span>' + (s.resumen ? '<span class="bot-diria">Resumen: ' + esc(s.resumen) + '</span>' : '') + (s.texto ? '<span class="bot-diria">Diría: ' + esc(s.texto) + '</span>' : '')
+    + chip(['medio', esc(haria(s))]) + '<time>' + esc(cuando(s.at)) + '</time></button></li>';
   const lista = (titulo, filas, vacio) => '<section class="bot-lista"><h2>' + titulo + '</h2>' + (filas ? '<ul>' + filas + '</ul>' : '<p class="bot-vacio">' + vacio + '</p>') + '</section>';
   return '<p class="bot-regla">' + (datos.enHorario ? 'En horario de atención: si nadie contesta en 1 minuto, responde el bot.' : 'Fuera de horario: el bot responde a los pocos segundos.')
     + ' Pagos, reclamos, descuentos y citas pasan siempre a una persona.</p>'
     + '<div class="bot-lineas">' + Object.entries(LINEAS).map(tarjeta).join('') + '</div>'
     + '<div class="bot-listas">' + lista('Esperan a una persona' + (esperan.length ? ' · ' + esperan.length : ''), esperan.map(filaEspera).join(''), 'Nadie está esperando.')
-    + lista('Qué hizo el bot', datos.actividad.map(filaHecha).join(''), 'Todavía no ha contestado ningún chat.') + '</div>';
+    + lista('Qué hizo el bot', datos.actividad.map(filaHecha).join(''), 'Todavía no ha contestado ningún chat.')
+    + (enSombra.length || anota ? lista('En sombra: lo que habría hecho, no se envió nada', enSombra.map(filaSombra).join(''), 'Todavía no ha anotado nada.') : '') + '</div>';
 }
 
 // Seguimiento automático: a quién se le va a escribir, por qué, y su propio interruptor.

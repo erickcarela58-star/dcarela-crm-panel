@@ -40,12 +40,19 @@ export function relevoDe(bot, linea) {
   const puesto = bot?.lineas?.[linea]?.relevo;
   return { puesto: Object.hasOwn(QUE_HACE_RELEVO, puesto) ? puesto : 'off', disponible: Object.hasOwn(QUE_HACE_RELEVO, puesto) };
 }
+// Un «bot apagar» por WhatsApp apaga la línea oficial sin cambiar el modo guardado.
+const apagadaPorWhatsApp = (bot, linea) => linea === 'oficial' && bot.nube?.apagadoPorDueno === true;
 function notaRelevo(bot, linea) {
   const { puesto, disponible } = relevoDe(bot, linea), modo = bot.lineas[linea].modo;
   if (!disponible) return 'El servidor todavía no la tiene instalada.';
   if (puesto === 'off') return QUE_HACE_RELEVO.off + (linea === 'oficial' && bot.nube?.relevo && bot.nube.relevo !== 'off' ? ' Cloudflare todavía no lo ha apagado.' : '');
-  return QUE_HACE_RELEVO[puesto] + (modo === 'off' ? ' Ahora no hace nada: el bot de esta línea está apagado.' : modo === 'prueba' ? ' El bot está en prueba: solo atiende su chat.' : '')
+  return QUE_HACE_RELEVO[puesto] + (apagadaPorWhatsApp(bot, linea) ? ' Ahora no hace nada: esta línea se apagó desde WhatsApp.' : modo === 'off' ? ' Ahora no hace nada: el bot de esta línea está apagado.' : modo === 'prueba' ? ' El bot está en prueba: solo atiende su chat.' : '')
     + (linea === 'oficial' && bot.nube?.relevo !== puesto ? ' Cloudflare todavía no ha aplicado el cambio.' : '');
+}
+export function preguntaRelevo(bot, linea) {
+  return 'El bot y el agente con Claude contestarán a clientes reales por ' + LINEAS[linea] + '.'
+    + (apagadaPorWhatsApp(bot, linea) ? ' Ahora esa línea se apagó desde WhatsApp: no harán nada hasta que la encienda en «Empleado digital», «Atención por WhatsApp».'
+      : bot.lineas[linea].modo === 'off' ? ' Ahora esa línea está apagada: no harán nada hasta que la encienda.' : '') + '\n\n¿Encender la atención por turnos?';
 }
 export function pintaRelevo(bot, esc) {
   return Object.entries(LINEAS).map(([linea, nombre]) => {
@@ -56,8 +63,9 @@ export function pintaRelevo(bot, esc) {
   }).join('');
 }
 const dolares = n => 'US$' + (Number(n) || 0).toFixed(2);
-function hoyDeLaBolsa(b) {
+function hoyDeLaBolsa(b, sinTotal) {
   const libre = Number(b.libre) || 0;
+  if (libre < CASI_NADA_USD && sinTotal) return 'Se agotó el total del mes. Claude vuelve el día 1.';
   if (libre < CASI_NADA_USD) return b.vuelve === 'mes' ? 'Sin saldo para Claude hasta el día 1.' : 'Se acabó lo de hoy. Claude vuelve mañana.';
   const presta = libre > (Number(b.cupoHoy) || 0) - (Number(b.gastadoHoy) || 0) + CASI_NADA_USD;
   return 'Hoy gastó ' + dolares(b.gastadoHoy) + ' y puede gastar ' + dolares(libre) + ' más' + (presta ? ', contando lo que le prestan las demás.' : '.');
@@ -67,9 +75,10 @@ export function pintaPresupuesto(gasto, esc) {
   if (!gasto) return '';
   const titulo = '<h3>Presupuesto de Claude por parte</h3>';
   if (!gasto.bolsas) return titulo + '<p class="cf-nota" role="status">' + esc(gasto.error || 'Sin respuesta del servidor.') + ' <button type="button" class="btn-linea" data-cf-gasto-otra>Reintentar</button></p>';
+  const sinTotal = Number(gasto.topeUsd) > 0 && gasto.usdMes >= gasto.topeUsd - CASI_NADA_USD;
   const fila = creaFila(esc), mes = (usado, tope) => '<i>' + dolares(usado) + ' de ' + dolares(tope) + ' al mes</i>';
   return titulo + '<p class="cf-nota">Cada parte se reparte por día. Al acabarse, sigue la inteligencia gratuita o lo ve una persona.</p>'
-    + Object.values(gasto.bolsas).map(b => fila(b.nombre, hoyDeLaBolsa(b), mes(b.gastadoMes, b.topeMes))).join('')
+    + Object.values(gasto.bolsas).map(b => fila(b.nombre, hoyDeLaBolsa(b, sinTotal), mes(b.gastadoMes, b.topeMes))).join('')
     + fila('Total', 'Todo lo que usa Claude, con un margen para lo que se pase.', mes(gasto.usdMes, gasto.topeUsd));
 }
 
@@ -234,8 +243,7 @@ export function createConfigView(d) {
   async function relevo(boton) {
     const linea = boton.dataset.relevoLinea, nuevo = boton.dataset.relevo;
     if (relevoDe(datos.bot, linea).puesto === nuevo) return;
-    if (nuevo === 'active' && !await confirma('El bot y el agente con Claude contestarán a clientes reales por ' + LINEAS[linea] + '.'
-      + (datos.bot.lineas[linea].modo === 'off' ? ' Ahora esa línea está apagada: no harán nada hasta que la encienda.' : '') + '\n\n¿Encender la atención por turnos?', { si:'Encender' })) return;
+    if (nuevo === 'active' && !await confirma(preguntaRelevo(datos.bot, linea), { si:'Encender' })) return;
     raiz.querySelectorAll('[data-relevo]').forEach(b => { b.disabled = true; });
     const r = await llama({ action:'crmBot', operation:'relevo', linea, relevo:nuevo }).catch(() => null);
     // Sin confirmación no se sabe si quedó guardado: se vuelve a preguntar.
