@@ -29,7 +29,7 @@
 <script src="./editor2-tools.js" defer></script>
 <script src="./estados-cola.js?v=548"></script>
 <script src="./crm-diagnostics.js?v=510"></script>
-<script src="./crm-config.js?v=474"></script>
+<script src="./crm-config.js?v=553"></script>
 <script src="./firebase-config.js"></script>
 <!-- opus-recorder graba OGG/Opus de verdad por WASM. MediaRecorder no sirve aqui: en
      Chrome produce webm o mp4-con-opus, y WhatsApp Cloud descarta los dos EN SILENCIO
@@ -3832,9 +3832,14 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
-<link rel="stylesheet" href="./crm-rediseno.css?v=547">
+<link rel="stylesheet" href="./crm-rediseno.css?v=553">
 <link rel="stylesheet" href="./crm-chat.css?v=548">
 <link rel="stylesheet" href="./config-view.css?v=513">
+<link rel="stylesheet" href="./factura-envio.css?v=553">
+<!-- Capa «Erikc Premium» (estética, tema claro y oscuro). Quitar estas tres líneas devuelve el aspecto anterior. Ver PREMIUM-LEEME.md. -->
+<link rel="preload" href="./fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./fonts/instrument-serif-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./css/erikc-premium.css?v=553">
 <script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=529","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=529","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=529"}}</script>
 </head>
 <body>
@@ -3929,6 +3934,9 @@ import { installVersionUpdater } from './crm-version.mjs?v=513';
 import { createBotView } from './bot-view.mjs?v=549';
 import { createColaView } from './cola-view.mjs?v=549';
 import { createConfigView } from './config-view.mjs?v=513';
+import { createFacturaEnvio } from './factura-envio.mjs?v=553';
+import { createPromociones } from './promociones.mjs?v=553';
+import { humaniza } from './textos-claros.mjs?v=553';
 import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=543';
 import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos, horaCorta, cuandoEnLista, rotuloDia } from './panel-fluidez.mjs?v=513';
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
@@ -4000,6 +4008,9 @@ $('btnTema').onclick = () =>
 let avisoT;
 function avisa(titulo, detalle){
   const a = $('aviso');
+  // Sin mensajes crudos del navegador o del servidor en pantalla; el original queda en la consola.
+  const crudo = detalle; detalle = humaniza(detalle);
+  if (crudo && detalle !== String(crudo)) console.warn('[aviso] ' + titulo + ': ' + crudo);
   a.innerHTML = '<b>' + esc(titulo) + '</b>' + (detalle ? esc(detalle) : '');
   a.classList.add('on');
   clearTimeout(avisoT);
@@ -4309,6 +4320,8 @@ function ve(id){
   if (rotulo) rotulo.innerHTML = entrada && entrada.vistas.length > 1
     ? '<nav class="pestanas" aria-label="' + esc(entrada.nombre) + '">' + entrada.vistas.map(v => '<a href="#' + v.id + '" data-vista="' + v.id + '"' + (v.id === (marcada || id) ? ' aria-current="page"' : '') + '>' + esc(v.pestana) + '</a>').join('') + '</nav>'
     : '<span>' + esc(entrada?.nombre || c?.nombre || '') + '</span>';
+  const pestana = rotulo?.querySelector('.pestanas [aria-current]');   // en el teléfono las pestañas se desplazan: la vigente siempre a la vista
+  if (pestana) { const caja = pestana.parentElement; caja.scrollLeft = pestana.offsetLeft - (caja.clientWidth - pestana.offsetWidth) / 2; }
   window.dispatchEvent(new CustomEvent('dcarela-vista'));
 }
 // En el teléfono el chat tapa la bandeja: se vuelve con el botón de la cabecera, con Atrás o con «Conversaciones».
@@ -5130,7 +5143,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-20-crm-v552-directos';
+const VERSION_CARGADA = '2026-12-21-crm-v553-premium';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5575,6 +5588,13 @@ colaSrv = createColaView({ esc, llama, avisa, confirma: confirmaAqui, visible: (
   marcada: (id, campos) => { const c = buscaConv(id); if (c) Object.assign(c, campos); },
   cambio: () => { pintaCuentas(); if (vistaActual === 'hoy') pintaHoy(); } });
 document.addEventListener('visibilitychange', () => { void colaSrv.tic(); });
+// Facturas que la Caja pidió mandar (crm-config.js: facturaEnvio). La primera pregunta va sin registrar el fallo: un servidor que todavía no
+// la tiene no es un error, y el apartado simplemente no aparece.
+const facturaSrv = createFacturaEnvio({ esc, llama, sondea: cuerpo => llamaInterna(cuerpo), avisa, confirma: confirmaAqui, modo: CFG.facturaEnvio,
+  visible: () => !document.hidden, aLaVista: () => vistaActual === 'hoy' && !!auth.currentUser,
+  copia: texto => navigator.clipboard.writeText(texto), abreChat: id => abreConversacionAgenda(id) });
+document.addEventListener('visibilitychange', () => { void facturaSrv.tic(); });
+const promocionesFicha = createPromociones({ esc, lee: async id => { const s = await getDoc(doc(db, 'crm_conversations', id)); return s.exists() && s.data().business_id === NEGOCIO ? s.data() : null; } });
 function monta(id){
   if (id === 'conversations') return montaConversaciones();
   if (id === 'estados') return montaEstados();
@@ -8542,12 +8562,12 @@ async function abreFotoPerfil(c){
   }
 }
 document.addEventListener('click', ev => {
-  const av = ev.target?.closest?.('.cabecera .avwrap[data-foto-perfil]');
+  const av = ev.target?.closest?.(':is(.cabecera,.fc-cab) .avwrap[data-foto-perfil]');
   if (av) { ev.preventDefault(); abreFotoPerfil(sel); }
 });
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' && ev.key !== ' ') return;
-  const av = ev.target?.closest?.('.cabecera .avwrap[data-foto-perfil]');
+  const av = ev.target?.closest?.(':is(.cabecera,.fc-cab) .avwrap[data-foto-perfil]');
   if (av) { ev.preventDefault(); abreFotoPerfil(sel); }
 });
 
@@ -13576,9 +13596,10 @@ function tarjetaClienteFicha(c){
   if (c.city || c.ciudad) filas.push(dato(FC_ICO.lugar, esc(c.city || c.ciudad)));
   if (c.birthday || c.fecha_nacimiento) filas.push(dato(FC_ICO.pastel, esc(c.birthday || c.fecha_nacimiento)));
   const accion = (id, dibujo, texto) => '<button type="button" data-fcaccion="' + id + '">' + trazoMsg(dibujo) + '<span>' + texto + '</span></button>';
-  return '<section class="fc-cliente" aria-label="Información del cliente"><div class="fc-cab"><span class="avwrap">' + avatarDe(c, nombre) + '</span>'
+  return '<section class="fc-cliente" aria-label="Información del cliente"><div class="fc-cab"><span class="avwrap" role="button" tabindex="0" data-foto-perfil="1" title="Ver foto de perfil" aria-label="Ver la foto de perfil de ' + esc(nombre) + '">' + avatarDe(c, nombre) + '</span>'
     + '<div class="fc-nombre"><b title="' + esc(nombre) + '">' + esc(nombre) + '</b>'
     + (tel ? '<button type="button" class="fc-copia" data-fccopia="+' + esc(tel) + '" title="Copiar número">' + esc(telefonoLegible(tel)) + '</button>' : '<span>' + esc(red || '') + '</span>') + '</div></div>'
+    + '<div class="fc-promo" data-fcpromo role="note">' + promocionesFicha.marca(c) + '</div>'
     + '<div class="fc-acciones">'
     + accion('agendar', '<rect x="3.500" y="5" width="17" height="15.500" rx="3"/><path d="M3.500 10h17M8 3v3.600M16 3v3.600"/>', 'Agendar')
     + accion('cotizar', '<rect x="5" y="3" width="14" height="18" rx="2.600"/><path d="M8.500 7.500h7M8.500 11.500h2M13 11.500h2.500M8.500 15h2M13 15h2.500"/>', 'Cotizar')
@@ -13787,6 +13808,11 @@ function pintaFicha(c){
     else if (ev.target.closest('[data-fcseguimiento]')) cancelaSeguimiento(sel);
   };
   resuelveAvatares();
+  // «No quiere promociones»: la bandeja no trae ese dato, así que se lee la ficha de esta persona y se completa la marca.
+  void promocionesFicha.completa(c).then(cambia => {
+    const hueco = cambia && $('ficha')?.dataset.chat === String(c._id || c.id) ? $('ficha').querySelector('[data-fcpromo]') : null;
+    if (hueco) hueco.innerHTML = promocionesFicha.marca(c);
+  });
   // Copiar el número o el correo de la tarjeta del cliente.
   $('ficha').querySelectorAll('[data-fccopia]').forEach(b => { b.onclick = async () => {
     try { await navigator.clipboard.writeText(b.dataset.fccopia); avisa('Copiado', b.dataset.fccopia); }
@@ -13814,6 +13840,7 @@ function pintaFicha(c){
       valorConfirmado = el.type === 'checkbox' ? el.checked : el.value;
       if (el.type === 'checkbox' && sentidoCerrado(el.dataset.c, el.checked)) el.disabled = true;
       Object.assign(c, cambios);
+      if (el.dataset.c === 'marketing_opt_in') promocionesFicha.olvida(id);
       avisa('Guardado');
       pintaChats();
     });
@@ -18058,7 +18085,8 @@ function montaHoy(){
     montadas.add('hoy');
     hueco('hoy', '<div class="hoja"><h1>Hoy</h1>'
       + '<p class="bajada">Por orden de importancia. Desde aquí no se envía nada.</p>'
-      + '<div id="hoyCola"></div><div id="hoyCont"></div></div>');
+      + '<div id="hoyFacturas" hidden></div><div id="hoyCola"></div><div id="hoyCont"></div></div>');
+    facturaSrv.monta($('hoyFacturas'));
     colaSrv.monta($('hoyCola'));
     $('hoyCont').addEventListener('click', ev => {
       const mas = ev.target.closest('[data-hmas]');
@@ -18075,6 +18103,7 @@ function montaHoy(){
   }
   pintaHoy();
   void colaSrv.entra();
+  void facturaSrv.entra();
 }
 
 // «No requiere respuesta»: se recuerda POR mensaje (cola_omitida_at = el ultimo mensaje), asi que si el cliente vuelve a escribir, reaparece.
@@ -22378,6 +22407,7 @@ function estudioV238(m,api){
   function pintaProporcion245(){const b=root.querySelector('[data-e238="proporcion"]');if(!b)return;const fija=proporcionFija245(),t=fija?'Proporción bloqueada: el sujeto y las fotos no se deforman. Clic para desbloquear':'Proporción libre: puedes estirar. Clic para bloquear';b.innerHTML=fija?I.candado:I.abierto;b.setAttribute('aria-pressed',String(fija));b.title=t;b.setAttribute('aria-label',t);b.classList.toggle('on',fija);}
   function ajustaSeleccion(){
     pintaProporcion245();
+    if(!tr||!LT)return; // el lienzo todavía no está montado (o Konva no cargó): no hay selección que ajustar
     if(LU)LU.find('.formaguia').forEach(n=>n.destroy());
     if(S.multi.length>1){const ns=nodosSeleccion245();tr.setAttrs({keepRatio:false,rotateEnabled:true,resizeEnabled:true,enabledAnchors:['top-left','top-center','top-right','middle-left','middle-right','bottom-left','bottom-center','bottom-right'],rotationSnaps:[0],borderDash:[]});tr.nodes(ns.map(x=>x.n));tr.moveToTop();ocultaFlotante();return;}
     if(S.sel?.tipo==='panorama'){const n=LT.findOne('#pan-'+S.sel.id);tr.setAttrs({keepRatio:false,rotateEnabled:true,resizeEnabled:true,enabledAnchors:['top-left','top-center','top-right','middle-left','middle-right','bottom-left','bottom-center','bottom-right']});tr.nodes(n?[n]:[]);tr.moveToTop();ocultaFlotante();return;}
@@ -31305,10 +31335,21 @@ const AYUDAS = {
   reminders: ['Tareas', 'Tareas y recordatorios para tu equipo. Cada colaborador los recibe en su WhatsApp dentro de su horario.', ['Asignar una tarea a un colaborador', 'Ver pendientes y completadas', 'Los seguimientos de clientes y tus recordatorios del iPhone están plegados abajo'], 'Los colaboradores contestan LISTO, MAÑANA, EN PROCESO o AYUDA.'],
   canales: ['Canales', 'Conecta y administra tus números y redes: WhatsApp oficial, WhatsApp Web, Instagram y Messenger.', ['Ver si cada canal está conectado', 'Abrir Administrar para ver el detalle de un canal'], 'El estado de cada canal se lee del servidor.'],
   config: ['Configuración', 'Los ajustes del CRM por secciones, con buscador arriba.', ['Bot y horario de cada línea', 'Automatizaciones, avisos y sonidos', 'Chats y envíos, y la protección de la línea', 'Equipo, contactos ignorados y datos del negocio'], 'Si dudas de un ajuste, lee su explicación antes de cambiarlo.'],
+  bot: ['Empleado digital', 'Trabaja por turnos: revisa los chats y propone mensajes y tareas. Usted decide.', ['Leer lo que hizo en el último turno', 'Darle un encargo', 'Aprobar, corregir o descartar lo que propone', 'Ver quién atiende cada línea de WhatsApp'], 'Pide permiso siempre, salvo en lo que usted marque como «Decide solo».'],
+  cotizaciones: ['Cotizaciones', 'Las cotizaciones de los chats y de la Caja, con su estado hasta que se facturan.', ['Filtrar por enviadas, aprobadas, en la Caja o facturadas', 'Buscar por cliente, teléfono o folio', 'Marcar si el cliente la aprobó o la rechazó', 'Ver el catálogo de la Caja'], 'Desde aquí no se cobra ni se factura: eso se hace en la Caja.'],
+  contenido: ['Planificador', 'Las publicaciones de la semana: qué falta decidir, qué sale y qué días quedan vacíos.', ['Revisar y aprobar cada pieza', 'Ver los días sin publicación', 'Abrir «Más herramientas» para el resto'], 'Nada se publica sin que alguien lo apruebe. Crear y subir desde aquí todavía no está abierto en este servidor.'],
+  editorflyers: ['Editor de flyers', 'Diseña flyers con plantillas, tus fotos y tus textos.', ['Elegir una plantilla y cambiar textos, fotos y colores', 'Cambiar el formato: publicación, historia o cuadrado', 'Guardar un borrador y descargar la pieza'], 'Todavía no está abierto en este servidor: los flyers ya hechos se descargan en «Galería de flyers».'],
+  fototeca: ['Inyector de fotos', 'Sube las fotos originales por categoría para la página web y los flyers.', ['Elegir la categoría y subir fotos o una carpeta', 'Ver qué original sirve para un flyer'], 'Lo que subes se publica en tu página web. Las del set navideño se guardan en privado.'],
+  galeria: ['Galería de flyers', 'Todos los flyers creados: búscalos y descárgalos en el formato de cada red.', ['Buscar por título, categoría o descripción', 'Filtrar por categoría, tipo o estado', 'Descargar para Instagram, TikTok, WhatsApp, Facebook o Marketplace'], 'Descargar no publica nada.'],
+  combos: ['Combos', 'Los combos con su precio, sus categorías y el catálogo en PDF.', ['Buscar un combo y descargar su tarjeta', 'Ver y descargar el catálogo por categoría', 'Revisar categorías y precios'], 'Un cambio de precio se ve en el catálogo que reciben los clientes.'],
+  informes: ['Informes internos', 'Avisos sobre la calidad de la atención: respuestas lentas, quejas y temas delicados.', ['Filtrar por tema, gravedad u operador', 'Abrir el chat de cada aviso', 'Ver el resumen por operador'], 'No se le escribe a ningún cliente.'],
+  diagnostics: ['Registro de errores', 'Cómo están las conexiones del CRM y qué falló en cada equipo.', ['Ver si hay internet, avisos en vivo y mensajes', 'Cambiar entre todos los equipos y este navegador', 'Descargar el diagnóstico para enviarlo a soporte'], 'Solo sirve para mirar: no cambia nada del CRM.'],
 };
+// Pantallas con video grabado en ayudas/. A las demás no se les pide: antes daban un 404 por cada ayuda abierta.
+const AYUDAS_CON_VIDEO = new Set(['agenda','anuncios','campanas','canales','config','conversations','dashboard','estados','funnel','hoy','limpieza','planning','plantillas','poscustomers','prospecting','reminders','satisfaccion']);
 // Ayuda tipo Photoshop (12/10): al dejar el cursor quieto sobre una OPCION DEL MENU (o sobre el «?» de la pantalla) sale una tarjeta oscura con el video de la
 // accion arriba y debajo su nombre, una definicion corta, «Mas informacion» y «Ver video rapido» (el mismo video en grande). Si no hay video, no se enseña un hueco.
-function fuentesDeAyuda(id){ return '<source src="ayudas/' + id + '.webm?v=545" type="video/webm"><source src="ayudas/' + id + '.mp4" type="video/mp4">'; }
+function fuentesDeAyuda(id){ return !AYUDAS_CON_VIDEO.has(id) ? '' : '<source src="ayudas/' + id + '.webm?v=545" type="video/webm"><source src="ayudas/' + id + '.mp4" type="video/mp4">'; }
 function abreVideoAyuda(id){
   const a = AYUDAS[id]; if (!a) return;
   const m = abreModal('<div class="mtapa"><b>' + esc(a[0]) + '</b><span class="mod-nota">Así se usa, paso a paso</span><button class="cerrarm" data-cerrar>×</button></div>'
@@ -31344,7 +31385,7 @@ function abreVideoAyuda(id){
     const v = pop.querySelector('video'), ver = pop.querySelector('#ayudaVer');
     v.innerHTML = fuentesDeAyuda(id);
     v.onloadeddata = () => { v.hidden = false; ver.hidden = false; v.play().catch(() => {}); posiciona(ancla, lado); };
-    v.lastElementChild.onerror = () => { v.hidden = true; ver.hidden = true; };
+    if (v.lastElementChild) v.lastElementChild.onerror = () => { v.hidden = true; ver.hidden = true; };
     pop.querySelector('#ayudaMas').onclick = ev => { const d = pop.querySelector('#ayudaDetalle'); d.hidden = !d.hidden; ev.currentTarget.textContent = d.hidden ? 'Más información' : 'Menos información'; posiciona(ancla, lado); };
     ver.onclick = () => { cierra(); abreVideoAyuda(id); };
     pop.hidden = false; if (btn) btn.setAttribute('aria-expanded', btn === ancla ? 'true' : 'false');
@@ -31436,7 +31477,7 @@ onAuthStateChanged(auth, async u => {
   detieneAgendaCajaCrmWeb();
   detieneOtrasRedesCrmWeb();
   if (!u) {
-    colaSrv.reinicia();
+    colaSrv.reinicia(); facturaSrv.reinicia();
     copiaDeConversaciones?.clear();
     juntaConversaciones.cancela(); MSGS_RECIENTES.vacia(); BORRADORES.olvida();
     rosterCrmWeb = null;
@@ -31476,7 +31517,7 @@ onAuthStateChanged(auth, async u => {
         : 'No tienes acceso a esta sucursal. Solicita a un administrador que revise tus permisos.';
     err.classList.add('on');
     ROL_ACTUAL = ''; pintaMenu();
-    colaSrv.reinicia();
+    colaSrv.reinicia(); facturaSrv.reinicia();
     return;
   }
   $('errorAcceso').classList.remove('on');

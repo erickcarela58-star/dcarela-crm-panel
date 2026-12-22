@@ -555,9 +555,9 @@ test('Hoy monta la cola, ya no marca los viejos en bloque y no pide campos nuevo
   assert.equal(campos.length, 98);
 });
 
-test('la versión v552 es la misma en el archivo y en la página', () => {
+test('la versión v553 es la misma en el archivo y en la página', () => {
   const { version } = JSON.parse(readFileSync(new URL('../app-version.json', import.meta.url), 'utf8'));
-  assert.match(version, /-v552-/);
+  assert.match(version, /-v553-/);
   assert.ok(html.includes("const VERSION_CARGADA = '" + version + "'"));
   assert.match(html, /bot-view\.mjs\?v=549/);
   assert.match(html, /cola-view\.css\?v=549/);
