@@ -1929,6 +1929,7 @@ a.ayuda{color:var(--enlace)}
 #atnPend{min-height:0;overflow-y:auto}
 #atnCharla{display:flex;flex:1;flex-direction:column;min-height:0}
 #atnPend[hidden],#atnCharla[hidden]{display:none}
+.atn-grupo{margin:0;padding:12px 16px 4px;font-size:13px;font-weight:600;color:var(--mut)}
 .atn-vacio{padding:22px 16px;font-size:14px;color:var(--mut)}
 .asi-cuerpo{position:relative;flex:1;min-height:0;overflow-y:auto;padding:14px 14px 18px;overscroll-behavior:contain}
 .asi-yo,.asi-el{width:fit-content;max-width:88%;margin:0 0 10px;padding:9px 13px;border-radius:var(--r2);font-size:14px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
@@ -1969,6 +1970,9 @@ button.asi-linea:hover{color:var(--fg)}
 .asi-atajos{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
 .asi-atajos button{min-height:36px;padding:6px 12px;border:1px solid var(--line2);border-radius:var(--r);font-size:13px;text-align:left}
 .asi-atajos button:hover{background:var(--hover)}
+.asi-accion{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:10px 0 14px}
+.asi-accion .asi-nota{flex:1 1 200px;margin:0}
+.asi-accion button{flex:none;min-height:36px}
 .asi-aviso{flex:none;margin:0;padding:8px 14px;border-top:1px solid var(--line);font-size:13px;line-height:1.4}
 .asi-pide{flex:none;display:flex;align-items:flex-end;gap:8px;padding:10px;border-top:1px solid var(--line)}
 .asi-pide textarea{flex:1;min-width:0;height:62px;padding:9px 12px;border:1px solid var(--line2);border-radius:var(--r2);background:var(--panel);color:var(--fg);font:inherit;font-size:14px;line-height:1.45;resize:none}
@@ -3937,7 +3941,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
 <link rel="stylesheet" href="./crm-rediseno.css?v=554">
 <link rel="stylesheet" href="./crm-chat.css?v=558">
-<link rel="stylesheet" href="./config-view.css?v=513">
+<link rel="stylesheet" href="./config-view.css?v=561">
 <link rel="stylesheet" href="./factura-envio.css?v=554">
 <!-- Capa «Erikc Premium» (estética, tema claro y oscuro). Quitar estas tres líneas devuelve el aspecto anterior. -->
 <link rel="preload" href="./fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
@@ -4034,9 +4038,9 @@ import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc,
 import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
 import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=553';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
-import { createBotView } from './bot-view.mjs?v=558';
-import { createColaView } from './cola-view.mjs?v=549';
-import { createConfigView } from './config-view.mjs?v=513';
+import { createBotView } from './bot-view.mjs?v=561';
+import { createColaView } from './cola-view.mjs?v=561';
+import { createConfigView } from './config-view.mjs?v=561';
 import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=554';
 import { createClienteContacto, nuevoPedido } from './cliente-contacto.mjs?v=554';
 import { createPromociones, createPreferenciaPromo } from './promociones.mjs?v=554';
@@ -4050,8 +4054,8 @@ import { creaMiniaturas } from './contenido-minis.mjs?v=524';
 import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja, PRECIO_VIGENTE, sigueViva, textoParaLaCaja, tieneGemela } from './cotiza-caja.mjs?v=554';
 import { creaCanales } from './canales-view.mjs?v=529';
 import { creaPublicador, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePermiso, permisoAnotado } from './estados-publica.mjs?v=553';
-import { comoQuedo, pendientesDelBuzon } from './buzon-view.mjs?v=555';
-import { createAsistente } from './asistente-view.mjs?v=559';
+import { comoQuedo, pendientesDelBuzon } from './buzon-view.mjs?v=561';
+import { createAsistente } from './asistente-view.mjs?v=561';
 import { leeEntrega, pasoDelChat, preguntaDe, nombrePaso, sesionesPorCerrar, entregaVencida, desconocePasos, esPasoConfirmado, textoSaldo } from './sesion-pasos-view.mjs?v=553';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=542';
@@ -4955,6 +4959,29 @@ function parchaFichaCrmWeb(id, cuerpo, r){
   const datos = {...previo.data(), ...campos};
   actual.rows.set(id, {id, data:() => datos});
 }
+// «Ya los atendí» y «Deshacer» cambian fichas sin que esta página sepa sus valores: se vuelven a leer las que no llegan solas, con la otra línea de cada persona.
+const ATENDIDOS_VISTOS = { uid:null, claves:new Set() };
+function atendidosPorReleer(propuestas){
+  const uid = auth.currentUser?.uid, nuevas = [], primera = ATENDIDOS_VISTOS.uid !== uid;
+  if (primera) Object.assign(ATENDIDOS_VISTOS, { uid, claves:new Set() });
+  for (const p of propuestas || []) {
+    const clave = p.id + '|' + (p.datos?.deshecho_at || p.datos?.marcado_at || '');
+    if (p.tipo !== 'atendidos' || p.estado !== 'hecha' || ATENDIDOS_VISTOS.claves.has(clave)) continue;
+    ATENDIDOS_VISTOS.claves.add(clave);
+    if (!primera) nuevas.push(...(p.datos?.deshecho_at ? p.datos.devueltos : p.datos?.marcados) || []);
+  }
+  return nuevas.map(c => c.id);
+}
+async function releeFichasCrmWeb(ids){
+  const actual = rosterCrmWeb, uid = auth.currentUser?.uid;
+  if (!ids.length || !actual || actual.uid !== uid) return;
+  const telefonos = new Set(ids.map(id => actual.rows.get(id)?.data().wa_phone).filter(Boolean));
+  const fichas = [...actual.rows.values()].filter(x => !actual.recientes.has(x.id) && (ids.includes(x.id) || telefonos.has(x.data().wa_phone)));
+  const leidas = await Promise.all(fichas.map(x => getDoc(doc(db, 'crm_conversations', x.id)).catch(() => null)));
+  if (rosterCrmWeb !== actual || auth.currentUser?.uid !== uid) return;
+  for (const ficha of leidas) if (ficha?.exists()) actual.rows.set(ficha.id, ficha);
+  if (fichas.length) aplicaPadronCrmWeb(actual, {fromCache:!convsDesdeServidor}, 'en vivo');
+}
 function aplicaPendientesCrmWeb(s){
   if (s?.metadata?.fromCache === true || !auth.currentUser) return;
   const actual = padronCrmWeb();
@@ -5291,7 +5318,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-22-crm-v560-entregas';
+const VERSION_CARGADA = '2026-12-22-crm-v561-atendidos';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5565,6 +5592,7 @@ function filasDelBuzon(){
 const veSugerencias = () => ROL_ACTUAL === 'admin' && NEGOCIO === NEGOCIO_PRINCIPAL && vistaHabilitada('bot');
 function ponSugerencias(datos){
   SUG.lista = datos?.propuestas || []; SUG.leido = Date.now();
+  void releeFichasCrmWeb(atendidosPorReleer(SUG.lista));
   ASISTENTE.recibe(datos);
   pintaAtencion();
 }
@@ -5591,6 +5619,12 @@ function pintaAtencion(){
   if (atnPendiente) return;
   atnPendiente = true;
   queueMicrotask(() => { atnPendiente = false; dibujaAtencion(); });
+}
+// Las fechas sin confirmar van juntas y con su nombre; lo que sigue se separa para que no parezca del mismo grupo.
+function tituloDelBuzon(x, anterior, filas){
+  const fecha = f => f?.razones[0].tipo === 'fecha';
+  if (fecha(x)) return fecha(anterior) ? '' : '<h2 class="atn-grupo">Fechas por confirmar · ' + filas.filter(fecha).length + '</h2>';
+  return fecha(anterior) ? '<h2 class="atn-grupo">Otros pendientes</h2>' : '';
 }
 function filaDelBuzon(x){
   const tiene = tipo => x.razones.some(r => r.tipo === tipo), boton = (op, texto) => '<button type="button" data-atn="' + op + '">' + texto + '</button>';
@@ -5623,7 +5657,7 @@ function dibujaAtencion(){
     if (!suya) b.textContent = n ? 'Pendientes · ' + n : 'Pendientes';
   });
   if (lista.hidden || charla) return;   // la lista se arma al verla
-  const html = (n ? '' : '<p class="atn-vacio">No hay nada pendiente.</p>') + filas.slice(0, buzonTope).map(filaDelBuzon).join('')
+  const html = (n ? '' : '<p class="atn-vacio">No hay nada pendiente.</p>') + filas.slice(0, buzonTope).map((x, i, todas) => tituloDelBuzon(x, todas[i - 1], filas) + filaDelBuzon(x)).join('')
     + (n > buzonTope ? '<button type="button" class="atn-mas" data-atn-mas>Ver ' + Math.min(BUZON_TANDA, n - buzonTope) + ' más de ' + (n - buzonTope) + '</button>' : '');
   const pend = $('atnPend');
   if (html === buzonHtml && pend.childElementCount) return;

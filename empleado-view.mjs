@@ -11,6 +11,7 @@ const TIPOS = Object.freeze({
   colaboracion: { grupo:'Colaboraciones', aprobar:'Crear flyer', siempre:'Prepara flyers en colaboración con sus otras cuentas de Instagram. Le pide permiso siempre.' },
   segmento: { grupo:'Segmentos', aprobar:'Poner etiqueta', solo:'Pondrá etiquetas a grupos de clientes.' },
   cierre: { grupo:'Ordenar chats', aprobar:'Cerrar chat', siempre:'Cierra o pone en espera los chats que ya no necesitan respuesta. Le pide permiso siempre.' },
+  atendidos: { grupo:'Chats que ya atendió', aprobar:'Marcar atendidos', siempre:'Marca como atendidos los chats que usted diga que ya atendió. Vuelven solos si el cliente escribe.' },
   tarea: { grupo:'Tareas del equipo', aprobar:'Crear tarea', solo:'Creará tareas para el equipo.' },
 });
 const EN_PRESENTE = Object.freeze({ Le:'Le', Enviará:'Envía', Publicará:'Publica', Guardará:'Guarda', Pondrá:'Pone', Creará:'Crea' });
@@ -33,6 +34,8 @@ const enQueRedes = d => [['instagram', 'Instagram'], ['facebook', 'Facebook']].f
 const LINEA = Object.freeze({ web:'WhatsApp Web', oficial:'WhatsApp oficial' });
 const LARGO_ENCARGO = 600, LARGO_INDICACIONES = 1500;
 const cuando = v => v ? new Date(v).toLocaleString('es-DO', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }) : '';
+// Una fecha sin hora que valga la pena decir: el día en que un chat en espera vuelve a la vista.
+const dia = v => Number.isFinite(Date.parse(v || '')) ? new Date(v).toLocaleDateString('es-DO', { timeZone:'America/Santo_Domingo', weekday:'long', day:'numeric', month:'long' }) : '';
 const dinero = (n, moneda) => String(moneda || '').replace(/[^A-Z]/g, '') + ' ' + Number(n || 0).toFixed(2);
 const dolares = n => 'US$' + Number(n || 0).toFixed(2);
 
@@ -52,6 +55,12 @@ function pintaPieza(d, esc) {
     + '<p class="emp-dato">' + esc([CANAL[d.canal] || d.canal, FORMATO[d.formato] || d.formato, cuandoSale(d)].filter(Boolean).join(' · ')) + '</p>'
     + '<p class="emp-dato"><button type="button" class="emp-enlace" data-emp-flyer>Ver imagen</button></p>';
 }
+// A quiénes se marcará: cada nombre abre su chat, por si hay que mirarlo antes.
+function pintaAtendidos(d, esc) {
+  const chats = (Array.isArray(d.chats) ? d.chats : []).filter(c => c?.id);
+  return '<p class="emp-dato">' + chats.map(c => '<button type="button" class="emp-enlace" data-emp-chat="' + esc(c.id) + '">' + esc(c.nombre || 'Sin nombre') + '</button>').join(' · ') + '</p>'
+    + '<p class="emp-dato">Salen de los que esperan respuesta y vuelven solos si escriben otra vez.</p>';
+}
 function detalle(p, esc) {
   const d = p.datos;
   if (p.tipo === 'mensaje') return (d.dijo ? '<p class="emp-dijo">Último mensaje: «' + esc(d.dijo) + '»</p>' : '')
@@ -67,7 +76,8 @@ function detalle(p, esc) {
   if (p.tipo === 'pieza') return pintaPieza(d, esc);
   if (p.tipo === 'colaboracion') return '<p class="emp-dato">Con ' + esc(seguidos((d.cuentas || []).map(c => '@' + String(c).replace(/^@/, '')))) + '</p><p class="emp-dato">Queda en el Planificador para que usted lo apruebe. No se publica.</p>';
   if (p.tipo === 'segmento') return '<p class="emp-dato">' + cuantos(d.personas) + ' con la etiqueta «' + esc(d.etiqueta) + '»</p>';
-  if (p.tipo === 'cierre') return '<p class="emp-texto">' + esc(d.nota) + '</p><p class="emp-dato">Vuelve solo si el cliente escribe · <button type="button" class="emp-enlace" data-emp-chat="' + esc(d.conversacion) + '">Abrir chat</button></p>';
+  if (p.tipo === 'atendidos') return pintaAtendidos(d, esc);
+  if (p.tipo === 'cierre') return '<p class="emp-texto">' + esc(d.nota) + '</p><p class="emp-dato">' + (d.como === 'espera' && dia(d.regreso_at) ? 'Vuelve el ' + esc(dia(d.regreso_at)) + ', o antes si el cliente escribe · ' : 'Vuelve solo si el cliente escribe · ') + '<button type="button" class="emp-enlace" data-emp-chat="' + esc(d.conversacion) + '">Abrir chat</button></p>';
   if (!TIPOS[p.tipo]) return '';
   return (d.detalle ? '<p class="emp-texto">' + esc(d.detalle) + '</p>' : '') + '<p class="emp-dato">Para el ' + esc(d.fecha) + '</p>';
 }
@@ -107,11 +117,14 @@ export async function traeFlyer(boton, { llama, avisa }) {
   Object.assign(img, { className:'emp-flyer', alt:'Imagen de la propuesta', src: r.imagen });
   boton.closest('p').before(img); boton.remove();
 }
+// «Ya los atendí» se puede deshacer mientras nadie haya cambiado esos chats; el servidor lo dice.
+export const pintaDeshacer = (p, esc) => p.tipo === 'atendidos' && p.estado === 'hecha' && p.datos?.se_puede_deshacer === true
+  ? '<button type="button" class="btn-linea" data-emp-deshace="' + esc(p.id) + '" aria-label="Deshacer: ' + esc(p.titulo) + '">Deshacer</button>' : '';
 const avanceDe = a => a.enviados + ' de ' + a.total + ' enviados' + (a.omitidos ? ' · ' + a.omitidos + ' sin enviar' : '') + (a.faltan ? ' · faltan ' + a.faltan : '');
 function pintaHecha(p, esc) {
   const a = p.datos.avance;
   return '<li class="emp-hecha"><b>' + esc(p.titulo) + '</b><span>' + (p.solo ? '<i class="chip medio">decidió solo</i> ' : '') + esc(a ? avanceDe(a) : p.resultado || 'Haciéndose…') + '</span><time>' + esc(cuando(p.decidida_at)) + '</time>'
-    + (a?.faltan ? '<button type="button" class="btn-linea" data-emp-detiene="' + esc(p.id) + '">Detener</button>' : '') + '</li>';
+    + (a?.faltan ? '<button type="button" class="btn-linea" data-emp-detiene="' + esc(p.id) + '">Detener</button>' : '') + pintaDeshacer(p, esc) + '</li>';
 }
 function pintaAutonomia(datos, esc) {
   return '<section class="bot-linea emp-grupo emp-autonomia"><header><div><h2>Qué puede decidir solo</h2></div></header><ul>'
@@ -194,6 +207,7 @@ export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible,
         if ('empFlyer' in b.dataset) return void traeFlyer(b, { llama, avisa });
         if (b.dataset.empSolo) return void autonomia(b.dataset.empSolo, b.dataset.empValor === 'true');
         if (b.dataset.empDetiene) return void pide({ operation:'detiene', id: b.dataset.empDetiene }, 'Campaña detenida.');
+        if (b.dataset.empDeshace) return void pide({ operation:'deshace', id: b.dataset.empDeshace }, 'Esos chats volvieron a como estaban.');
         if (b.dataset.empDecide) return void decide(b);
         if ('empReintenta' in b.dataset) void carga();
       });

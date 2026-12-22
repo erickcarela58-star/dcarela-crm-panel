@@ -8,9 +8,13 @@ export const BANDEJAS = Object.freeze({
   recuperar: ['Cerrados por silencio', 'Se cerraron solos; no dijeron que no.'],
 });
 export const APARTADOS = Object.freeze({
+  por_confirmar: 'Fechas por confirmar',
   con_cita: 'Con cita', al_dia: 'Al día', acuses: 'Solo un «ok»', atendido: 'Atendidos', cerrado: 'Cerrados', fuera: 'No son clientes',
   omitidos_sin_respuesta: 'Omitidos sin respuesta', descartado_sistema_anterior: 'De los cerrados, por el sistema anterior',
 });
+// Un servidor anterior no manda estas cifras: entonces el grupo no sale.
+export const SI_LLEGA = Object.freeze(['por_confirmar']);
+export const NOTA_APARTADO = Object.freeze({ por_confirmar: 'Apartadas de hoy en adelante y sin confirmar. También están en «Con cita».' });
 // El descarte del sistema anterior va dentro de «Cerrados»: aparte solo se cuenta.
 export const SIN_LISTA = Object.freeze(['descartado_sistema_anterior']);
 export const CHIPS = Object.freeze({

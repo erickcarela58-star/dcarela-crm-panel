@@ -1,10 +1,10 @@
 // La cola de seguimiento del servidor dentro de «Hoy». En SOMBRA: lee, abre chats, marca como atendido y pospone.
 // No manda nada a nadie. Si el servidor no la tiene (o falla), «Hoy» sigue con su vista local y se dice por qué.
-import { clasificaFallo, fechaDentroDe, seguimientoEl } from './cola-textos.mjs?v=549';
-import { pintaResumen, sinOcultas, cuentaEnContador } from './cola-pintado.mjs?v=549';
-import { pintaSombra } from './cola-sombra.mjs?v=549';
+import { clasificaFallo, fechaDentroDe, seguimientoEl } from './cola-textos.mjs?v=561';
+import { pintaResumen, sinOcultas, cuentaEnContador } from './cola-pintado.mjs?v=561';
+import { pintaSombra } from './cola-sombra.mjs?v=561';
 
-export { pintaResumen, pintaVigilancia } from './cola-pintado.mjs?v=549';
+export { pintaResumen, pintaVigilancia } from './cola-pintado.mjs?v=561';
 export { pintaSombra };
 
 const REFRESCO_MS = 120_000;           // cuida el cupo de Cloudflare

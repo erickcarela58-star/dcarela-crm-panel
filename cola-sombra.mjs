@@ -1,5 +1,5 @@
 // Seguimiento en SOMBRA: a quién tocaría seguir, cuándo y con qué texto. El panel solo lo enseña: abrir el chat o copiar el texto.
-import { LINEAS, MOTIVOS, rotulo, legible, numero, cuando } from './cola-textos.mjs?v=549';
+import { LINEAS, MOTIVOS, rotulo, legible, numero, cuando } from './cola-textos.mjs?v=561';
 
 const MUESTRA = 'Muestra de estilo. No se envió. El texto real se redactaría de nuevo.';
 const SIN_MUESTRA = Object.freeze({

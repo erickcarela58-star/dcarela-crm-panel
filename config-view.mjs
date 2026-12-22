@@ -7,6 +7,12 @@ const SECCIONES = Object.freeze([
 const DIAS = Object.freeze([['lv', 'Lunes a viernes'], ['sab', 'Sábados y feriados'], ['dom', 'Domingos']]);
 const LINEAS = Object.freeze({ oficial:'WhatsApp oficial', web:'WhatsApp Web' });
 const MODOS = Object.freeze([['off', 'Apagado'], ['prueba', 'Prueba'], ['active', 'Encendido']]);
+const RELEVOS = Object.freeze([['off', 'Apagado'], ['sombra', 'En sombra'], ['active', 'Encendido']]);
+const QUE_HACE_RELEVO = Object.freeze({
+  off: 'Apagado no cambia cómo trabaja el bot.', sombra: 'Anota lo que haría y no envía nada.',
+  active: 'El bot saluda, el agente con Claude sigue el hilo y lo delicado pasa a una persona.',
+});
+const CASI_NADA_USD = 0.01;
 const LIMITES = Object.freeze([
   ['send_min_sec', 'Espera mínima entre envíos', 'segundos'], ['send_max_sec', 'Espera máxima entre envíos', 'segundos'],
   ['long_pause_every', 'Pausa larga cada', 'envíos'], ['long_pause_sec', 'Duración de la pausa larga', 'segundos'],
@@ -26,13 +32,53 @@ export function horarioCon(horario, dia, cambio) {
   return { ...horario, [dia]: [cambio.abre ?? abre, cambio.cierra ?? cierra] };
 }
 
+const creaFila = esc => (nombre, nota, control, extra = '') => '<div class="cf-fila' + extra + '"><div class="cf-que"><b>' + esc(nombre) + '</b>'
+  + (nota ? '<span>' + esc(nota) + '</span>' : '') + '</div><div class="cf-control">' + control + '</div></div>';
+
+/* Atención por turnos: el bot gratuito, el agente y la persona. Es aparte del modo de cada línea y sin dato se da por apagada. */
+export function relevoDe(bot, linea) {
+  const puesto = bot?.lineas?.[linea]?.relevo;
+  return { puesto: Object.hasOwn(QUE_HACE_RELEVO, puesto) ? puesto : 'off', disponible: Object.hasOwn(QUE_HACE_RELEVO, puesto) };
+}
+function notaRelevo(bot, linea) {
+  const { puesto, disponible } = relevoDe(bot, linea), modo = bot.lineas[linea].modo;
+  if (!disponible) return 'El servidor todavía no la tiene instalada.';
+  if (puesto === 'off') return QUE_HACE_RELEVO.off + (linea === 'oficial' && bot.nube?.relevo && bot.nube.relevo !== 'off' ? ' Cloudflare todavía no lo ha apagado.' : '');
+  return QUE_HACE_RELEVO[puesto] + (modo === 'off' ? ' Ahora no hace nada: el bot de esta línea está apagado.' : modo === 'prueba' ? ' El bot está en prueba: solo atiende su chat.' : '')
+    + (linea === 'oficial' && bot.nube?.relevo !== puesto ? ' Cloudflare todavía no ha aplicado el cambio.' : '');
+}
+export function pintaRelevo(bot, esc) {
+  return Object.entries(LINEAS).map(([linea, nombre]) => {
+    const { puesto, disponible } = relevoDe(bot, linea);
+    return creaFila(esc)('Atención por turnos en ' + nombre, notaRelevo(bot, linea), '<div class="segmento" role="group" aria-label="Atención por turnos en ' + nombre + '">'
+      + RELEVOS.map(([valor, t]) => '<button type="button" data-relevo="' + valor + '" data-relevo-linea="' + linea + '" aria-pressed="' + (puesto === valor) + '"' + (puesto === valor ? ' class="on"' : '')
+        + (bot.puedeCambiar && disponible ? '' : ' disabled') + '>' + t + '</button>').join('') + '</div>', ' cf-turnos');
+  }).join('');
+}
+const dolares = n => 'US$' + (Number(n) || 0).toFixed(2);
+function hoyDeLaBolsa(b) {
+  const libre = Number(b.libre) || 0;
+  if (libre < CASI_NADA_USD) return b.vuelve === 'mes' ? 'Sin saldo para Claude hasta el día 1.' : 'Se acabó lo de hoy. Claude vuelve mañana.';
+  const presta = libre > (Number(b.cupoHoy) || 0) - (Number(b.gastadoHoy) || 0) + CASI_NADA_USD;
+  return 'Hoy gastó ' + dolares(b.gastadoHoy) + ' y puede gastar ' + dolares(libre) + ' más' + (presta ? ', contando lo que le prestan las demás.' : '.');
+}
+// El reparto lo fija el servidor: aquí solo se mira. `gasto`: null sin permiso o sin pedir, {error} si no se pudo leer.
+export function pintaPresupuesto(gasto, esc) {
+  if (!gasto) return '';
+  const titulo = '<h3>Presupuesto de Claude por parte</h3>';
+  if (!gasto.bolsas) return titulo + '<p class="cf-nota" role="status">' + esc(gasto.error || 'Sin respuesta del servidor.') + ' <button type="button" class="btn-linea" data-cf-gasto-otra>Reintentar</button></p>';
+  const fila = creaFila(esc), mes = (usado, tope) => '<i>' + dolares(usado) + ' de ' + dolares(tope) + ' al mes</i>';
+  return titulo + '<p class="cf-nota">Cada parte se reparte por día. Al acabarse, sigue la inteligencia gratuita o lo ve una persona.</p>'
+    + Object.values(gasto.bolsas).map(b => fila(b.nombre, hoyDeLaBolsa(b), mes(b.gastadoMes, b.topeMes))).join('')
+    + fila('Total', 'Todo lo que usa Claude, con un margen para lo que se pase.', mes(gasto.usdMes, gasto.topeUsd));
+}
+
 export function createConfigView(d) {
   const { esc, llama, avisa, confirma } = d;
   let raiz = null, seccion = 'atencion', busca = '', datos = null, turno = 0;
   try { seccion = localStorage.getItem('crm_cfg_cat') || seccion; } catch (e) {}
 
-  const fila = (nombre, nota, control, extra = '') => '<div class="cf-fila' + extra + '"><div class="cf-que"><b>' + esc(nombre) + '</b>'
-    + (nota ? '<span>' + esc(nota) + '</span>' : '') + '</div><div class="cf-control">' + control + '</div></div>';
+  const fila = creaFila(esc);
   const bloque = (id, titulo, cuerpo) => '<section class="cf-sec" data-sec="' + id + '"><h2>' + esc(titulo) + '</h2>' + cuerpo + '</section>';
   const no = () => datos.ajustes?.puedeCambiar ? '' : ' disabled';
   const numero = (clave, rango, unidad) => '<input type="number" inputmode="numeric" data-aj="' + clave + '" min="' + rango[0] + '" max="' + rango[1]
@@ -49,8 +95,9 @@ export function createConfigView(d) {
     const modos = !bot ? sinDatos('el estado del bot') : Object.entries(LINEAS).map(([clave, nombre]) => fila('Bot en ' + nombre,
       clave === 'oficial' ? 'Atiende aunque las PC estén apagadas.' : 'Necesita las PC SERVICIOS y ERICK encendidas.',
       '<div class="segmento" role="group" aria-label="Bot en ' + nombre + '">' + MODOS.map(([modo, t]) => '<button type="button" data-linea="' + clave + '" data-modo="' + modo + '"'
-        + ' aria-pressed="' + (bot.lineas[clave].modo === modo) + '"' + (bot.lineas[clave].modo === modo ? ' class="on"' : '') + (bot.puedeCambiar ? '' : ' disabled') + '>' + t + '</button>').join('') + '</div>')).join('');
-    if (!a) return modos + sinDatos('el horario y las reglas');
+        + ' aria-pressed="' + (bot.lineas[clave].modo === modo) + '"' + (bot.lineas[clave].modo === modo ? ' class="on"' : '') + (bot.puedeCambiar ? '' : ' disabled') + '>' + t + '</button>').join('') + '</div>')).join('') + pintaRelevo(bot, esc);
+    const presupuesto = '<div data-cf-gasto>' + pintaPresupuesto(datos.gasto, esc) + '</div>';
+    if (!a) return modos + sinDatos('el horario y las reglas') + presupuesto;
     const h = a.valores.horario, l = a.limites;
     return modos
       + DIAS.map(([dia, nombre]) => fila(nombre, '', (dia === 'lv' ? '' : '<label class="cf-abierto"><input type="checkbox" data-dia="' + dia + '" data-campo="abierto"' + (h[dia] ? ' checked' : '') + no() + '> Abierto</label>')
@@ -62,7 +109,8 @@ export function createConfigView(d) {
       + fila('Vuelve a atender un chat', 'Después del último mensaje del equipo.', numero('retoma_min', l.retoma_min, 'minutos'))
       + fila('Respuestas por chat al día', '', numero('max_dia', l.max_dia, 'como máximo'))
       + fila('Tope de Claude en el oficial', 'Al llegar, solo da respuestas fijas.', numero('tope_oficial', l.tope, 'US$ al mes'))
-      + fila('Tope de Claude en WhatsApp Web', '', numero('tope_web', l.tope, 'US$ al mes'));
+      + fila('Tope de Claude en WhatsApp Web', '', numero('tope_web', l.tope, 'US$ al mes'))
+      + presupuesto;
   }
   function automatico() {
     const a = datos.ajustes;
@@ -104,7 +152,7 @@ export function createConfigView(d) {
     raiz.querySelectorAll('.cf-sec').forEach(s => {
       let hay = false;
       s.querySelectorAll('.cf-fila').forEach(f => { const ver = !q || sinAcentos(f.textContent).includes(q); f.hidden = !ver; hay = hay || ver; });
-      s.querySelectorAll(':scope > h3, :scope > .cf-nota').forEach(x => { x.hidden = !!q; });
+      s.querySelectorAll(':scope > h3, :scope > .cf-nota, [data-cf-gasto] > h3, [data-cf-gasto] > .cf-nota').forEach(x => { x.hidden = !!q; });
       s.hidden = q ? !(hay || sinAcentos(s.querySelector('h2').textContent).includes(q)) : s.dataset.sec !== seccion;
     });
     raiz.querySelectorAll('[data-cf-sec]').forEach(b => { const on = !q && b.dataset.cfSec === seccion; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
@@ -134,9 +182,18 @@ export function createConfigView(d) {
       llama({ action:'crmAjustes', operation:'lee' }), llama({ action:'crmBot', operation:'status' }), llama({ action:'bridgeLimits', operation:'get' }),
     ]);
     if (mio !== turno) return;
-    datos = { ajustes:ajustes?.ok ? ajustes : null, bot:bot?.ok ? bot : null, limites:limites?.ok ? limites.limites : null };
+    datos = { ajustes:ajustes?.ok ? ajustes : null, bot:bot?.ok ? bot : null, limites:limites?.ok ? limites.limites : null, gasto:null };
     if (ajustes?.ok) d.aplica(ajustes.valores);
     pinta();
+    if (datos.bot?.puedeCambiar) await cargaGasto(mio);
+  }
+  // Aparte y sin estorbar: solo cambia su trozo, para no tocar lo que se esté escribiendo en otro ajuste.
+  async function cargaGasto(mio = turno) {
+    const r = await llama({ action:'crmEmpleado', operation:'gasto' }).catch(() => null);
+    if (mio !== turno) return;
+    datos.gasto = r?.ok && r.bolsas ? r : r?.status === 403 ? null : { error:'No se pudo leer el presupuesto. ' + (r?.ok ? 'El servidor todavía no lo reparte por parte.' : r?.error || 'Sin respuesta del servidor.') };
+    raiz.querySelector('[data-cf-gasto]').innerHTML = pintaPresupuesto(datos.gasto, esc);
+    filtra();
   }
   async function guarda(cambios, secciones) {
     const r = await llama({ action:'crmAjustes', operation:'guarda', cambios });
@@ -173,6 +230,22 @@ export function createConfigView(d) {
     avisa(r?.ok ? 'Cambio guardado' : 'No se pudo cambiar', r?.ok ? '' : r?.error || 'Sin respuesta del servidor.');
   }
 
+  // El relevo es aparte del modo: esto nunca enciende ni apaga la línea.
+  async function relevo(boton) {
+    const linea = boton.dataset.relevoLinea, nuevo = boton.dataset.relevo;
+    if (relevoDe(datos.bot, linea).puesto === nuevo) return;
+    if (nuevo === 'active' && !await confirma('El bot y el agente con Claude contestarán a clientes reales por ' + LINEAS[linea] + '.'
+      + (datos.bot.lineas[linea].modo === 'off' ? ' Ahora esa línea está apagada: no harán nada hasta que la encienda.' : '') + '\n\n¿Encender la atención por turnos?', { si:'Encender' })) return;
+    raiz.querySelectorAll('[data-relevo]').forEach(b => { b.disabled = true; });
+    const r = await llama({ action:'crmBot', operation:'relevo', linea, relevo:nuevo }).catch(() => null);
+    // Sin confirmación no se sabe si quedó guardado: se vuelve a preguntar.
+    const estado = r?.ok ? r : await llama({ action:'crmBot', operation:'status' }).catch(() => null);
+    if (estado?.ok) datos.bot = estado;
+    repinta('atencion');
+    raiz.querySelector('[data-relevo-linea="' + linea + '"][aria-pressed="true"]')?.focus({ preventScroll:true });
+    avisa(r?.ok ? 'Cambio guardado' : 'No se pudo cambiar', r?.ok ? 'Atención por turnos en ' + LINEAS[linea] + ': ' + RELEVOS.find(x => x[0] === relevoDe(datos.bot, linea).puesto)[1].toLowerCase() + '.' : r?.error || 'Sin respuesta del servidor.');
+  }
+
   return function montaConfig() {
     if (!raiz) {
       raiz = d.hueco('config', '<div class="hoja cf-hoja"><header class="cf-cab"><h1>Configuración</h1><input type="search" data-cf-busca placeholder="Buscar un ajuste" autocomplete="off" aria-label="Buscar un ajuste"></header>'
@@ -188,6 +261,8 @@ export function createConfigView(d) {
         }
         if (b.dataset.cfIr) return d.ir(b.dataset.cfIr);
         if (b.dataset.modo) return void modo(b);
+        if (b.dataset.relevo) return void relevo(b);
+        if ('cfGastoOtra' in b.dataset) return void cargaGasto();
         if ('cfReintenta' in b.dataset) void carga();
       });
       raiz.addEventListener('change', ev => { if (datos) void cambia(ev); });

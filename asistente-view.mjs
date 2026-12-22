@@ -1,6 +1,6 @@
-// El asistente del dueño (v559): conversación, el trabajo del equipo a la vista y propuestas para aprobar sin salir de donde se está.
+// El asistente del dueño (v561): conversación, el trabajo del equipo a la vista y propuestas para aprobar sin salir de donde se está.
 // Nada llega a un cliente desde aquí sin pasar por las mismas confirmaciones de «Empleado digital».
-import { confirmaPropuesta, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=558';
+import { confirmaPropuesta, pintaDeshacer, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=561';
 import { enMs, pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
 
 const LARGO = 600, TURNOS = 6, CADA_ABIERTO_MS = 3000, CADA_CERRADO_MS = 12000, SEGUNDO_MS = 1000, AIRE = 12, NOTA = '\n\nRegistro del sistema:';
@@ -15,6 +15,7 @@ const ATAJOS = Object.freeze([
   { texto:'Ordene los chats que ya terminaron', equipo:true },
 ]);
 // La nota del servidor solo hace falta cuando el texto promete algo que no quedó guardado.
+const MAX_ATENDIDOS = 40;   // los que el servidor acepta de una vez
 const promete = t => /dej[éoó]|prepar|propuest|propuse|aprob/i.test(t);
 const limpia = t => String(t || '').replace(/\*\*/g, '').trim();
 const turnoVivo = datos => datos?.trabajando ? datos.turnos[0] : null;
@@ -32,16 +33,35 @@ function pintaRespuesta(turno, esc) {
     + (/no guardó ninguna/.test(nota || '') && promete(informe) ? '<p class="asi-nota">En esta respuesta no quedó guardada ninguna acción.</p>' : '')
     + pintaChats(turno.chats, esc);
 }
+// Lo que el dueño ya atendió por teléfono o en el local: un toque, sin más preguntas. El servidor dice a quiénes y si todavía falta marcarlos.
+function pintaOfrece(turno, esc) {
+  const o = turno.ofrece, n = o?.operacion === 'atendidos' && Array.isArray(o.ids) ? o.ids.length : 0;
+  return n ? '<div class="asi-accion"><button type="button" class="btn-linea" data-asi-atendidos="' + esc(o.turno) + '">' + esc(o.texto || 'Ya los atendí') + '</button><p class="asi-nota">'
+    + (n === 1 ? 'Sale de los que esperan y vuelve solo si escribe otra vez.' : 'Salen de los que esperan y vuelven solos si escriben otra vez.') + '</p></div>' : '';
+}
+// Lo último que se marcó va debajo de la lista a la que se refiere: la más reciente que nombra a esas personas y se vio antes de marcarlas.
+function marcadosPorTurno(datos) {
+  const por = new Map();
+  for (const p of datos.propuestas.filter(x => x.tipo === 'atendidos' && x.estado === 'hecha' && x.resultado)) {
+    const at = enMs(p.datos?.marcado_at || p.decidida_at), ids = (p.datos?.chats || []).map(c => c.id), previos = datos.turnos.slice(0, TURNOS).filter(t => enMs(t.inicio) <= at);
+    const turno = previos.find(t => ids.every(id => (t.chats || []).some(c => c.id === id))) || previos[0];
+    if (turno && !(por.get(turno.id)?.at >= at)) por.set(turno.id, { at, p });
+  }
+  return por;
+}
+const pintaMarcados = (p, esc) => '<div class="asi-accion"><p class="asi-nota">' + esc(p.resultado) + '</p>' + pintaDeshacer(p, esc) + '</div>';
 /* La charla en partes con nombre: al actualizar solo se cambia la que trae algo nuevo, y lo que se está leyendo o corrigiendo no se toca. */
 export function bloquesDeCharla(datos, esc, abiertos = new Map()) {
   if (!datos) return [{ clave:'espera', html:'<p class="asi-nota" role="status"><span class="cargando"></span> Abriendo…</p>' }];
-  const vivo = turnoVivo(datos), porAprobar = datos.propuestas.filter(p => p.estado === 'propuesta');
+  const vivo = turnoVivo(datos), porAprobar = datos.propuestas.filter(p => p.estado === 'propuesta'), marcados = marcadosPorTurno(datos);
   const charla = datos.turnos.slice(0, TURNOS).reverse().flatMap(t => {
-    const corre = t === vivo, proceso = pintaProceso(t, datos, { vivo:corre, abierto:abiertos.get(llaveDe(t.id, corre)) ?? corre }, esc);
+    const corre = t === vivo, marcado = marcados.get(t.id)?.p, ofrece = corre ? '' : pintaOfrece(t, esc), proceso = pintaProceso(t, datos, { vivo:corre, abierto:abiertos.get(llaveDe(t.id, corre)) ?? corre }, esc);
     return [
       { clave:'pide:' + t.id, html:t.encargo ? '<p class="asi-yo">' + esc(t.encargo) + '</p>' : '<p class="asi-nota">Revisión del día</p>' },
       ...(proceso ? [{ clave:'proceso:' + t.id, html:proceso }] : []),
       ...(corre ? [] : [{ clave:'dice:' + t.id, html:pintaRespuesta(t, esc) }]),
+      ...(marcado ? [{ clave:'marcados:' + t.id, html:pintaMarcados(marcado, esc) }] : []),
+      ...(ofrece ? [{ clave:'ofrece:' + t.id, html:ofrece }] : []),
     ];
   });
   const atajos = datos.trabajando ? [] : ATAJOS.filter(a => !a.equipo || datos.conEquipo);
@@ -119,7 +139,7 @@ export function createAsistente({ esc, llama, avisa, confirma, abreChat, alCambi
     const ancla = anclaDe(c), estaba = ancla ? ancla.offsetTop - c.scrollTop : 0;
     poneBloques(c, falla && !datos ? [{ clave:'falla', html:falla }] : bloquesDeCharla(datos, esc, abiertos), pintados);
     if (ancla?.isConnected) c.scrollTop = ancla.offsetTop - estaba;
-    c.querySelectorAll('[data-emp-decide]').forEach(b => { b.disabled = ocupado; });
+    c.querySelectorAll('[data-emp-decide],[data-asi-atendidos],[data-emp-deshace]').forEach(b => { b.disabled = ocupado; });
     ponHora();
   }
   // La última pregunta arriba y su respuesta debajo; las tarjetas siguen después.
@@ -161,6 +181,21 @@ export function createAsistente({ esc, llama, avisa, confirma, abreChat, alCambi
     if (aprobar && !await confirmaPropuesta(p, texto, datos, { avisa, confirma })) return;
     if (await pide({ operation:'decide', id:p.id, aprobar, ...(aprobar && p.tipo === 'mensaje' ? { texto } : {}) })) avisa('Listo', aprobar ? quePasa(p) + ': hecho.' : 'Propuesta descartada.');
   }
+  // Marcar o deshacer de un toque. Si no se pudo, se vuelve a preguntar: el botón puede haber quedado viejo.
+  async function marca(pedido, clave, dentro) {
+    const r = await pide(pedido);
+    if (!r) return consulta();
+    avisa('Listo', bloqueDe('marcados:' + clave)?.querySelector('.asi-nota')?.textContent || 'Hecho.');
+    if (abierto) cuerpo().querySelector(dentro)?.focus({ preventScroll:true });
+  }
+  function atendidos(boton) {
+    const o = datos.turnos.find(t => t.ofrece?.turno === boton.dataset.asiAtendidos)?.ofrece;
+    if (o) return marca({ operation:'atendidos', turno:o.turno, ids:o.ids.slice(0, MAX_ATENDIDOS) }, o.turno, '[data-asi-bloque="' + CSS.escape('marcados:' + o.turno) + '"] [data-emp-deshace]');
+  }
+  function deshace(boton) {
+    const turno = boton.closest('[data-asi-bloque]').dataset.asiBloque.slice('marcados:'.length);
+    return marca({ operation:'deshace', id:boton.dataset.empDeshace }, turno, '[data-asi-bloque="' + CSS.escape('ofrece:' + turno) + '"] [data-asi-atendidos]');
+  }
   // Se abre en el sitio, sin repintar: el botón tiene que seguir en la página cuando el clic llegue al documento.
   function despliega(boton) {
     const si = boton.getAttribute('aria-expanded') !== 'true', id = boton.dataset.asiAbre, c = cuerpo(), nodo = boton.closest('.asi-bloque'), pegada = nodo.offsetTop < c.scrollTop;
@@ -183,6 +218,8 @@ export function createAsistente({ esc, llama, avisa, confirma, abreChat, alCambi
         if ('asiReintenta' in b.dataset) return void consulta();
         if (b.dataset.empChat) return abreChat(b.dataset.empChat);
         if ('empFlyer' in b.dataset) return void traeFlyer(b, { llama, avisa });
+        if (b.dataset.asiAtendidos) return void atendidos(b);
+        if (b.dataset.empDeshace) return void deshace(b);
         if (b.dataset.empDecide) void decide(b);
       });
     },

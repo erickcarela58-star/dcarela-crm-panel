@@ -1,6 +1,6 @@
 // Pintado puro de la cola de seguimiento: recibe datos y devuelve HTML. Todo texto del cliente pasa por `esc`.
 // Aquí no hay ni puede haber controles que manden algo a un cliente.
-import { BANDEJAS, APARTADOS, SIN_LISTA, CHIPS, LINEAS, rotulo, legible, numero, hace, cuando, inicioDeHoyRD, fechaDentroDe } from './cola-textos.mjs?v=549';
+import { BANDEJAS, APARTADOS, SIN_LISTA, SI_LLEGA, NOTA_APARTADO, CHIPS, LINEAS, rotulo, legible, numero, hace, cuando, inicioDeHoyRD, fechaDentroDe } from './cola-textos.mjs?v=561';
 
 const CONTABLES = ['por_contestar', 'le_debemos', 'cerrar_a_mano'];
 const PARA_HOY = Object.keys(BANDEJAS);
@@ -132,7 +132,7 @@ function quedanPorVer(lista, bandeja, estado) {
 }
 function pintaLista(estado, esc, ahora) {
   const bandeja = estado.bandeja || 'por_contestar';
-  const [titulo, nota] = BANDEJAS[bandeja] || [APARTADOS[bandeja] || legible(bandeja), 'No cuentan como pendientes.'];
+  const [titulo, nota] = BANDEJAS[bandeja] || [APARTADOS[bandeja] || legible(bandeja), NOTA_APARTADO[bandeja] || 'No cuentan como pendientes.'];
   const lista = estado.lista;
   const cabeza = '<section class="fe-lista cola-bloque" id="colaLista"><div class="fe-cab"><h2>' + esc(titulo) + '</h2><span>' + esc(nota) + '</span></div>';
   if (!lista) return cabeza + '<p class="cola-texto">Consultando…</p></section>';
@@ -147,7 +147,7 @@ function pintaLista(estado, esc, ahora) {
 
 function pintaApartados(apartados, activa) {
   return '<section class="fe-lista cola-bloque"><div class="fe-cab"><h2>Apartados</h2><span>No cuentan como pendientes</span></div><div class="cola-apartados">'
-    + Object.entries(APARTADOS).map(([clave, nombre]) => {
+    + Object.entries(APARTADOS).filter(([clave]) => !SI_LLEGA.includes(clave) || numero(apartados?.[clave]) != null).map(([clave, nombre]) => {
       const n = numero(apartados?.[clave]), texto = nombre + ' <b>' + (n ?? 'sin dato') + '</b>';
       return SIN_LISTA.includes(clave) ? '<span class="cola-apartado">' + texto + '</span>'
         : boton('data-cola-bandeja="' + clave + '"', texto, ' aria-pressed="' + (clave === activa) + '"');
