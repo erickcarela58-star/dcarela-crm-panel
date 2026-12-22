@@ -3979,7 +3979,7 @@ import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v
 import { creaMiniaturas } from './contenido-minis.mjs?v=524';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
 import { creaCanales } from './canales-view.mjs?v=529';
-import { creaPublicador, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePermiso } from './estados-publica.mjs?v=553';
+import { creaPublicador, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePermiso, permisoAnotado } from './estados-publica.mjs?v=553';
 import { pendientesDelBuzon } from './buzon-view.mjs?v=553';
 import { leeEntrega, pasoDelChat, preguntaDe, nombrePaso, sesionesPorCerrar, entregaVencida, desconocePasos, esPasoConfirmado, textoSaldo } from './sesion-pasos-view.mjs?v=553';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
@@ -8701,6 +8701,7 @@ async function marcaSesionRealizada(actual, sesionRealizada){
   actual.attended_at = r.attended_at;
   actual.lifecycle_stage = r.lifecycle_stage;
   if (r.entrega) actual.entrega = r.entrega;
+  SESION_PASOS.hechos.delete(id);   // un «No vino» de antes ya no es lo último: deshacerlo borraría esta sesión
   if (sel === actual) {
     pintaFlujoChat(); repintaFicha(); pintaChats(); pintaCuentas();
     if (typeof pintaHoy === 'function' && $('hoyCont')) pintaHoy();
@@ -8762,10 +8763,12 @@ async function deshacePasoSesion(c){
   const id = c && (c.id || c._id);
   if (!id || SESION_PASOS.ocupados.has(id)) return;
   const hecho = SESION_PASOS.hechos.get(id), porFicha = !!hecho && 'previo' in hecho;
+  // updateLead solo admite estos estados; «agendada» (fichas importadas) vuelve como confirmada, igual que en el servidor nuevo.
+  const previo = porFicha && hecho.previo && !['pendiente', 'por_confirmar', 'confirmada', 'cancelada'].includes(hecho.previo) ? 'confirmada' : hecho?.previo;
   SESION_PASOS.ocupados.add(id); pintaFlujoChat();
   try {
-    let r = await llama(porFicha ? { action:'updateLead', conversation_id:id, fields:{ session_status:hecho.previo || '' } } : { action:'sesionPaso', conversation_id:id, paso:'deshacer' });
-    if (r?.ok && porFicha) r = { ok:true, session_status:hecho.previo };
+    let r = await llama(porFicha ? { action:'updateLead', conversation_id:id, fields:{ session_status:previo || '' } } : { action:'sesionPaso', conversation_id:id, paso:'deshacer' });
+    if (r?.ok && porFicha) r = { ok:true, session_status:previo };
     if (!esPasoConfirmado('deshacer', r)) return avisa(r && !r.ok && !r.outcomeUnknown ? 'No se pudo deshacer' : 'Sin confirmar', r?.error || 'Actualiza la ficha antes de intentarlo otra vez.');
     ponSesion(c, r);
     SESION_PASOS.hechos.delete(id);
@@ -11518,7 +11521,7 @@ async function publicaFotosDelChat(msgs, boton){
     }
     if (!buenas.length) return avisa('No hay fotos para publicar', 'No se pudieron abrir o miden menos de 1600 × 1000.');
     urls.push(...buenas.map(b => URL.createObjectURL(b)));
-    const aviso = avisoDePermiso(chat?.entrega?.permiso), fuera = elegidas.length - buenas.length;
+    const aviso = avisoDePermiso(permisoAnotado(chat?.entrega)), fuera = elegidas.length - buenas.length;
     const r = await cuadroAqui('Estado y redes', '<div class="foto-previas">' + urls.map(u => '<img src="' + u + '" alt="Foto que se va a publicar">').join('') + '</div>'
       + (fuera ? '<p class="cuadro-nota">' + (fuera === 1 ? '1 foto no va' : fuera + ' fotos no van') + ': no se abrieron o son pequeñas.</p>' : '')
       + (aviso ? '<p class="cuadro-aviso" role="alert">' + esc(aviso) + '</p>' : '')

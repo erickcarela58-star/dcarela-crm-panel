@@ -77,11 +77,11 @@ export function sesionesPorCerrar(convs, { ahora = Date.now(), conPasos = true, 
   return { total: items.length, plaza: items.filter(x => x.plaza).length, grupos };
 }
 
-// «No conozco esa acción»: la entrada aún cerrada (503 con su código), la ruta que no existe o la acción sin admitir.
+// «No conozco esa acción»: la entrada aún cerrada (503 con su código), el servidor de antes (501 «accion no migrada»), la ruta que no existe o la acción sin admitir.
 // Un servidor apagado, ocupado o que rechaza un paso concreto NO es eso.
 export function desconocePasos(r) {
   if (!r || r.ok) return false;
-  return r.code === 'migration_in_progress' || (r.status === 404 && ['not_found', 'function_not_found'].includes(r.error))
+  return ['migration_in_progress', 'action_not_migrated'].includes(r.code) || (r.status === 404 && ['not_found', 'function_not_found'].includes(r.error))
     || (r.status === 400 && /acci[oó]n.*no (admitida|v[aá]lida)|unknown.?action/i.test(String(r.error || '')));
 }
 

@@ -23,6 +23,8 @@ export function esFotoPublicable(m, tipo) {
 }
 // La misma medida que pide la Fototeca para un original.
 export const enAltaCalidad = (ancho, alto) => Math.max(ancho, alto) >= 1600 && Math.min(ancho, alto) >= 1000;
+// La última respuesta que dio este cliente: una entrega nueva nace sin preguntar y no borra el «no» de la anterior.
+export const permisoAnotado = entrega => [entrega, ...(entrega?.anteriores || [])].map(e => e?.permiso).find(p => typeof p?.publicar === 'boolean') || null;
 export function avisoDePermiso(p) {
   if (!p) return '';
   if (p.publicar === false) return 'En su ficha está anotado que el cliente no permitió publicar sus fotos.';

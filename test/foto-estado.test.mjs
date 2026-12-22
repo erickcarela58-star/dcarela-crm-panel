@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { esFotoPublicable, enAltaCalidad, avisoDePermiso } from '../estados-publica.mjs';
+import { esFotoPublicable, enAltaCalidad, avisoDePermiso, permisoAnotado } from '../estados-publica.mjs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const foto = extra => ({ id: 'm1', direction: 'out', msg_type: 'image', media_id: 'x', sender: 'agent', ...extra });
@@ -31,6 +31,14 @@ test('avisa si la ficha dice que no hay permiso', () => {
   assert.match(avisoDePermiso({ publicar: false }), /no permitió/i);
   assert.match(avisoDePermiso({ publicar: true, menor: true, tutor: false }), /menor/i);
   assert.equal(avisoDePermiso({ publicar: true, menor: true, tutor: true }), '');
+});
+
+test('un «no» de una sesión anterior sigue avisando aunque la entrega nueva aún no lo haya preguntado', () => {
+  const sinPreguntar = { publicar: null, menor: null, tutor: null, at: null }, no = { publicar: false, menor: false, tutor: false, at: '2026-11-01T15:00:00.000Z' };
+  assert.match(avisoDePermiso(permisoAnotado({ permiso: sinPreguntar, anteriores: [{ permiso: sinPreguntar }, { permiso: no }] })), /no permitió/i);
+  assert.equal(avisoDePermiso(permisoAnotado({ permiso: { ...no, publicar: true }, anteriores: [{ permiso: no }] })), '', 'manda la última respuesta');
+  for (const e of [null, undefined, {}, { permiso: sinPreguntar }]) assert.equal(permisoAnotado(e), null);
+  assert.match(html, /avisoDePermiso\(permisoAnotado\(chat\?\.entrega\)\)/);
 });
 
 test('la página ofrece el botón en la foto y en la selección, y «Programar» sigue oculto', () => {

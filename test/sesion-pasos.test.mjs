@@ -89,6 +89,7 @@ test('reconoce al servidor que aún no tiene los pasos, sin confundirlo con uno 
   assert.equal(desconocePasos({ ok: false, status: 503, code: 'migration_in_progress' }), true);
   assert.equal(desconocePasos({ ok: false, status: 404, error: 'not_found' }), true);
   assert.equal(desconocePasos({ ok: false, status: 400, error: 'Acción de chat no admitida.' }), true);
+  assert.equal(desconocePasos({ ok: false, status: 501, error: 'accion no migrada', code: 'action_not_migrated' }), true, 'la entrada ya lo deja pasar y el servidor sigue siendo el de antes');
   assert.equal(desconocePasos({ ok: false, status: 503, code: 'local_server_unavailable' }), false);
   assert.equal(desconocePasos({ ok: false, status: 404, error: 'Conversación no encontrada.' }), false);
   assert.equal(desconocePasos({ ok: false, status: 409, error: 'Ese paso no toca todavía.' }), false);
@@ -138,6 +139,26 @@ test('«No vino» usa la acción nueva y, si el servidor no la conoce, la de sie
   await p.ctx.deshacePasoSesion(p.c);
   assert.equal(p.pedidos.at(-1).fields.session_status, 'confirmada', 'deshacer devuelve el estado de antes');
   assert.equal(p.c.session_status, 'confirmada');
+});
+
+test('con la entrada nueva y el servidor de antes, «No vino» también se guarda y se deshace', async () => {
+  const p = pagina([{ ok: false, status: 501, error: 'accion no migrada', code: 'action_not_migrated' }, { ok: true, updated: ['session_status'] }, { ok: true, updated: ['session_status'] }], { session_status: 'agendada' });
+  await p.ctx.daPasoSesion(p.c, 'no_vino');
+  assert.equal(p.c.session_status, 'no_asistio');
+  await p.ctx.deshacePasoSesion(p.c);
+  // «agendada» viene de fichas importadas: updateLead no la admite y contestaría 400.
+  assert.equal(p.pedidos.at(-1).fields.session_status, 'confirmada');
+  assert.equal(p.c.session_status, 'confirmada');
+});
+
+test('marcar la sesión realizada olvida el «No vino» de antes: «Deshacer» ya no la borra', async () => {
+  const p = pagina([]);
+  p.ctx.SESION_PASOS.hechos.set('chat-ficticio', { paso: 'no_vino', previo: 'confirmada' });
+  p.ctx.llama = async () => ({ ok: true, session_status: 'asistio', lifecycle_stage: 'cliente', attended_at: hace(0) });
+  vm.runInContext(fn('marcaSesionRealizada'), p.ctx);
+  await p.ctx.marcaSesionRealizada(p.c, {});
+  assert.equal(p.c.session_status, 'asistio');
+  assert.equal(p.ctx.SESION_PASOS.hechos.size, 0);
 });
 
 test('un paso que el servidor no conoce no se finge guardado', async () => {

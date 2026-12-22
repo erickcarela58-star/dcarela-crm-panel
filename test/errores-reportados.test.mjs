@@ -39,7 +39,7 @@ test('marcar «Sesión realizada» del chat abierto avisa y repinta sin Referenc
   const sel = { id: 'chat-ficticio', session_status: 'confirmada', lifecycle_stage: 'reservado' };
   const ficha = { contains: () => false, querySelector: () => null };
   const ctx = contexto({
-    sel, vistaActual: 'agenda', confirmaAqui: async () => true, nombreDe: () => 'Cliente Ficticio', FICHA_PULSADA: false,
+    sel, SESION_PASOS: { hechos: new Map() }, vistaActual: 'agenda', confirmaAqui: async () => true, nombreDe: () => 'Cliente Ficticio', FICHA_PULSADA: false,
     llama: async () => ({ ok: true, session_status: 'asistio', lifecycle_stage: 'cliente', attended_at: '2026-12-16T12:00:00Z' }),
     pintaFlujoChat: () => hechos.push('flujo'), pintaChats: () => hechos.push('lista'), pintaCuentas: () => hechos.push('cuentas'),
     pintaAgenda: () => hechos.push('agenda'), pintaFichaActual: () => hechos.push('ficha'), avisa: t => hechos.push('aviso:' + t),

@@ -1,7 +1,7 @@
 // El buzón flotante: qué chats esperan algo y por qué. Cada chat sale una sola vez, con todos sus motivos.
 // Solo mira lo que el panel ya tiene cargado; las reglas de cada motivo son las de la página.
 const DIA = 86400000;
-const PERSONA_DIAS = 14, SESION_DIAS = 30;
+const PERSONA_DIAS = 14, SESION_DIAS = 30, SEGUIMIENTO_DIAS = 30;
 const ORDEN = ['persona', 'contestar', 'leer', 'seguimiento', 'sesion', 'entrega', 'aviso'];
 const ms = v => Date.parse(String(v || ''));
 
@@ -22,7 +22,7 @@ export function pendientesDelBuzon(convs, { ahora = Date.now(), avisos = new Map
     if (!atendida && c.human_handoff_required && ahora - pedida <= PERSONA_DIAS * DIA) razones.push({ tipo: 'persona', texto: 'Pidió una persona' });
     if (contestar) razones.push({ tipo: 'contestar', texto: 'Sin contestar' });
     else if (!atendida && Number(c.unread) > 0) razones.push({ tipo: 'leer', texto: 'Sin leer' });
-    if (sigue <= finDeHoy && !c.follow_up_sent_at) razones.push({ tipo: 'seguimiento', texto: sigue < ahora ? 'Seguimiento vencido' : 'Seguimiento de hoy' });
+    if (sigue <= finDeHoy && ahora - sigue <= SEGUIMIENTO_DIAS * DIA && !c.follow_up_sent_at) razones.push({ tipo: 'seguimiento', texto: sigue < ahora ? 'Seguimiento vencido' : 'Seguimiento de hoy' });
     if (porConfirmar(c) && ahora - cita <= SESION_DIAS * DIA) razones.push({ tipo: 'sesion', texto: 'Sesión sin marcar' });
     if (vencida(c)) razones.push({ tipo: 'entrega', texto: 'Entrega vencida' });
     if (aviso && !razones.some(r => r.tipo === 'persona') && !atendida) razones.push({ tipo: 'aviso', texto: aviso.titulo || 'Aviso' });

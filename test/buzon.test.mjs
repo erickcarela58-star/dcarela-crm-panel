@@ -35,7 +35,9 @@ test('«Atendido» lo saca; un mensaje nuevo lo devuelve; los ignorados y los tr
 test('lo viejo no llena el buzón', () => {
   assert.deepEqual(pendientesDelBuzon([
     { id: 'a', human_handoff_required: true, human_handoff_requested_at: hace(24 * 40), last_message_at: hace(24 * 40) },
-    { id: 'b', session_status: 'confirmada', scheduled_at: hace(24 * 60), last_message_at: hace(24 * 60) }], reglas), []);
+    { id: 'b', session_status: 'confirmada', scheduled_at: hace(24 * 60), last_message_at: hace(24 * 60) },
+    { id: 'c', follow_up_at: hace(24 * 40), ultimo_dir: 'out', last_message_at: hace(24 * 45) }], reglas), []);
+  assert.deepEqual(tipos(pendientesDelBuzon([{ id: 'c', follow_up_at: hace(24 * 5), ultimo_dir: 'out', last_message_at: hace(24 * 9) }], reglas)[0]), ['seguimiento']);
 });
 
 test('primero quien pidió una persona y, a igual motivo, lo más reciente', () => {
