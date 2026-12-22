@@ -23,9 +23,12 @@ export async function rawApi(path,body,token,signal){
   }
   let result;try{result=await response.json();}catch{throw Object.assign(new Error('El servidor local no esta disponible'),{code:'unavailable'});}
   // Lecturas servidas por la copia en la nube (SERVICIOS apagada): el panel avisa y apaga lo que necesita el servidor.
-  if(response.ok&&response.headers?.get?.('X-Dcarela-Source')==='crm-copy')globalThis.dispatchEvent?.(new Event('dcarela-copia-crm'));
+  const source=response.headers?.get?.('X-Dcarela-Source');
+  if(response.ok&&source==='crm-copy')globalThis.dispatchEvent?.(new Event('dcarela-copia-crm'));
+  else if(response.ok&&!source)globalThis.dispatchEvent?.(new Event('dcarela-servidor-vivo'));
   if(!response.ok){
     const reason=response.status===503&&RELAY_503_REASONS.has(result?.error)?result.error:null;
+    if(reason==='local_server_unavailable')globalThis.dispatchEvent?.(new Event('dcarela-servidor-apagado'));
     throw Object.assign(new Error(result?.error||'No se completo la operacion'),{code:result?.code||reason||String(response.status),status:response.status});
   }return result;
 }

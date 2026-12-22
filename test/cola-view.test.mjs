@@ -547,17 +547,17 @@ test('el descarte del sistema anterior se rotula como parte de «Cerrados», cuy
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
-test('Hoy monta la cola, ya no marca los viejos en bloque y no pide campos nuevos', () => {
+test('Hoy monta la cola, ya no marca los viejos en bloque y solo suma «entrega» a los campos', () => {
   assert.doesNotMatch(html, /omiteViejosEnHoy|data-hviejos|viejos como atendidos/);
   assert.match(html, /import \{ createColaView \} from '\.\/cola-view\.mjs\?v=549'/);
   assert.match(html, /id="hoyCola"/);
   const campos = html.match(/const CAMPOS_CRM_WEB = \[([^\]]*)\];/)[1].split(',');
-  assert.equal(campos.length, 98);
+  assert.equal(campos.length, 99);
 });
 
-test('la versión v552 es la misma en el archivo y en la página', () => {
+test('la versión v553 es la misma en el archivo y en la página', () => {
   const { version } = JSON.parse(readFileSync(new URL('../app-version.json', import.meta.url), 'utf8'));
-  assert.match(version, /-v552-/);
+  assert.match(version, /-v553-/);
   assert.ok(html.includes("const VERSION_CARGADA = '" + version + "'"));
   assert.match(html, /bot-view\.mjs\?v=549/);
   assert.match(html, /cola-view\.css\?v=549/);

@@ -127,7 +127,7 @@ test('en lote y en Ajustes no se ofrecen desinterés, análisis con IA ni apagar
     exige([['[data-lote="desinteres"]', 'data-lote="desinteres"'], ['[data-lote="analizar"]', 'data-lote="analizar"'],
       ['[data-lote="apagar"]', 'data-lote="apagar"'], ['#anPrevia', 'id="anPrevia"'], ['#anLoteCfg', 'id="anLoteCfg"']], html);
     conserva(['[data-lote="atendido"]', '[data-lote="etq"]', '[data-lote="ignorar"]', '[data-lote="nada"]']);
-    assert.match(html, /crm-rediseno\.css\?v=547/);
+    assert.match(html, /crm-rediseno\.css\?v=553/);
     assert.match(trozo(html, 'function analisisCfg(){', 'async function pintaUsoAnalisis(){'), /CRM_WEB_RECUPERADO/);
   }
 });
@@ -346,7 +346,7 @@ test('no se ofrecen botones de Plantillas, iPhone, Planificador, Combos de la Pl
     // Quitar un grupo sí lo admite el servidor; las campañas se quedan como estaban.
     conserva(['[data-cgquita]', '[data-mkacc="preparar"]', '[data-mkacc="meta"]', '[data-mkacc="ver"]', '[data-mkacc="linea"]',
       '[data-bpanel="colab"]', '[data-bpanel="flyer"]', '[data-hcrear]', '[data-cmuestra]', '[data-cmbsuc="central"]', '#btnRecargaTpl', '[data-tpl-propia]']);
-    assert.match(html, /crm-rediseno\.css\?v=547/);
+    assert.match(html, /crm-rediseno\.css\?v=553/);
   }
 });
 

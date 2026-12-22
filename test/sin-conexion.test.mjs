@@ -52,3 +52,32 @@ test('el arranque abre el panel habitual cuando ya se conoce la cuenta', () => {
   assert.match(panel, /identidadGuardada\(localStorage, u\.uid, NEGOCIO\)/);
   assert.match(panel, /guardaIdentidad\(localStorage, u\.uid, NEGOCIO, identidad\)/);
 });
+
+test('sin reloj propio: avisa sin preguntar y se quita con la primera respuesta buena', async () => {
+  const app = nodo();
+  let preguntas = 0, vueltas = 0;
+  const aviso = createAvisoSinConexion({ app, prueba: async () => { preguntas++; return { ok: true }; }, vuelve: () => { vueltas++; }, cada: 1, documento: { createElement: nodo } });
+  aviso.muestra({ sondea: false });
+  await new Promise(ok => setTimeout(ok, 20));
+  assert.equal(preguntas, 0);
+  assert.equal(aviso.pasivo(), true);
+  aviso.oculta();
+  assert.equal(aviso.activo(), false); assert.equal(aviso.pasivo(), false); assert.equal(vueltas, 0);
+  aviso.muestra(); assert.equal(aviso.pasivo(), false); aviso.oculta();
+});
+
+test('las lecturas de siempre dicen si el servidor está encendido, apagado o es la copia', async () => {
+  const antes = { fetch: globalThis.fetch, localStorage: globalThis.localStorage, dispatchEvent: globalThis.dispatchEvent }, vistos = [];
+  globalThis.localStorage = { ...almacen() };
+  globalThis.dispatchEvent = ev => { vistos.push(ev.type); return true; };
+  try {
+    const { rawApi } = await import('../nube-sdk/core.mjs?prueba=apagado');
+    const con = (cuerpo, status, headers) => { globalThis.fetch = async () => Response.json(cuerpo, { status, headers }); };
+    con({ ok: true }, 200); await rawApi('/x', {});
+    con({ ok: true }, 200, { 'X-Dcarela-Source': 'crm-copy' }); await rawApi('/x', {});
+    con({ error: 'local_server_unavailable' }, 503); await rawApi('/x', {}).catch(() => {});
+    con({ error: 'local_server_busy' }, 503); await rawApi('/x', {}).catch(() => {});
+    con({ error: 'migration_in_progress' }, 503); await rawApi('/x', {}).catch(() => {});
+    assert.deepEqual(vistos, ['dcarela-servidor-vivo', 'dcarela-copia-crm', 'dcarela-servidor-apagado'], 'ocupado no es apagado');
+  } finally { Object.assign(globalThis, antes); }
+});

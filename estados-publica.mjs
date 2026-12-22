@@ -11,6 +11,24 @@ export const REDES = [
 ];
 const COMO = { pendiente: 'en cola', procesando: 'preparando', enviando: 'publicando', publicada: 'publicada', fallo: 'no salió', revisar: 'sin confirmar' };
 // Lo que se lee debajo de un Estado ya publicado.
+/* ---- Fotos del chat que se pueden publicar ---- */
+// Solo las que enviamos nosotros. La línea 5644 no distingue al bot, así que también se miran el nombre y el texto: un combo, un flyer o un recibo no es una foto de sesión.
+// La última palabra es de la persona, que ve la foto y marca el permiso antes de seguir.
+const NO_ES_SESION = /combo|flyer|cat[aá]logo|cotizaci|factura|recibo|comprobante|te comparto|RD\s*\$/i;
+export function esFotoPublicable(m, tipo) {
+  if (!m?.id || tipo !== 'image' || m.direction !== 'out' || m.sender === 'bot') return false;
+  if (m._enviando || m.pendiente_red || ['failed', 'enviando'].includes(m.delivery_status)) return false;
+  if (m.metadata?.deleted || m.metadata?.deleted_at || m.metadata?.vista_unica) return false;
+  return !NO_ES_SESION.test([m.media_filename, m.body].filter(Boolean).join(' '));
+}
+// La misma medida que pide la Fototeca para un original.
+export const enAltaCalidad = (ancho, alto) => Math.max(ancho, alto) >= 1600 && Math.min(ancho, alto) >= 1000;
+export function avisoDePermiso(p) {
+  if (!p) return '';
+  if (p.publicar === false) return 'En su ficha está anotado que el cliente no permitió publicar sus fotos.';
+  return p.menor && !p.tutor ? 'En su ficha está anotado que sale un menor y falta el permiso de su padre, madre o tutor.' : '';
+}
+
 export const textoDeRedes = redes => (redes || []).map(r => {
   const x = REDES.find(y => y.id === r.red);
   return x ? x.nombre + ' (' + x.como.toLowerCase() + '): ' + (COMO[r.estado] || r.estado) + (r.error && ['fallo', 'revisar'].includes(r.estado) ? '. ' + r.error : '') : '';

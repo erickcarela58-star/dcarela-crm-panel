@@ -688,8 +688,11 @@ img.av{object-fit:cover}
 .chat-flujo button{font:inherit;min-height:32px;padding:6px 10px;border:1px solid var(--line2);
   border-radius:8px;background:var(--panel);color:var(--fg);cursor:pointer;font-weight:600;white-space:nowrap}
 .chat-flujo button:hover{background:var(--hover)}
-.chat-flujo .sesion-realizada{margin-left:auto}
-.chat-flujo .sesion-realizada[aria-pressed="true"]{border-color:transparent;color:var(--ok)}
+.chat-flujo #flujoSesion small{color:var(--mut);font-size:12px}
+.chat-flujo #flujoSesion small.tarde{color:var(--bad)}
+.flujo-acc{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.chat-flujo .flujo-acc button:disabled{opacity:.5;cursor:default}
+.chat-flujo .flujo-acc .flujo-deshace{border-color:transparent;color:var(--mut)}
 .mas{position:relative}
 .mas>button{width:34px;height:34px;border-radius:50%;color:var(--mut);font-size:19px}
 .mas>button:hover{background:var(--hover);color:var(--fg)}
@@ -794,6 +797,17 @@ img.mmedia[data-medio]:not([src]),img.msticker[data-medio]:not([src]){
 /* La foto nitida que el panel pidio por adelantado: sin la etiqueta «Ver», a su tamano. */
 .mthumb.nitida{background:none}
 .mthumb.nitida img{max-height:340px}
+.foto-estado{display:block;margin-top:6px;min-height:32px;padding:5px 11px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);color:var(--fg);font-size:13px;font-weight:600}
+.foto-estado:hover{background:var(--hover)}
+.foto-estado[hidden],.modo-seleccion .foto-estado{display:none}
+.foto-previas{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px}
+.foto-previas img{flex:0 0 auto;height:200px;max-width:100%;border-radius:8px;object-fit:contain;background:var(--hover)}
+.cuadro-check{display:flex;align-items:center;gap:10px;min-height:40px;font-size:14px;cursor:pointer}
+.cuadro-check[hidden]{display:none}
+.cuadro-check input{width:18px;height:18px;flex:none}
+.cuadro-nota{margin:8px 0 0;color:var(--mut);font-size:13px}
+.cuadro-aviso{margin:0 0 8px;padding:10px 12px;border:1px solid var(--bad);border-radius:8px;font-size:13px}
+.foto-programa{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .marchivo-op{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .marchivo-op button{margin-top:0;font-weight:600}
 /* Registro de llamada. Desde el CRM no se atiende una llamada, pero una perdida es tan
@@ -1895,23 +1909,47 @@ a.ayuda{color:var(--enlace)}
    una linea no basta para sacarlo de la pantalla. Quedaba asomando por abajo como un
    punto negro permanente. Ahora se esconde de verdad, y visibility evita ademas que
    siga capturando clicks mientras esta fuera. */
-/* Burbujas de atención (dueño 26/10/2026: los avisos ya no van por WhatsApp, salen aquí y como ventana del sistema). */
-.atn-boton{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:var(--r);font-size:13px;font-weight:600;color:var(--fg);background:var(--panel);box-shadow:inset 0 0 0 1px var(--line2);font-variant-numeric:tabular-nums}
-.atn-boton::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--naranja)}
+/* Buzón flotante: encima del hueco de la llamada entrante y de los avisos de abajo; por debajo de los cuadros y del menú del teléfono. */
+.atn-boton{position:fixed;right:18px;bottom:104px;z-index:40;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;color:var(--fg);background:var(--panel);box-shadow:0 0 0 1px var(--line2),var(--sombra)}
+.atn-boton svg{width:22px;height:22px}
+.atn-boton b{position:absolute;top:-5px;right:-5px;min-width:21px;padding:0 6px;border-radius:11px;background:var(--bad);color:#fff;font-size:12px;font-weight:600;line-height:21px;text-align:center;font-variant-numeric:tabular-nums}
+:root[data-tema="oscuro"] .atn-boton b{color:#111b21}
 .atn-boton:hover,.atn-boton[aria-expanded="true"]{background:var(--boton-hover)}
-.atn-boton[hidden],.atn-lista[hidden]{display:none}
-.atn-lista{position:fixed;z-index:120;width:min(400px,calc(100vw - 32px));max-height:min(70vh,560px);overflow-y:auto;background:var(--panel);border-radius:var(--r3);box-shadow:0 0 0 1px var(--line),var(--sombra)}
-.atn-cab{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
-.atn-texto{padding:4px 8px;border-radius:var(--r);font-size:13px;font-weight:600;color:var(--mut)}
-.atn-texto:hover{background:var(--hover);color:var(--fg)}
-.atn-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding-right:10px;border-bottom:1px solid var(--line)}
+.atn-boton[hidden],.atn-lista[hidden],#app:not(.on)~.atn-boton,#app:not(.on)~.atn-lista{display:none}
+.atn-lista{position:fixed;right:18px;bottom:162px;z-index:60;width:min(420px,calc(100vw - 32px));max-height:min(70vh,600px,calc(100dvh - 178px));overflow-y:auto;background:var(--panel);border-radius:var(--r3);box-shadow:0 0 0 1px var(--line),var(--sombra)}
+.atn-cab{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;padding:10px 8px 10px 16px;background:var(--panel);border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
+.atn-cab button{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--r);color:var(--mut);font-size:20px;line-height:1}
+.atn-cab button:hover{background:var(--hover);color:var(--fg)}
+.atn-fila{padding:11px 16px;border-bottom:1px solid var(--line)}
 .atn-fila:last-child{border-bottom:0}
-.atn-fila:hover{background:var(--hover)}
-.atn-abre{display:block;min-width:0;padding:11px 0 11px 16px;text-align:left}
-.atn-abre b{display:flex;gap:8px;align-items:baseline;font-size:14px;font-weight:600}
+.atn-abre{display:block;width:100%;min-width:0;text-align:left}
+.atn-abre:not(:disabled):hover b span{text-decoration:underline}
+.atn-abre b{display:flex;gap:8px;align-items:baseline;justify-content:space-between;font-size:14px;font-weight:600}
 .atn-abre b span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .atn-abre time{font-size:12px;font-weight:400;color:var(--mut);white-space:nowrap}
-.atn-abre small{display:block;margin-top:2px;font-size:13px;line-height:1.4;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.atn-abre em{display:block;margin-top:2px;font-size:13px;font-style:normal;line-height:1.4}
+.atn-abre em i{font-style:normal;color:var(--bad)}
+.atn-abre small{display:block;margin-top:1px;font-size:13px;line-height:1.4;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.atn-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.atn-acc button,.atn-mas{min-height:34px;padding:5px 11px;border:1px solid var(--line2);border-radius:var(--r);font-size:13px;font-weight:600}
+.atn-acc button:hover,.atn-mas:hover{background:var(--hover)}
+.atn-acc button:disabled{opacity:.5}
+.atn-mas{display:block;width:calc(100% - 32px);margin:12px 16px}
+/* El último renglón de cada pantalla se puede subir por encima del icono. */
+body.con-buzon .hoja{padding-bottom:120px}
+body.con-buzon #ficha{padding-bottom:170px}
+#app.sin-servidor~.atn-boton{bottom:112px}
+@media (min-width:761px){body.con-buzon .conversacion .mensajes{padding-right:max(76px,4cqi)}body.con-buzon:has(#ficha.on) .conversacion .mensajes{padding-right:clamp(16px,4cqi,64px)}}
+@media (max-width:760px){
+  .atn-boton{right:14px;bottom:112px}
+  .atn-lista{right:12px;left:12px;bottom:170px;width:auto;max-height:calc(100dvh - 250px)}
+  .atn-acc button{min-height:40px;padding:5px 13px}
+  body.con-buzon #chats{padding-bottom:170px}
+  #app.sin-servidor~.atn-boton{bottom:172px}
+  #app.sin-servidor~.atn-lista{bottom:230px;max-height:calc(100dvh - 310px)}
+  /* Con un chat abierto taparía los mensajes y la caja de escribir: vuelve al salir a la lista. */
+  body.chat-abierto .atn-boton,body.chat-abierto .atn-lista{display:none}
+}
 #aviso{position:fixed;left:50%;bottom:26px;transform:translate(-50%,calc(100% + 40px));
   z-index:90;visibility:hidden;pointer-events:none;
   max-width:min(430px,92vw);padding:12px 17px;border-radius:var(--r2);
@@ -2913,6 +2951,11 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 .hoy-chip.hoy{background:var(--accent-suave);color:var(--accent)}
 .hoy-chip.tarde{color:var(--naranja,#a86a10)}
 .hoy-chip.persona{color:var(--rojo,#b3312a)}
+.hoy-grupo{display:flex;gap:6px;margin:0;padding:8px 20px;border-top:.5px solid var(--line);background:var(--hover);color:var(--fg);font-size:13px;font-weight:600}
+.hoy-grupo span{color:var(--mut);font-weight:400}
+.hoy-abre{font:inherit;color:inherit;text-align:left}
+#hoyCerrar .fe-cab h2{text-transform:none}
+@media (max-width:720px){.hoy-grupo{padding:8px 14px}}
 @media (max-width:720px){.hoy-fila{grid-template-columns:36px minmax(0,1fr)}.hoy-acc{grid-column:2;flex-wrap:wrap}}
 
 @media (max-width:720px){.fe-cab{flex-wrap:wrap;row-gap:6px;padding:14px 16px 8px}.fe-cab span{flex:1 1 100%;order:3}}
@@ -3832,10 +3875,10 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
-<link rel="stylesheet" href="./crm-rediseno.css?v=547">
+<link rel="stylesheet" href="./crm-rediseno.css?v=553">
 <link rel="stylesheet" href="./crm-chat.css?v=548">
 <link rel="stylesheet" href="./config-view.css?v=513">
-<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=529","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=529","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=529"}}</script>
+<script type="importmap" id="dcarela-local-cloud">{"imports":{"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js":"./nube-sdk/app.mjs?v=553","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js":"./nube-sdk/auth.mjs?v=553","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js":"./nube-sdk/firestore.mjs?v=553"}}</script>
 </head>
 <body>
 
@@ -3893,7 +3936,6 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
     <div class="ayuda-pop" id="ayudaPop" role="dialog" aria-label="Ayuda" hidden></div>
     <div class="der">
       <span class="crm-solo-lector" id="estadoTexto" role="status" aria-live="polite">Conectando…</span>
-      <button type="button" class="atn-boton" id="atnBoton" aria-haspopup="true" aria-expanded="false" aria-controls="atnLista" hidden></button>
       <span class="quien" id="quien"></span>
       <button class="btn-linea" id="btnAvisos" hidden>Activar avisos</button>
       <button class="btn-linea" id="btnTema" aria-label="Activar modo oscuro" title="Activar modo oscuro"></button>
@@ -3904,7 +3946,8 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
   <main class="lienzo" id="lienzo"></main>
 </div>
 
-<div class="atn-lista" id="atnLista" role="region" aria-label="Clientes que esperan" hidden></div>
+<button type="button" class="atn-boton" id="atnBoton" aria-expanded="false" aria-controls="atnLista" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13.500l2.400-7.700A1.800 1.800 0 018.100 4.500h7.800a1.800 1.800 0 011.700 1.300L20 13.500v4.200a1.800 1.800 0 01-1.800 1.800H5.800A1.800 1.800 0 014 17.700z"/><path d="M4 13.500h4.500a3.500 3.500 0 007 0H20"/></svg><b id="atnCuenta"></b></button>
+<div class="atn-lista" id="atnLista" role="region" aria-label="Buzón de pendientes" hidden></div>
 <div id="aviso"></div>
 <div id="lupa"><div class="lupa-barra" id="lupaBarra">
   <button type="button" data-lupa="citar" title="Responder a este mensaje"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 00-4-4H4"/></svg><span>Responder</span></button>
@@ -3924,7 +3967,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
 import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc, getDoc, getDocs, limit, orderBy, select }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
-import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=529';
+import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=553';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
 import { createBotView } from './bot-view.mjs?v=549';
 import { createColaView } from './cola-view.mjs?v=549';
@@ -3936,7 +3979,9 @@ import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v
 import { creaMiniaturas } from './contenido-minis.mjs?v=524';
 import { createCotizacionesDeCaja } from './cotiza-caja.mjs?v=513';
 import { creaCanales } from './canales-view.mjs?v=529';
-import { creaPublicador, textoDeRedes } from './estados-publica.mjs?v=543';
+import { creaPublicador, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePermiso } from './estados-publica.mjs?v=553';
+import { pendientesDelBuzon } from './buzon-view.mjs?v=553';
+import { leeEntrega, pasoDelChat, preguntaDe, nombrePaso, sesionesPorCerrar, entregaVencida, desconocePasos, esPasoConfirmado, textoSaldo } from './sesion-pasos-view.mjs?v=553';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=542';
 
@@ -4010,6 +4055,29 @@ function avisa(titulo, detalle){
    Los dialogos nativos (confirm) no se pueden confiar: el navegador integrado de Claude, el modo app del iPhone o un bloqueador los
    descartan sin avisar y el boton parecia muerto («se queda estancado»). Esta version vive en la pagina, siempre se ve y devuelve una
    promesa: true si pulsan Aceptar, false con Cancelar, Escape o tocando fuera. */
+// El mismo cuadro con contenido propio (`cuerpo` va ya escapado). `lee` devuelve lo elegido, o null mientras falte algo; cerrado devuelve null.
+function cuadroAqui(titulo, cuerpo, si, lee){
+  return new Promise(resolve => {
+    const previo = document.activeElement, m = document.createElement('div');
+    m.className = 'modal on'; m.style.zIndex = '1000';
+    m.innerHTML = '<div class="caja" role="dialog" aria-modal="true" tabindex="-1"><div class="mtapa"><b></b><button type="button" class="cerrarm" data-no aria-label="Cerrar">×</button></div>'
+      + '<div class="mcuerpo">' + cuerpo + '</div><div class="mpatas"><button type="button" class="btn-linea" data-no>Cancelar</button><button type="button" class="btn-solido" data-si></button></div></div>';
+    m.querySelector('.mtapa b').textContent = titulo;
+    const bSi = m.querySelector('[data-si]'), caja = m.querySelector('.caja');
+    m.setAttribute('aria-label', titulo); bSi.textContent = si;
+    const mira = () => { bSi.disabled = !lee(m); };
+    const fin = valor => { document.removeEventListener('keydown', tecla, true); m.remove(); if (previo?.isConnected) previo.focus({ preventScroll:true }); resolve(valor); };
+    const tecla = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); fin(null); } else encierraFoco(ev, caja); };
+    document.addEventListener('keydown', tecla, true);
+    m.addEventListener('change', mira);
+    m.addEventListener('click', ev => {
+      if (ev.target === m || ev.target.closest('[data-no]')) return fin(null);
+      const b = ev.target.closest('[data-si],[data-otro]'), v = b && lee(m);
+      if (v) fin(b.dataset.otro ? { ...v, otro:b.dataset.otro } : v);
+    });
+    document.body.appendChild(m); mira(); caja.focus({ preventScroll:true });
+  });
+}
 // Con `nota` (el texto de ayuda del campo) añade un cuadro opcional y, al aceptar, resuelve { nota } en vez de true.
 function confirmaAqui(texto, { si = 'Aceptar', no = 'Cancelar', nota = null } = {}){
   return new Promise(resolve => {
@@ -4395,8 +4463,10 @@ function conIdentificador(cuerpo, opciones){
 async function llama(original, opciones = {}){
   const { clave, cuerpo } = conIdentificador(original, opciones);
   const result = await llamaInterna(cuerpo, opciones);
+  // Lo que ya se pidió dice si el servidor está encendido: no se pregunta aparte.
+  if (result?.ok || result?.code === 'local_server_unavailable') globalThis.dispatchEvent?.(new Event(result.ok ? 'dcarela-servidor-vivo' : 'dcarela-servidor-apagado'));
   if (clave && (result?.ok || result?.status === 409)) ENVIOS_OFICIALES.delete(clave);
-  if (result?.ok && ['updateLead','mode','confirmSessionCompleted','ignore','colaOmitir','saveContact','chatPin','chatFlags'].includes(cuerpo?.action)
+  if (result?.ok && ['updateLead','mode','confirmSessionCompleted','sesionPaso','ignore','colaOmitir','saveContact','chatPin','chatFlags'].includes(cuerpo?.action)
     || result?.ok && cuerpo?.action === 'crmSeguimiento' && cuerpo.operation === 'cancelar') parchaPadronCrmWeb(cuerpo, result);
   if (!result?.ok) window.DcarelaDiagnostics?.record('api_error', {
     component:'crmApi', action:cuerpo?.action, status:result?.status,
@@ -4723,7 +4793,7 @@ function dibujaConversaciones(s){
     vigilaAtencion();
     vigilaLlamadas();
 }
-const CAMPOS_CRM_WEB = ['id','seguimiento_auto','ultimo_dir','ultimo_quien','ultimo_entrega','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_soft','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','anuncio_id','anuncio_clid','anuncio_titular','anuncio_categoria','anuncio_visto_en','bot_datos','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad','caja_cliente_nombre','caja_cita','caja_posible_duplicado','caja_sucursal','sucursal'];
+const CAMPOS_CRM_WEB = ['id','seguimiento_auto','ultimo_dir','ultimo_quien','ultimo_entrega','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_soft','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','anuncio_id','anuncio_clid','anuncio_titular','anuncio_categoria','anuncio_visto_en','bot_datos','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad','caja_cliente_nombre','caja_cita','caja_posible_duplicado','caja_sucursal','sucursal','entrega'];
 let rosterCrmWeb = null;
 const FUENTES_WHATSAPP_CRM = ['whatsapp_qr','whatsapp_cloud','whatsapp'];
 const CAMPOS_PENDIENTES_CRM = ['unread','unread_count','last_message_at','last_message_preview',
@@ -4774,7 +4844,7 @@ function parchaFichaCrmWeb(id, cuerpo, r){
     if (r.mode !== cuerpo.mode) return;
     campos.bot_pause_reason = cuerpo.mode === 'human' ? 'manual' : null;
     copia(['mode','bot_paused','human_handoff_required','human_handoff_soft','human_handoff_reason','bot_pause_reason','bot_devuelto_at']);
-  } else if (cuerpo.action === 'confirmSessionCompleted') {
+  } else if (cuerpo.action === 'confirmSessionCompleted' || cuerpo.action === 'sesionPaso') {
     copia(['session_status','lifecycle_stage','attended_at','entrega']);
   } else if (cuerpo.action === 'crmSeguimiento') {
     campos.seguimiento_auto = null;
@@ -5130,7 +5200,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-20-crm-v552-directos';
+const VERSION_CARGADA = '2026-12-22-crm-v553-buzon-sesiones';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5274,6 +5344,7 @@ function pintaCuentaHoy(){
 function pintaCuentas(){
   const pend = CONVS.filter(c => Number(c.unread || 0) > 0).length;
   if (typeof pintaCuentaHoy === 'function') pintaCuentaHoy();
+  if (typeof pintaAtencion === 'function') pintaAtencion();
   const e = document.querySelector('[data-cuenta="conversations"]');
   if (e) { e.textContent = pend; e.hidden = pend === 0; }
   // Y en el titulo de la pestana. Lo unico que cambiaba al llegar un mensaje era ese globito
@@ -5363,7 +5434,6 @@ let primerVistazo = true;
 // ===== Burbujas de atención (dueño 26/10/2026: «estos avisos no los quiero… quiero que le salga como burbuja de notificación en el mismo
 // CRM y ventanas emergentes»). Lo que antes llegaba por WhatsApp --«Atención pendiente» (un chat que pasó a una persona) y los avisos de
 // tiempo de respuesta-- sale aquí: una burbuja que se queda hasta cerrarla o abrir el chat, el tono y la ventana del sistema.
-// v513: en vez de cuatro tarjetas encima del trabajo, un contador fijo arriba («3 esperan») que abre la lista.
 const ATN = { vistos: new Set(), avisos: new Map(), iniciado: false };
 // Una sola operación segura para el botón del chat, las burbujas de atención y futuras
 // tarjetas: conserva la identidad del chat aunque el usuario abra otro mientras llega el
@@ -5393,55 +5463,82 @@ async function marcaConversacionAtendida(chat, boton){
   return true;
 }
 function quitaAtencion(clave){ if (ATN.avisos.delete(clave)) pintaAtencion(); }
-function abreAtencion(clave){
-  const a = ATN.avisos.get(clave);
-  if (!a?.conv) return;
-  $('atnLista').hidden = true;
-  quitaAtencion(clave);
-  if (vistaActual !== 'conversations') ve('conversations');
-  abre(CONVS.find(c => c._id === a.conv._id) || a.conv);
+// v553 · Buzón: el contador fijo pasa a icono flotante y junta todo lo que espera (persona, sin contestar, seguimiento, sesión sin marcar, entrega
+// vencida). Cada chat sale una vez. Se calcula con lo ya cargado cada vez que cambian los contadores: sin reloj ni peticiones propias.
+const BUZON_TANDA = 30;
+let atnPendiente = false, buzonTope = BUZON_TANDA, buzonHtml = '';
+function filasDelBuzon(){
+  return pendientesDelBuzon(CONVS, { avisos: ATN.avisos, ignorada, sinContestar, porConfirmar: sesionPorConfirmar, vencida: entregaVencida });
 }
-let atnPendiente = false;
+function abreAtencion(chat){
+  muestraListaAtencion(false);
+  if (vistaActual !== 'conversations') ve('conversations');
+  abre(CONVS.find(c => c._id === chat._id) || chat);
+}
 function pintaAtencion(){
   if (atnPendiente) return;
   atnPendiente = true;
   queueMicrotask(() => { atnPendiente = false; dibujaAtencion(); });
 }
+function filaDelBuzon(x){
+  const tiene = (...t) => x.razones.some(r => t.includes(r.tipo)), boton = (op, texto) => '<button type="button" data-atn="' + op + '">' + texto + '</button>';
+  const cuando = new Date(x.cuando);
+  return '<div class="atn-fila" data-atn-clave="' + esc(x.clave) + '"><button type="button" class="atn-abre"' + (x.c ? '' : ' disabled') + '>'
+    + '<b><span>' + esc(x.c ? nombreDe(x.c) : x.nombre || 'Cliente') + '</span>' + (Number.isNaN(cuando.getTime()) ? '' : '<time>' + esc(cuandoEnLista(cuando)) + '</time>') + '</b>'
+    + '<em>' + x.razones.map(r => ['persona', 'entrega'].includes(r.tipo) ? '<i>' + esc(r.texto) + '</i>' : esc(r.texto)).join(' · ') + '</em>'
+    + (x.detalle ? '<small title="' + esc(x.detalle) + '">' + esc(x.detalle) + '</small>' : '') + '</button>'
+    + '<div class="atn-acc">' + (!x.c ? boton('ocultar', 'Ocultar')
+      : (tiene('sesion') ? boton('realizada', 'Sesión realizada') + boton('novino', 'No vino') : '')
+        + (tiene('persona', 'contestar', 'leer', 'aviso') ? boton('atendido', 'Atendido') : '')
+        + (tiene('persona', 'contestar', 'leer', 'aviso', 'seguimiento') ? boton('recordar', 'Recordarme') : '')) + '</div></div>';
+}
 function dibujaAtencion(){
   const boton = $('atnBoton'), lista = $('atnLista');
   if (!boton || !lista) return;
-  const avisos = [...ATN.avisos].reverse();
-  boton.hidden = !avisos.length;
-  if (!avisos.length) lista.hidden = true;
-  boton.textContent = avisos.length === 1 ? '1 espera atención' : avisos.length + ' esperan atención';
+  const filas = auth.currentUser ? filasDelBuzon() : [], n = filas.length, dice = n === 1 ? '1 chat espera algo' : n + ' chats esperan algo';
+  boton.hidden = !n;
+  document.body.classList.toggle('con-buzon', !!n);
+  if (!n) lista.hidden = true;
+  $('atnCuenta').textContent = n > 99 ? '99+' : String(n);
+  boton.title = dice; boton.setAttribute('aria-label', 'Buzón: ' + dice);
   boton.setAttribute('aria-expanded', lista.hidden ? 'false' : 'true');
-  lista.innerHTML = '<div class="atn-cab">Esperan atención<button type="button" class="atn-texto" data-atn-limpia>Ocultar avisos</button></div>'
-    + avisos.map(([clave, a]) => '<div class="atn-fila" data-atn-clave="' + esc(clave) + '"><button type="button" class="atn-abre"' + (a.conv ? '' : ' disabled') + '><b><span>' + esc(a.nombre || 'Cliente') + '</span>'
-      + '<time>' + esc(cuandoEnLista(new Date(a.cuando))) + '</time></b><small title="' + esc(a.detalle || a.titulo) + '">' + esc(a.detalle || a.titulo) + '</small></button>'
-      + '<button type="button" class="atn-texto" data-atn-atendido>' + (a.conv ? 'Atendido' : 'Ocultar') + '</button></div>').join('');
+  if (lista.hidden) return;   // cerrado solo cuenta: la lista se arma al abrirla
+  const html = '<div class="atn-cab"><span>' + esc(dice) + '</span><button type="button" data-atn-cierra aria-label="Cerrar el buzón">×</button></div>'
+    + filas.slice(0, buzonTope).map(filaDelBuzon).join('')
+    + (n > buzonTope ? '<button type="button" class="atn-mas" data-atn-mas>Ver ' + Math.min(BUZON_TANDA, n - buzonTope) + ' más de ' + (n - buzonTope) + '</button>' : '');
+  if (html === buzonHtml && lista.childElementCount) return;
+  const lugar = lista.scrollTop;
+  lista.innerHTML = buzonHtml = html;
+  lista.scrollTop = lugar;
 }
 function muestraListaAtencion(abierta){
-  const boton = $('atnBoton'), lista = $('atnLista'), r = boton.getBoundingClientRect();
+  const lista = $('atnLista');
   lista.hidden = !abierta;
-  boton.setAttribute('aria-expanded', abierta ? 'true' : 'false');
-  if (!abierta) return;
-  lista.style.top = (r.bottom + 6) + 'px';
-  lista.style.right = Math.max(16, window.innerWidth - r.right) + 'px';
+  if (abierta) { buzonTope = BUZON_TANDA; lista.scrollTop = 0; }
+  dibujaAtencion();
 }
 document.addEventListener('click', async ev => {
   const lista = $('atnLista');
   if (!lista) return;
   if (ev.target.closest('#atnBoton')) return muestraListaAtencion(lista.hidden);
-  if (!ev.target.closest('#atnLista')) { if (!lista.hidden) muestraListaAtencion(false); return; }
-  if (ev.target.closest('[data-atn-limpia]')) { ATN.avisos.clear(); return pintaAtencion(); }
-  const clave = ev.target.closest('[data-atn-clave]')?.dataset.atnClave, aviso = ATN.avisos.get(clave);
-  if (!aviso) return;
-  const atendido = ev.target.closest('[data-atn-atendido]');
-  if (!atendido) return void (ev.target.closest('.atn-abre') && abreAtencion(clave));
-  if (!aviso.conv || await marcaConversacionAtendida(aviso.conv, atendido)) quitaAtencion(clave);
+  if (!ev.target.closest('#atnLista')) { if (!lista.hidden && !ev.target.closest('.modal')) muestraListaAtencion(false); return; }
+  if (ev.target.closest('[data-atn-cierra]')) { muestraListaAtencion(false); return $('atnBoton').focus(); }
+  if (ev.target.closest('[data-atn-mas]')) { buzonTope += BUZON_TANDA; return dibujaAtencion(); }
+  const clave = ev.target.closest('[data-atn-clave]')?.dataset.atnClave, x = clave && filasDelBuzon().find(f => f.clave === clave);
+  if (!x) return pintaAtencion();
+  const boton = ev.target.closest('[data-atn]');
+  if (!boton) return void (x.c && ev.target.closest('.atn-abre') && abreAtencion(x.c));
+  const op = boton.dataset.atn;
+  if (op === 'ocultar') return quitaAtencion(x.clave);
+  if (op === 'recordar') { muestraListaAtencion(false); return abreRecordatorio(x.c); }
+  if (op === 'realizada') return marcaSesionRealizada(x.c, boton);
+  if (op === 'novino') return daPasoSesion(x.c, 'no_vino');
+  if (!await marcaConversacionAtendida(x.c, boton)) return;
+  for (const [k, a] of ATN.avisos) if (a.conv && (a.conv.id || a.conv._id) === x.id) ATN.avisos.delete(k);
+  pintaAtencion();
 });
 document.addEventListener('keydown', ev => {
-  if (ev.key !== 'Escape' || $('atnLista')?.hidden !== false) return;
+  if (ev.key !== 'Escape' || $('atnLista')?.hidden !== false || document.querySelector('.modal.on')) return;
   muestraListaAtencion(false); $('atnBoton').focus();
 });
 function burbujaAtencion({ clave, titulo, nombre, detalle, conv, cuando }){
@@ -8018,7 +8115,7 @@ function abre(c){
     +   '<button data-mas="cerrar">Cerrar conversación</button></div></div>'
     + '</div>'
     + '<div class="chat-flujo" id="chatFlujo" aria-label="Sesión y entrega" hidden>'
-    +   '<span id="flujoSesion"></span><button id="btnSesionRealizada" class="sesion-realizada" type="button">Confirmar sesión realizada</button>'
+    +   '<span id="flujoSesion"></span><span class="flujo-acc" id="flujoAcc"></span>'
     +   '<div class="entrega-caja" id="entregaCaja" hidden></div>'
     + '</div>'
     + '<div class="barra-busca" id="barraBusca" hidden><input id="busChat" placeholder="Buscar en esta conversación…" autocomplete="off">'
@@ -8038,6 +8135,7 @@ function abre(c){
     +   '<button class="bsbtn" data-bs="destacar" title="Destacar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg><span>Destacar</span></button>'
     +   '<button class="bsbtn" data-bs="copiar" title="Copiar texto"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 012-2h10"/></svg><span>Copiar</span></button>'
     +   '<button class="bsbtn" data-bs="descargar" title="Descargar fotos y archivos"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Descargar</span></button>'
+    +   '<button class="bsbtn bsestado" data-bs="estado" title="Publicar en Estado y redes" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.6" stroke-dasharray="3.4 2.5"/><circle cx="12" cy="12" r="3.4"/></svg><span>Estado y redes</span></button>'
     +   '<button class="bsbtn peligro" data-bs="eliminar" title="Eliminar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Eliminar</span></button>'
     +   '<button class="bsbtn peligro" data-bs="retirar" title="Eliminar para todos" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M6 7l1 13h10l1-13M9 7V4h6v3M9 12l6 6M15 12l-6 6"/></svg><span>Para todos</span></button>'
     +   '<button class="bsreenviar btn-solido" disabled>Reenviar</button></div></div>'
@@ -8558,25 +8656,30 @@ function pintaFlujoChat(){
     etapa.innerHTML = opciones(ETAPAS, sel.lifecycle_stage || 'nuevo');
   }
   const realizada = sel.session_status === 'asistio' && sel.lifecycle_stage === 'cliente';
-  const boton = $('btnSesionRealizada');
-  if (boton) {
-    boton.textContent = sel.session_status === 'asistio' ? 'Pasar a Cliente' : 'Sesión realizada';
-    boton.disabled = realizada;
-    boton.title = 'Marca la sesión como realizada y mueve la etapa a Cliente. No envía mensajes.';
-  }
   const enMenu = $('masSesion');
   if (enMenu) {
     enMenu.disabled = realizada;
     enMenu.textContent = realizada ? 'Sesión realizada' + (sel.attended_at ? ' el ' + fechaCorta(sel.attended_at) : '') : 'Marcar sesión realizada';
   }
-  if (typeof pintaEntrega === 'function') pintaEntrega(sel);
-  // La franja solo ocupa sitio cuando hay algo que decidir: una sesión que ya pasó o una entrega abierta.
-  const porConfirmar = sesionPorConfirmar(sel), entrega = !!ENTREGA_NOMBRES[sel.entrega?.estado] && sel.entrega.estado !== 'entregado';
-  const texto = $('flujoSesion');
-  if (texto) { texto.hidden = !porConfirmar; texto.textContent = porConfirmar ? 'La sesión era ' + esCuando(sel.scheduled_at) + '. ¿Se hizo?' : ''; }
-  if (boton) boton.hidden = !porConfirmar;
-  const caja = $('entregaCaja'); if (caja && !entrega) caja.hidden = true;
-  $('chatFlujo').hidden = !porConfirmar && !entrega;
+  // La franja solo ocupa sitio cuando hay algo que decidir, y pregunta una sola cosa cada vez.
+  const id = sel.id || sel._id, cerrados = SESION_PASOS.abierto === false, hecho = SESION_PASOS.hechos.get(id);
+  if (SESION_PASOS.aplazado !== id) SESION_PASOS.aplazado = '';
+  const paso = pasoDelChat(sel), e = leeEntrega(sel.entrega);
+  const q = SESION_PASOS.aplazado || (cerrados && paso !== 'realizada') ? null : preguntaDe(paso);
+  // Deshacer vale para lo último que quedó guardado; una sesión nueva sin marcar no deshace la entrega anterior.
+  const deshace = hecho || (q && paso !== 'realizada' && !cerrados && e?.marcas?.length ? { paso: e.marcas.at(-1)?.paso } : null);
+  const texto = $('flujoSesion'), acc = $('flujoAcc'), off = SESION_PASOS.ocupados.has(id) ? ' disabled' : '';
+  const nota = q && entregaVencida(sel) ? ' <small class="tarde">Venció el plazo de 3 días</small>' : '';
+  const dice = q ? (paso === 'realizada' ? 'La sesión era ' + esc(esCuando(sel.scheduled_at).replace(/\.$/, '')) + '. ¿Se hizo?' : esc(q.texto) + nota)
+    : hecho ? 'Guardado: ' + esc(nombrePaso(hecho.paso)) + '.' : '';
+  const botones = (q ? q.botones.map(b => '<button type="button"' + (b.aplaza ? ' data-aplaza="1"' : ' data-paso="' + b.paso + '"' + (b.valor ? ' data-valor="' + b.valor + '"' : '')) + off + '>' + esc(b.texto) + '</button>').join('') : '')
+    + (deshace ? '<button type="button" class="flujo-deshace" data-deshace="1" title="Deshacer: ' + esc(nombrePaso(deshace.paso)) + '"' + off + '>Deshacer</button>' : '');
+  if (texto && texto.innerHTML !== dice) texto.innerHTML = dice;
+  if (acc && acc.dataset.html !== botones) { acc.innerHTML = botones; acc.dataset.html = botones; }
+  // Si este servidor todavía no guarda los pasos, la entrega abierta se enseña como antes: se lee y se dice que no se puede marcar.
+  if (cerrados) pintaEntrega(sel);
+  const caja = $('entregaCaja'); if (caja && (!cerrados || !e || e.paso === 'fin')) caja.hidden = true;
+  $('chatFlujo').hidden = !dice && (!caja || caja.hidden);
 }
 // Desde el chat y desde la Agenda.
 async function marcaSesionRealizada(actual, sesionRealizada){
@@ -8604,6 +8707,80 @@ async function marcaSesionRealizada(actual, sesionRealizada){
   }
   if (vistaActual === 'agenda') pintaAgenda();
   avisa('Sesión realizada', nombreDe(actual) + ' pasó a Cliente y no recibirá recordatorios de esa sesión.');
+}
+// Los pasos de la sesión (acción sesionPaso). `abierto`: null hasta saber si este servidor los guarda. `hechos`: lo último marcado en esta visita, por
+// chat; con `previo` se deshace por la ficha, que es como se guarda «No vino» en un servidor que aún no los conoce.
+const SESION_PASOS = { abierto: null, ocupados: new Set(), hechos: new Map(), aplazado: '' };
+function repintaSesion(c){
+  if (sel && (sel === c || (sel.id || sel._id) === (c.id || c._id))) { pintaFlujoChat(); repintaFicha(); }
+  pintaChats(); pintaCuentas();
+  if ($('hoyCont')) pintaHoy();
+  if (vistaActual === 'agenda') pintaAgenda();
+}
+// Solo lo que devolvió el servidor, en la ficha que se tocó y en la que esté ahora en la lista.
+function ponSesion(c, r){
+  const campos = {};
+  for (const k of ['session_status', 'lifecycle_stage', 'attended_at', 'entrega']) if (r[k] !== undefined) campos[k] = r[k];
+  for (const ficha of new Set([c, buscaConv(c.id || c._id)])) if (ficha) Object.assign(ficha, campos);
+}
+async function daPasoSesion(c, paso, valor, boton){
+  const id = c && (c.id || c._id);
+  if (!id || SESION_PASOS.ocupados.has(id)) return;
+  if (paso === 'realizada') return marcaSesionRealizada(c, boton || {});
+  if (paso === 'permiso') {
+    valor = valor === 'si' ? await pidePermiso(c) : { publicar:false, menor:false, tutor:false };
+    if (!valor) return;
+  }
+  const manda = (p, v) => llama({ action:'sesionPaso', conversation_id:id, paso:p, ...(v !== undefined ? { valor:v } : {}) });
+  const previo = c.session_status || null;
+  let hecho = { paso }, saldo = null, r = null;
+  SESION_PASOS.ocupados.add(id); pintaFlujoChat();
+  try {
+    if (paso === 'entregado') {
+      const s = await manda('saldo');
+      if (!desconocePasos(s)) {
+        saldo = s?.ok ? s.saldo : null;
+        const pregunta = !saldo ? 'No se pudo consultar el saldo en la Caja.' : saldo.estado === 'debe' ? textoSaldo(saldo) + '.' : '';
+        if (pregunta && !await confirmaAqui(pregunta + ' ¿Marcar el trabajo como entregado?', { si:'Sí, entregado', no:'Todavía no' })) return;
+      } else r = s;
+    }
+    if (!r && !(paso === 'no_vino' && SESION_PASOS.abierto === false)) r = await manda(paso, valor);
+    if (r?.ok) SESION_PASOS.abierto = true;
+    if (desconocePasos(r)) SESION_PASOS.abierto = false;
+    if (SESION_PASOS.abierto === false) {
+      if (paso !== 'no_vino') return avisa('No se guardó', 'Marcar los pasos de la entrega todavía no está abierto en este servidor.');
+      r = await llama({ action:'updateLead', conversation_id:id, fields:{ session_status:'no_asistio' } });
+      if (r?.ok) { r = { ok:true, session_status:'no_asistio' }; hecho = { paso, previo }; }
+    }
+    if (!esPasoConfirmado(paso, r)) return avisa(r && !r.ok && !r.outcomeUnknown ? 'No se guardó' : 'Sin confirmar', r?.error || 'Actualiza la ficha antes de intentarlo otra vez.');
+    ponSesion(c, r);
+    SESION_PASOS.hechos.set(id, hecho);
+    avisa(nombrePaso(paso), nombreDe(c) + (saldo ? ' · ' + textoSaldo(saldo) : ''));
+  } finally { SESION_PASOS.ocupados.delete(id); repintaSesion(c); }
+}
+async function deshacePasoSesion(c){
+  const id = c && (c.id || c._id);
+  if (!id || SESION_PASOS.ocupados.has(id)) return;
+  const hecho = SESION_PASOS.hechos.get(id), porFicha = !!hecho && 'previo' in hecho;
+  SESION_PASOS.ocupados.add(id); pintaFlujoChat();
+  try {
+    let r = await llama(porFicha ? { action:'updateLead', conversation_id:id, fields:{ session_status:hecho.previo || '' } } : { action:'sesionPaso', conversation_id:id, paso:'deshacer' });
+    if (r?.ok && porFicha) r = { ok:true, session_status:hecho.previo };
+    if (!esPasoConfirmado('deshacer', r)) return avisa(r && !r.ok && !r.outcomeUnknown ? 'No se pudo deshacer' : 'Sin confirmar', r?.error || 'Actualiza la ficha antes de intentarlo otra vez.');
+    ponSesion(c, r);
+    SESION_PASOS.hechos.delete(id);
+    avisa('Deshecho', nombreDe(c));
+  } finally { SESION_PASOS.ocupados.delete(id); repintaSesion(c); }
+}
+function pidePermiso(c){
+  return cuadroAqui('Permiso para publicar', '<p>' + esc(nombreDe(c)) + ' permite que el estudio publique sus fotos.</p>'
+    + '<label class="cuadro-check"><input type="checkbox" data-menor> Sale un menor de edad</label>'
+    + '<label class="cuadro-check"><input type="checkbox" data-tutor> Lo autorizó su padre, madre o tutor</label>', 'Guardar permiso', m => {
+    const menor = m.querySelector('[data-menor]').checked, tutor = m.querySelector('[data-tutor]');
+    tutor.closest('label').hidden = !menor;
+    if (!menor) tutor.checked = false;
+    return menor && !tutor.checked ? null : { publicar:true, menor, tutor:tutor.checked };
+  });
 }
 // Una sesión con fecha ya pasada que nadie marcó como hecha, perdida ni cancelada.
 function sesionPorConfirmar(c, ahora = Date.now()){
@@ -8805,7 +8982,7 @@ function pintaAvisoLinea(){
   }
   if (consulta) {
     for (const id of ['adjMas', 'adjCotiza']) { const e = $(id); if (e) e.disabled = false; }
-    for (const id of ['btnModo','btnAtendido','btnTransferir','btnAgendar','btnSesionRealizada','masSesion','chatEtapa','btnNuevoChat']) {
+    for (const id of ['btnModo','btnAtendido','btnTransferir','btnAgendar','masSesion','chatEtapa','btnNuevoChat']) {
       const e = $(id); if (e) { e.disabled = true; e.title = 'Disponible cuando se complete la configuración independiente de Plaza.'; }
     }
   }
@@ -8941,8 +9118,12 @@ function cableaChat(c){
   };
   const cajaEntrega = $('entregaCaja');
   if (cajaEntrega) cajaEntrega.onclick = ev => { const b = ev.target.closest('[data-entrega]'); if (b) return avanzaEntrega(b.dataset.entrega); if (ev.target.closest('[data-entrega-colabs]')) return editaColaboradores(); };
-  const sesionRealizada = $('btnSesionRealizada');
-  if (sesionRealizada) sesionRealizada.onclick = () => marcaSesionRealizada(sel, sesionRealizada);
+  $('flujoAcc').onclick = ev => {
+    const b = ev.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.aplaza) { SESION_PASOS.aplazado = sel.id || sel._id; return pintaFlujoChat(); }
+    if (b.dataset.deshace) return deshacePasoSesion(sel);
+    return daPasoSesion(sel, b.dataset.paso, b.dataset.valor, b);
+  };
   modo.onclick = async () => {
     if(modo.disabled)return;
     const chat=sel;
@@ -11303,6 +11484,69 @@ function alternaSeleccion(id){
   pintaMensajes();
   pintaBarraSeleccion();
 }
+// ---- «Estado y redes» desde el chat: solo fotos enviadas por nosotros y en alta calidad. Siempre lo confirma una persona, y publicar sigue siendo el paso
+// de «Estados» (PUBLICADOR). «Programar» queda hecho pero oculto hasta que el servidor y la entrada admitan contenidoSube (crm-config: programarPublicacion).
+const PROGRAMAR_FOTOS = CFG.programarPublicacion === true;
+function fotoDelChat(m){
+  if (!vistaHabilitada('estados') || ROL_ACTUAL !== 'admin') return false;
+  const a = adjuntoDe(m), tipo = tipoRealMedio(m, a);
+  return esFotoPublicable(m, tipo === 'document' && /^image\//.test(m.media_mime || a.mime) ? 'image' : tipo);
+}
+// Con la foto entera cargada se mide antes de enseñarlo; si solo está la miniatura, sale y se mide al abrir la original.
+function botonFotoEstado(m){
+  if (!fotoDelChat(m)) return '';
+  return '<button type="button" class="foto-estado" data-gop="estado" data-gmsg="' + esc(m.id) + '"' + (esBajoDemanda(m) && !nitidaDe(String(m.id)) ? '' : ' hidden') + '>Estado y redes</button>';
+}
+document.addEventListener('load', ev => {
+  if (!ev.target.matches?.('.globo img.mmedia, .globo .mthumb.nitida img')) return;
+  const b = ev.target.closest('.globo').querySelector('.foto-estado');
+  if (b) b.hidden = !enAltaCalidad(ev.target.naturalWidth, ev.target.naturalHeight);
+}, true);
+async function publicaFotosDelChat(msgs, boton){
+  const chat = sel, elegidas = msgs.filter(fotoDelChat).slice(0, 10);
+  if (!elegidas.length || boton?.disabled) return;
+  if (boton) boton.disabled = true;
+  const urls = [];
+  try {
+    const buenas = [];
+    for (const m of elegidas) {
+      const url = esBajoDemanda(m) ? await pideMedioCompleto(m.id) : (adjuntoDe(m).url || await urlDeMedio(m.media_id));
+      if (!url) continue;
+      const blob = await (await fetch(url)).blob(), foto = await createImageBitmap(blob);
+      if (enAltaCalidad(foto.width, foto.height)) buenas.push(blob);
+      foto.close();
+    }
+    if (!buenas.length) return avisa('No hay fotos para publicar', 'No se pudieron abrir o miden menos de 1600 × 1000.');
+    urls.push(...buenas.map(b => URL.createObjectURL(b)));
+    const aviso = avisoDePermiso(chat?.entrega?.permiso), fuera = elegidas.length - buenas.length;
+    const r = await cuadroAqui('Estado y redes', '<div class="foto-previas">' + urls.map(u => '<img src="' + u + '" alt="Foto que se va a publicar">').join('') + '</div>'
+      + (fuera ? '<p class="cuadro-nota">' + (fuera === 1 ? '1 foto no va' : fuera + ' fotos no van') + ': no se abrieron o son pequeñas.</p>' : '')
+      + (aviso ? '<p class="cuadro-aviso" role="alert">' + esc(aviso) + '</p>' : '')
+      + '<label class="cuadro-check"><input type="checkbox" data-permite> ' + (aviso ? 'Ahora sí: el cliente permitió publicar' : 'El cliente permitió publicar') + '</label>'
+      + '<p class="cuadro-nota">Después eliges las redes y el texto. No sale nada hasta que pulses «Publicar».</p>'
+      + (PROGRAMAR_FOTOS ? '<div class="foto-programa"><input type="date" data-fecha aria-label="Día"><input type="time" data-hora aria-label="Hora" value="18:30"><button type="button" class="btn-linea" data-otro="programar">Programar</button></div>' : ''),
+    'Publicar ahora', m => m.querySelector('[data-permite]').checked ? { fecha: m.querySelector('[data-fecha]')?.value, hora: m.querySelector('[data-hora]')?.value } : null);
+    if (!r) return;
+    if (r.otro === 'programar') return await programaFotosDelChat(buenas, r);
+    if (modoSeleccion) saleSeleccion();
+    ve('estados');
+    PUBLICADOR.foto(buenas);
+  } catch (e) { avisa('No se pudo preparar la foto', String(e?.message || e)); }
+  finally { urls.forEach(u => URL.revokeObjectURL(u)); if (boton) boton.disabled = false; }
+}
+// Deja cada foto en el Planificador, por aprobar. Solo se llega aquí con PROGRAMAR_FOTOS.
+async function programaFotosDelChat(blobs, { fecha, hora }){
+  if (!fecha || !hora) return avisa('Falta el día o la hora');
+  let listas = 0;
+  for (const blob of blobs) {
+    const im = await imagenParaSubir(blob);
+    const r = await llamaCont({ action:'contenidoSube', media_b64:im.b64, media_mime:im.mime, canales:['whatsapp_estado','instagram','facebook'], fecha, hora, texto:'', aprobar:false });
+    if (!r?.ok) return avisa('No se programó', (listas ? listas + ' de ' + blobs.length + ' quedaron guardadas. ' : '') + (r?.error || ''));
+    listas++;
+  }
+  if (modoSeleccion) saleSeleccion();
+  avisa('Guardado en el Planificador', listas === 1 ? '1 foto por aprobar' : listas + ' fotos por aprobar');
+}
 // Los mensajes elegidos, en el orden del hilo (copiar y descargar respetan ese orden).
 function mensajesElegidos(){
   return MSGS.filter(m => SEL_MSGS.has(m.id || m.wamid));
@@ -11315,7 +11559,7 @@ function accionesSeleccion(msgs){
   const retirable = m => (!CRM_WEB_RECUPERADO || ACCIONES_MENSAJE_WEB.own_messages)
     && canalDe(sel) === 'whatsapp_qr' && m.direction === 'out' && !!m.wamid && !infoEliminado(m)
     && Date.now() - (Date.parse(String(m.created_at || '')) || 0) <= 48 * 3600000;
-  return { vivos, conTexto, conArchivo, todosDestacados: vivos.length > 0 && vivos.every(m => m.metadata?.starred),
+  return { vivos, conTexto, conArchivo, publicables: msgs.filter(fotoDelChat), todosDestacados: vivos.length > 0 && vivos.every(m => m.metadata?.starred),
     retirables: msgs.length > 0 && msgs.every(retirable) };
 }
 function pintaBarraSeleccion(){
@@ -11330,6 +11574,8 @@ function pintaBarraSeleccion(){
   pon('destacar', a.vivos.length, a.todosDestacados ? 'Quitar destacado' : 'Destacar');
   pon('copiar', a.conTexto.length);
   pon('descargar', a.conArchivo.length);
+  const est = barra.querySelector('[data-bs="estado"]');
+  if (est) { est.hidden = !a.publicables.length; est.disabled = false; }
   if(descargandoSeleccion){const b=barra.querySelector('[data-bs="descargar"]');if(b){b.disabled=true;b.querySelector('span').textContent='Preparando…';}}
   else{const b=barra.querySelector('[data-bs="descargar"]');if(b)b.querySelector('span').textContent='Descargar';}
   pon('eliminar', a.vivos.length);
@@ -11341,6 +11587,7 @@ function pintaBarraSeleccion(){
 }
 async function accionSeleccion(op){
   const msgs = mensajesElegidos(), a = accionesSeleccion(msgs);
+  if (op === 'estado') return publicaFotosDelChat(a.publicables, $('barraSeleccion').querySelector('[data-bs="estado"]'));
   if (op === 'destacar') {
     // Destacar es solo del CRM: no le llega nada al cliente.
     const valor = !a.todosDestacados;
@@ -11417,7 +11664,8 @@ document.addEventListener('click', async ev => {
     ev.stopPropagation();
     const m = MSGS.find(x => (x.id || x.wamid) === opArchivo.dataset.gmsg);
     if (!m) return;
-    if (opArchivo.dataset.gop === 'citar') respondeA(m);
+    if (opArchivo.dataset.gop === 'estado') void publicaFotosDelChat([m], opArchivo);
+    else if (opArchivo.dataset.gop === 'citar') respondeA(m);
     else abreReenviar([m.id || m.wamid]);
     return;
   }
@@ -13265,7 +13513,7 @@ function pintaMensajes(conservaLugar = false){
       + (eliminado || m._enviando || m.pendiente_red || !m.id ? '' : '<span class="gq">'
         + (redSocial(sel) ? '' : '<button type="button" data-gq="citar" title="Responder" aria-label="Responder">' + ICO_RESPONDER + '</button>')
         + (seReacciona(m) ? '<button type="button" data-gq="reaccionar" title="Reaccionar" aria-label="Reaccionar">' + ICO_REACCION + '</button>' : '') + '</span>')
-      + avisoElim + autor + (m === conAnuncio ? anuncio : '') + (m.metadata?.reenviado ? '<div class="reenviado">' + ICO_REENVIADO + 'Reenviado</div>' : '') + cita + cuerpoMensaje(m)
+      + avisoElim + autor + (m === conAnuncio ? anuncio : '') + (m.metadata?.reenviado ? '<div class="reenviado">' + ICO_REENVIADO + 'Reenviado</div>' : '') + cita + cuerpoMensaje(m) + (eliminado ? '' : botonFotoEstado(m))
       + '<span class="pie-globo">' + destacadoTag + editado + (conFecha ? esc(horaCorta(d)) : '') + ticks + '</span>' + pieReacciones
       + '</div>' });
     if (m === citaHistorial) separa('cita-fin', 'Fin del mensaje del historial');
@@ -15777,11 +16025,13 @@ function montaAgenda(){
           { id:'chat', texto:'Abrir chat' },
           { id:'mover', texto:'Mover o cambiar de día', nota:'Cambia la fecha y la hora de la sesión' },
           ...(cv.scheduled_at && cv.session_status !== 'asistio' ? [{ id:'hecha', texto:'Marcar sesión realizada', nota:'Pasa a Cliente. No envía mensajes' }] : []),
+          ...(sesionPorConfirmar(cv) ? [{ id:'novino', texto:'No vino', nota:'Se puede deshacer en su chat. No envía mensajes' }] : []),
           { id:'cancelar', texto:'Cancelar la reservación', nota:'Sale de la Agenda; no toca pagos ni ventas' },
         ], { alElegir: id => {
           if (id === 'chat') void abreChatAgenda(cv, mn);
           else if (id === 'mover') abreRecordatorio(cv, { editarReserva:true });
           else if (id === 'hecha') void marcaSesionRealizada(cv, mn);
+          else if (id === 'novino') void daPasoSesion(cv, 'no_vino');
           else cancelaReservaAgenda(cv);
         } });
         return;
@@ -18058,8 +18308,16 @@ function montaHoy(){
     montadas.add('hoy');
     hueco('hoy', '<div class="hoja"><h1>Hoy</h1>'
       + '<p class="bajada">Por orden de importancia. Desde aquí no se envía nada.</p>'
-      + '<div id="hoyCola"></div><div id="hoyCont"></div></div>');
+      + '<div id="hoyCola"></div><div id="hoyCerrar"></div><div id="hoyCont"></div></div>');
     colaSrv.monta($('hoyCola'));
+    $('hoyCerrar').addEventListener('click', ev => {
+      const b = ev.target.closest('button'), fila = ev.target.closest('[data-hcierra]'), c = fila && buscaConv(fila.dataset.hcierra);
+      if (b?.dataset.hcmas) { HOY_LIMITE[b.dataset.hcmas] = (HOY_LIMITE[b.dataset.hcmas] || HOY_TANDA) + HOY_TANDA; return pintaPorCerrar(); }
+      if (b?.dataset.hcsuc !== undefined) { hoyCerrarSucursal = b.dataset.hcsuc; return pintaPorCerrar(); }
+      if (!c) return;
+      if (b?.dataset.hcpaso) return void daPasoSesion(c, b.dataset.hcpaso, undefined, b);
+      ve('conversations'); abre(c);
+    });
     $('hoyCont').addEventListener('click', ev => {
       const mas = ev.target.closest('[data-hmas]');
       if (mas) { HOY_LIMITE[mas.dataset.hmas] = (HOY_LIMITE[mas.dataset.hmas] || HOY_TANDA) + HOY_TANDA; pintaHoy(); return; }
@@ -18088,8 +18346,31 @@ async function omiteEnHoy(c, boton){
   pintaHoy(); pintaCuentas();
 }
 
+// «Sesiones por cerrar»: las que pasaron sin marcar y las hechas a las que les falta un paso. Sale de las fichas ya cargadas; la respuesta se da en el chat.
+let hoyCerrarSucursal = '';
+function pintaPorCerrar(){
+  const cont = $('hoyCerrar'); if (!cont) return 0;
+  const conPasos = SESION_PASOS.abierto !== false, todas = sesionesPorCerrar(CONVS, { conPasos });
+  if (!todas.plaza || todas.plaza === todas.total) hoyCerrarSucursal = '';
+  if (!todas.total) { cont.innerHTML = ''; return 0; }
+  const v = hoyCerrarSucursal ? sesionesPorCerrar(CONVS, { conPasos, sucursal: hoyCerrarSucursal }) : todas;
+  const fila = x => '<div class="fe-fila hoy-fila" data-hcierra="' + esc(x.id) + '"><span class="fe-txt"><b><button type="button" class="hoy-abre">' + esc(nombreDe(x.c)) + '</button>'
+    + (x.plaza ? '<b class="hoy-chip">Plaza</b>' : '') + (x.vencida ? '<b class="hoy-chip persona">venció el plazo</b>' : '') + '</b><small>' + esc(preguntaDe(x.paso).texto) + '</small></span>'
+    + '<i class="fe-hora">' + esc(esCuando(x.cuando)) + '</i>'
+    + '<span class="hoy-acc">' + (x.paso === 'realizada' ? '<button type="button" class="btn-linea fe-mover" data-hcpaso="realizada">Sesión realizada</button><button type="button" class="btn-linea fe-mover" data-hcpaso="no_vino">No vino</button>' : '') + '</span></div>';
+  cont.innerHTML = '<section class="fe-lista hoy-sec" id="hoy-cerrar"><div class="fe-cab"><h2>Sesiones por cerrar</h2><span>' + v.total + ' · Abre el chat para contestar lo que falta.</span>'
+    + (todas.plaza && todas.plaza < todas.total ? '<div class="segmento">' + [['', 'Todas'], ['central', 'Central'], ['plaza', 'Plaza']].map(([k, t]) => '<button type="button" data-hcsuc="' + k + '"' + (k === hoyCerrarSucursal ? ' class="on"' : '') + ' aria-pressed="' + (k === hoyCerrarSucursal) + '">' + t + '</button>').join('') + '</div>' : '') + '</div>'
+    + v.grupos.map(g => {
+      const clave = 'cerrar_' + g.id, tope = HOY_LIMITE[clave] || HOY_TANDA, quedan = g.items.length - tope;
+      return '<h3 class="hoy-grupo">' + esc(g.nombre) + ' <span>' + g.items.length + '</span></h3>' + g.items.slice(0, tope).map(fila).join('')
+        + (quedan > 0 ? '<button type="button" class="kmas kmas-btn" data-hcmas="' + clave + '">Ver ' + Math.min(HOY_TANDA, quedan) + ' más · quedan ' + quedan + '</button>' : '');
+    }).join('') + '</section>';
+  return todas.total;
+}
+
 function pintaHoy(){
   const cont = $('hoyCont'); if (!cont) return;
+  const porCerrar = pintaPorCerrar();
   const cola = COLA_HOY.colaDeTrabajo(CONVS, { ahora: Date.now() });
   const sr = cola.sin_responder, se = cola.se_enfrian, sg = cola.seguimientos, ss = cola.sesiones;
   const cuando = h => h == null ? '' : h < 1 ? 'ahora' : h < 24 ? 'hace ' + h + ' h' : 'hace ' + Math.round(h / 24) + ' d';
@@ -18108,6 +18389,7 @@ function pintaHoy(){
     return;
   }
   if (!tiles.some(t => t[1])) {
+    if (porCerrar) { cont.innerHTML = ''; return; }
     // «Todo al día» solo si no hay cola de servidor de por medio: con un fallo, la vista local no lo puede asegurar.
     cont.innerHTML = modo === 'apagada'
       ? vacioApple('<circle cx="12" cy="12" r="8.600"/><path d="M8.200 12.300l2.600 2.600 5-5.400"/>', 'Todo al día',
@@ -31421,7 +31703,10 @@ const avisoSinConexion = createAvisoSinConexion({
   vuelve: async () => { try { await auth.currentUser?.getIdToken(true); } catch {} location.reload(); },
 });
 // SERVICIOS se apagó con el panel abierto: las lecturas llegan de la copia en la nube.
-globalThis.addEventListener('dcarela-copia-crm', () => { if (auth.currentUser && !avisoSinConexion.activo()) avisoSinConexion.muestra(); });
+globalThis.addEventListener('dcarela-copia-crm', () => { if (auth.currentUser && (!avisoSinConexion.activo() || avisoSinConexion.pasivo())) avisoSinConexion.muestra(); });
+// Sin copia en la nube, las mismas lecturas contestan que no está: se avisa sin reloj propio y se quita con la primera respuesta buena.
+globalThis.addEventListener('dcarela-servidor-apagado', () => { if (auth.currentUser && !avisoSinConexion.activo()) avisoSinConexion.muestra({ sondea:false }); });
+globalThis.addEventListener('dcarela-servidor-vivo', () => { if (avisoSinConexion.pasivo()) avisoSinConexion.oculta(); });
 
 onAuthStateChanged(auth, async u => {
   avisoSinConexion.oculta();

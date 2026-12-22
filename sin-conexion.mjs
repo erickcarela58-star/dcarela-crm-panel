@@ -46,14 +46,18 @@ export function createAvisoSinConexion({ app, prueba, verCopia, vuelve, cada = 1
       }
     } finally { probando = false; }
   }
-  const muestra = () => {
+  // `sondea` false: no se pregunta aparte; la barra se quita cuando una lectura normal vuelve a contestar.
+  const muestra = ({ sondea = true } = {}) => {
     oculta();
     barra = documento.createElement('div');
     barra.className = 'sin-conexion';
     barra.setAttribute('role', 'status');
-    const texto = documento.createElement('span');
-    texto.textContent = 'Sin conexión con SERVICIOS: ves los chats desde la nube; enviar o cambiar algo necesita SERVICIOS. El panel vuelve solo.';
-    barra.append(texto);
+    const titulo = documento.createElement('b'), texto = documento.createElement('span');
+    titulo.textContent = 'El servidor del negocio está apagado.';
+    texto.textContent = (sondea ? 'Lees los chats desde la copia en la nube, pero no se puede' : 'Lo que ves puede no estar al día y no se puede') + ' enviar ni guardar cambios. Cuando vuelva, el panel sigue solo.';
+    const dice = documento.createElement('div');
+    dice.append(titulo, texto);
+    barra.append(dice);
     if (verCopia) {
       const boton = documento.createElement('button');
       boton.type = 'button';
@@ -63,9 +67,10 @@ export function createAvisoSinConexion({ app, prueba, verCopia, vuelve, cada = 1
     }
     app.append(barra);
     app.classList.add('sin-servidor');
-    reloj = setInterval(() => { void reintenta(); }, cada);
+    if (sondea) reloj = setInterval(() => { void reintenta(); }, cada);
   };
   // Para avisar a mitad de sesión sin rehacer la barra en cada lectura.
   const activo = () => barra !== null;
-  return { muestra, oculta, reintenta, activo };
+  const pasivo = () => barra !== null && reloj === null;
+  return { muestra, oculta, reintenta, activo, pasivo };
 }

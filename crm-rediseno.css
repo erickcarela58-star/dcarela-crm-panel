@@ -185,6 +185,8 @@ button.agestado-cita:hover{background:var(--hover)}
 
 /* Hoy: filas de trabajo. El estado es texto; la acción secundaria aparece al señalar la fila. */
 #hoyCont .hoy-fila{grid-template-columns:minmax(0,1fr) auto auto auto}
+#hoyCerrar .hoy-fila{grid-template-columns:minmax(0,1fr) auto auto}
+#hoyCerrar .hoy-chip{background:none;padding:0;margin-left:8px;font-weight:400;font-size:12px}
 #hoyCont .hoy-fila .fe-avatar{display:none}
 #hoyCont .hoy-chip,#hoyCont .hoy-chip.hoy{background:none;padding:0;margin-left:8px;font-weight:400;font-size:12px}
 #hoyCont .hoy-chip.hoy{color:var(--mut)}
@@ -220,7 +222,9 @@ button.agestado-cita:hover{background:var(--hover)}
 .seccion{font-weight:600;font-size:13px}
 
 /* Aviso cuando SERVICIOS no contesta: el panel sigue siendo el de siempre. */
-.sin-conexion{position:fixed;z-index:40;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:min(92vw,720px);padding:8px 12px;background:var(--panel);color:var(--fg);border:1px solid #b7791f;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);font-size:13px}
+.sin-conexion{position:fixed;z-index:40;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;width:max-content;max-width:min(92vw,720px);padding:8px 12px;background:var(--panel);color:var(--fg);border:1px solid var(--warn);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);font-size:13px}
+.sin-conexion b{display:block;font-weight:600}
+@media (max-width:760px){.sin-conexion{flex-wrap:wrap;gap:8px}}
 .sin-conexion button{flex:none;font:600 12px inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
 #app.sin-servidor .crm-copy-offer{display:none}
 /* Sin SERVICIOS se leen los chats desde la nube, pero no se puede enviar: la caja queda apagada. */
