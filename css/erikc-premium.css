@@ -1,0 +1,696 @@
+/* =============================================================================
+   D' CARELA CRM · capa «Erikc Premium» para el panel v552 (21/12/2026)
+   Se enlaza al FINAL del <head> de index.html y v2.html, después de crm-rediseno.css, crm-chat.css y
+   config-view.css. Solo cambia la estética: no toca marcado, ids ni clases que usa el JS, y no oculta
+   ninguna opción. Quitar su <link> devuelve el aspecto anterior.
+
+   Dirección:
+   - Negro profundo #050505 o crema #f2ede1, un solo foco de luz por pantalla, nada de azul ni morado.
+   - Inter para texto y cifras; Instrument Serif cursiva SOLO en títulos; JetBrains Mono SOLO en horas,
+     contadores y versión. Fuentes locales (../fonts), ninguna remota.
+   - Menos tarjetas: las listas son UNA superficie con separadores finos y un trazo de 1 px incompleto.
+   - Color solo con significado (hecho / pendiente / error). Movimiento corto: solo transform y opacity.
+   - Táctil: 44 px mínimo en pantallas estrechas o con puntero grueso.
+
+   Decisiones del dueño (v513 a v552) que esta capa RESPETA:
+   - sin rótulos en mayúsculas espaciadas; el nombre de la pantalla va arriba y no se repite dentro;
+   - cifras y colas en una sola franja; en «Hoy» la acción secundaria sale al señalar la fila;
+   - la caja de mensaje es una píldora con el texto a todo el ancho; el aviso sale arriba;
+   - el menú completo cabe en 1080 px de alto; los mensajes usan el ancho que haya.
+   ============================================================================= */
+
+/* ---- Fuentes locales ----------------------------------------------------------------------- */
+@font-face{font-family:"Inter";font-style:normal;font-weight:400;font-display:swap;src:url("../fonts/inter-400.woff2") format("woff2")}
+@font-face{font-family:"Inter";font-style:normal;font-weight:500;font-display:swap;src:url("../fonts/inter-500.woff2") format("woff2")}
+@font-face{font-family:"Inter";font-style:normal;font-weight:600;font-display:swap;src:url("../fonts/inter-600.woff2") format("woff2")}
+@font-face{font-family:"Inter";font-style:normal;font-weight:700 900;font-display:swap;src:url("../fonts/inter-700.woff2") format("woff2")}
+@font-face{font-family:"Instrument Serif";font-style:italic;font-weight:400;font-display:swap;src:url("../fonts/instrument-serif-italic.woff2") format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:400 700;font-display:swap;src:url("../fonts/jetbrains-mono-500.woff2") format("woff2")}
+
+/* ---- Fichas: claro = crema (por defecto, como el panel) ------------------------------------ */
+:root{
+  color-scheme:light;
+  --bg:#f2ede1; --panel:#fbf8f0; --wall:#f2ede1; --bg-lift:#f7f2e7; --surface-2:#f5f0e4; --surface-3:#ede6d6;
+  --line:rgba(40,30,10,.10); --line2:rgba(40,30,10,.20); --line-soft:rgba(40,30,10,.06); --line-strong:rgba(40,30,10,.22);
+  --field-ln:rgba(23,20,15,.46); --field-bg:rgba(255,255,255,.72);
+  --fg:#17140f; --mut:rgba(23,20,15,.68); --ink:#17140f; --on-ink:#fbf8f0;
+  --in:#fbf8f0; --out:#e9e1cc; --meta:rgba(23,20,15,.68);
+  --hover:rgba(40,30,10,.05);
+  --ok:#3f5a04; --warn:#7a5806; --bad:#b8301f; --enlace:#17140f;
+  --pos:#3f5a04; --pos-bg:rgba(104,148,10,.12); --pos-ln:rgba(76,107,5,.30);
+  --neg:#b02c1c; --neg-bg:rgba(200,60,40,.10); --neg-ln:rgba(184,48,31,.30);
+  --warn-bg:rgba(170,128,20,.13); --warn-ln:rgba(122,88,6,.34);
+  --accent:#17140f; --accent-fuerte:#000; --accent-suave:rgba(40,30,10,.07);
+  --verde:#3f5a04; --rojo:#b8301f; --naranja:#7a5806; --amarillo:#7a5806; --morado:#5b5648;
+  --st-verde:#3f5a04;
+  --cristal:rgba(251,248,240,.86); --vidrio:rgba(251,248,240,.80); --vidrio-fuerte:rgba(255,255,255,.90);
+  --vidrio-borde:rgba(40,30,10,.10); --vidrio-luz:none; --desenfoque:none;
+  --boton:rgba(40,30,10,.06); --boton-hover:rgba(40,30,10,.10); --segmento:rgba(40,30,10,.06); --campo:rgba(255,255,255,.72);
+  --sombra:0 24px 60px -18px rgba(80,60,20,.38);
+  --sombra-suave:0 12px 22px -20px rgba(90,62,20,.30);
+  --foco:0 0 0 3px rgba(23,20,15,.16);
+  --ring:#17140f;
+  /* superficie: relleno + trazo (receta única, más abajo) */
+  --fill-ink:255,253,247; --fill-a:.66; --fill-mid:.34; --fill-b:.22;
+  --trazo-ink:104,72,26; --trazo-1:.17; --trazo-2:.10; --trazo-ang:115deg;
+  --under:var(--bg);
+  --btn-bg:#17140f;
+  --btn-glow:0 0 0 1px rgba(23,20,15,.9),0 12px 26px -10px rgba(23,20,15,.5),inset 0 1px 0 rgba(255,255,255,.22);
+  --thumb-bg:#fff; --thumb-sh:0 6px 14px -6px rgba(23,20,15,.40),inset 0 0 0 1px rgba(40,30,10,.08);
+  --r:10px; --r2:14px; --r3:20px;
+  --tipo:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --f-ui:var(--tipo);
+  --f-serif:"Instrument Serif","Times New Roman",serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.16,1,.3,1); --spring:cubic-bezier(.22,1.28,.36,1); --curva:cubic-bezier(.16,1,.3,1);
+  --tap:44px;
+}
+:root[data-tema="oscuro"],:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#050505; --panel:#0c0c0d; --wall:#050505; --bg-lift:#0a0a0b; --surface-2:#151516; --surface-3:#1c1c1e;
+  --line:rgba(255,255,255,.085); --line2:rgba(255,255,255,.17); --line-soft:rgba(255,255,255,.055); --line-strong:rgba(255,255,255,.17);
+  --field-ln:rgba(255,255,255,.34); --field-bg:rgba(255,255,255,.04);
+  --fg:#f6f5f1; --mut:rgba(246,245,241,.64); --ink:#f6f5f1; --on-ink:#0a0a0a;
+  --in:#121213; --out:#1d1d1f; --meta:rgba(246,245,241,.66);
+  --hover:rgba(255,255,255,.06);
+  --ok:#c9f25b; --warn:#e2c36b; --bad:#ff6b5b; --enlace:#f6f5f1;
+  --pos:#c9f25b; --pos-bg:rgba(201,242,91,.11); --pos-ln:rgba(201,242,91,.30);
+  --neg:#ff6b5b; --neg-bg:rgba(255,107,91,.12); --neg-ln:rgba(255,107,91,.32);
+  --warn-bg:rgba(226,195,107,.11); --warn-ln:rgba(226,195,107,.30);
+  --accent:#f6f5f1; --accent-fuerte:#ffffff; --accent-suave:rgba(255,255,255,.075);
+  --verde:#c9f25b; --rojo:#ff6b5b; --naranja:#e2c36b; --amarillo:#e2c36b; --morado:#bdb9ae;
+  --st-verde:#c9f25b;
+  --cristal:rgba(8,8,9,.80); --vidrio:rgba(255,255,255,.05); --vidrio-fuerte:rgba(255,255,255,.09);
+  --vidrio-borde:rgba(255,255,255,.10); --vidrio-luz:none; --desenfoque:none;
+  --boton:rgba(255,255,255,.06); --boton-hover:rgba(255,255,255,.11); --segmento:rgba(255,255,255,.06); --campo:rgba(255,255,255,.04);
+  --sombra:0 30px 80px -20px rgba(0,0,0,.95);
+  --sombra-suave:0 22px 34px -28px rgba(0,0,0,.9);
+  --foco:0 0 0 4px rgba(255,255,255,.10);
+  --ring:rgba(255,255,255,.8);
+  --fill-ink:255,255,255; --fill-a:.045; --fill-mid:.014; --fill-b:.006;
+  --trazo-ink:255,255,255; --trazo-1:.13; --trazo-2:.08;
+  --under:var(--bg);
+  --btn-bg:#f6f5f1;
+  --btn-glow:0 0 0 1px rgba(255,255,255,.55),0 10px 34px -6px rgba(255,255,255,.30),inset 0 1px 0 #fff;
+  --thumb-bg:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,.08));
+  --thumb-sh:inset 0 0 0 1px rgba(255,255,255,.26),inset 0 1px 0 rgba(255,255,255,.36);
+}
+:root[data-theme="light"]{ /* alias del panel antiguo: mismas fichas que «claro» */
+  color-scheme:light;
+}
+@media (min-width:700px){:root{--trazo-ang:166deg}}
+
+/* ---- Base --------------------------------------------------------------------------------- */
+html,body{background:var(--bg)}
+body{font-family:var(--tipo);font-size:14px;font-weight:400;letter-spacing:0;color:var(--fg);
+  font-feature-settings:"cv11","ss01";-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+::selection{background:var(--ink);color:var(--on-ink)}
+::placeholder{color:var(--mut);opacity:.85}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:8px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:var(--line2);background-clip:content-box;border:2px solid transparent}
+button:focus-visible,a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ring);outline-offset:2px;box-shadow:none}
+/* Foco por teclado en TODO campo (WCAG 2.4.7): aro general, sin lista cerrada. Los campos de las listas de abajo lo dibujan con box-shadow y
+   por eso apagan el outline en su propia regla; cualquier otro campo (buscadores, correo, teléfono...) conserva este aro. */
+:is(input,select,textarea):focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+b,strong{font-weight:600}
+.num,.cifra b,.dash-grande b,.cuenta,.globito,td,.hora{font-variant-numeric:tabular-nums}
+button:disabled,[aria-disabled="true"]{opacity:.4;cursor:not-allowed}
+
+/* Rótulos pequeños: Inter, sin mayúsculas espaciadas (decisión del dueño, v513). */
+.nav .rotulo,.seccion,.campo label,.st-sec,.selects-filtro label,.dato .k,.fila.cabecera,.calidad-tabla th,.cmb-tabla th,
+.ctitulo,.agsem,.etiqueta{
+  font-family:var(--f-ui);font-weight:500;font-size:12px;letter-spacing:0;text-transform:none;color:var(--mut)}
+.pie .version{font-family:var(--f-mono);font-weight:500;color:var(--mut)}
+.campo label{margin-bottom:7px;display:block}
+.etiqueta{font-size:12px}
+
+/* ---- SUPERFICIES: una sola receta ----------------------------------------------------------
+   Relleno degradado tenue + capa opaca (para que el trazo no se vea a través) + trazo hairline anclado
+   a la pantalla (fixed: se enciende en unas zonas y se tapa con negro en otras). Una superficie nueva se
+   añade SOLO a esta lista (sin :where, para ganarle en especificidad a las reglas en línea de v2.html).
+   En Safari/iOS «fixed» se trata como «scroll»: el trazo cae por tarjeta en diagonal, sigue incompleto. */
+.cfgc,.grupo,.canal,.propuesta,.tpl,.calidad-kpi,.calidad-aviso,.cifras,.pgraf,.tabla,.cmb-caja,.lp-card,.stg-card,
+.tarjeta-acceso,.vacio-apple,#vista-campanas .prompt,.ktarjeta,.mk-card,.cc-kpi,.tarjeta-v7,.atarjeta,.agcal,.ag-metricas,
+.plan-creador,.plan-flujo,.plan-hoja .cont,.plan-hoja .subir,.plan-hoja .agente,.plan-hoja .plan-rutina,.plan-vacio,.st-panel,.st-hoja,
+.apropuesta,.cola,.estudio-bloque-card,.entrega-caja,.campanas-hoja .bc-metrica,.campanas-hoja .bc-pasos,
+.dash-hoy,.cc-kpis,.fe-etapas,.cc-tabla,.fe-lista,.cmb-fila,.mm-fila,.tar-fila,.cx-fila,.dato,.cb-kpis div{
+  border:1px solid transparent;border-radius:var(--r3);
+  background:
+    linear-gradient(180deg,rgba(var(--fill-ink),var(--fill-a)),rgba(var(--fill-ink),var(--fill-b))) padding-box,
+    linear-gradient(var(--under),var(--under)) padding-box,
+    linear-gradient(var(--trazo-ang),rgba(var(--trazo-ink),var(--trazo-1)) 0%,rgba(var(--trazo-ink),0) 30%,rgba(var(--trazo-ink),0) 62%,rgba(var(--trazo-ink),var(--trazo-2)) 100%) border-box fixed;
+  box-shadow:none}
+.cfgc,.grupo,.canal,.propuesta,.calidad-kpi,.calidad-aviso,.cifras,.pgraf,.tabla,.cmb-caja,.lp-card,.stg-card,.vacio-apple,#vista-campanas .prompt,.dash-hoy{box-shadow:var(--sombra-suave)}
+.dato,.cb-kpis div,.cmb-fila,.mm-fila,.tar-fila,.ktarjeta,.entrega-caja,.cx-fila,.campanas-hoja .bc-metrica,.atarjeta{border-radius:var(--r2)}
+/* Superficies DENTRO de superficies: planas, solo un filo fino arriba; nunca tarjeta dentro de tarjeta. */
+:is(.cfgc,.grupo,.canal,.propuesta,.tabla,.cmb-caja,.lp-card,.stg-card,.pgraf,.cifras,.dash-hoy,.cc-kpis,.fe-etapas,.ficha,.modal .caja,.tarjeta-acceso,#vista-campanas .prompt) :is(.dato,.cb-kpis div,.cmb-fila,.mm-fila,.entrega-caja,.cx-fila,.tpl,.calidad-aviso,.calidad-kpi,.cifra,.dh-i){
+  background:transparent;border:0;border-radius:0;box-shadow:inset 0 1px 0 var(--line-soft)}
+/* Cifras y «Lo que toca hoy»: un solo panel con celdas separadas por filos finos. */
+.cifras{gap:0;padding:0;overflow:hidden}
+#lienzo .cifras .cifra,#lienzo .dash-hoy .dh-i,#lienzo .cc-kpis .cc-kpi,#lienzo .fe-etapas .fe-etapa{box-shadow:inset -1px -1px 0 var(--line-soft);background:transparent;border-radius:0}
+#lienzo .fe-etapas .fe-etapa.on{background:linear-gradient(180deg,rgba(var(--fill-ink),.10),rgba(var(--fill-ink),.03));box-shadow:inset 0 0 0 1px var(--line-strong)}
+.cc-kpis,.fe-etapas{gap:0;overflow:hidden;padding:0}
+#lienzo .cc-kpi{padding:16px 20px}
+.cc-kpi.malo b,.cc-debe{color:var(--neg)}
+.dash-hoy{padding:20px 4px 0;overflow:hidden}
+.dash-hoy .dh-titulo{padding:0 20px 14px}
+.dash-hoy .dh-fila{gap:0}
+.dash-hoy .dh-i{padding:16px 20px}
+/* Superficies consecutivas = un solo panel (sin hueco, sin esquinas internas). */
+.grupo+.grupo,.cfgc+.cfgc,.canal+.canal{margin-top:0;border-top-left-radius:0;border-top-right-radius:0;box-shadow:inset 0 1px 0 var(--line-soft)}
+.grupo:has(+.grupo),.cfgc:has(+.cfgc),.canal:has(+.canal){border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0}
+.modal .caja,.modal-estudio{--under:var(--panel)}
+.ficha{--under:var(--bg)}
+.cifra:hover,.pgraf:hover,.cfgc:hover,.ktarjeta:hover,.tpl:hover,.fe-etapa:hover{transform:none}
+
+/* ---- Armazón ------------------------------------------------------------------------------- */
+.lateral{background:var(--bg);border-right:0;box-shadow:inset -1px 0 0 var(--line);-webkit-backdrop-filter:none;backdrop-filter:none}
+.marca{padding:20px 16px 14px;gap:12px;border-bottom:0}
+.marca .sigla,.marca img{width:38px;height:38px;border-radius:50%;
+  background:linear-gradient(180deg,rgba(var(--fill-ink),.14),rgba(var(--fill-ink),.04));color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2);
+  font:italic 400 19px/1 var(--f-serif);letter-spacing:0}
+[data-tema="claro"] .marca .sigla,:root:not([data-tema="oscuro"]) .marca .sigla{background:var(--ink);color:var(--on-ink);box-shadow:none}
+.marca b{font-family:var(--f-serif);font-style:italic;font-weight:400;font-size:22px;letter-spacing:-.01em;line-height:1.1}
+.marca span{font-size:12px;color:var(--mut);margin-top:3px}
+.marca .plega{border-radius:10px;color:var(--mut)}
+.marca .plega:hover{background:var(--hover);color:var(--fg)}
+
+.nav a{position:relative;border-radius:12px;font-weight:500;color:var(--mut);
+  transition:color .16s,background-color .16s}
+.nav a:hover{background:var(--hover);color:var(--fg)}
+.nav a.on{background:linear-gradient(180deg,rgba(var(--fill-ink),calc(var(--fill-a)*1.8)),rgba(var(--fill-ink),var(--fill-mid)));color:var(--fg);font-weight:600;box-shadow:inset 0 0 0 1px var(--line)}
+.nav a.on:not(.sub)::before{content:"";position:absolute;left:-10px;top:7px;bottom:7px;width:2px;border-radius:2px;background:var(--ink)}
+/* Iconos del menú: trazo fino y sin baldosa de color. */
+.nav a svg,:root[data-tema="oscuro"] .nav a svg{border-radius:0;background:none;box-shadow:none;stroke-width:1.6;color:currentColor;opacity:.92}
+.nav a.on svg{opacity:1}
+.nav a .cuenta[hidden]{display:none}
+.nav a .cuenta:not([hidden]){background:rgba(var(--fill-ink),.10);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line);border-radius:999px;font:600 11px/1.5 var(--f-mono);letter-spacing:0}
+.nav a .cuenta[data-cuenta="conversations"]:not([hidden]){background:var(--ink);color:var(--on-ink);box-shadow:none}
+.nav .nav-flecha{border-radius:10px}
+.pie{padding:10px 14px 16px;border-top:0;box-shadow:inset 0 1px 0 var(--line-soft)}
+.pie button{border-radius:999px;background:transparent;box-shadow:inset 0 0 0 1px var(--line2);color:var(--fg);font-weight:500;padding:8px 12px}
+.pie button:hover{background:var(--hover)}
+.pie .estado{font-size:11.5px;color:var(--mut)}
+.pie .version{display:block;margin-top:8px;padding:6px 8px;border:0;box-shadow:none;background:transparent;text-align:left;font-size:10.5px;letter-spacing:.06em;word-break:normal;overflow-wrap:anywhere;color:var(--meta);opacity:1}
+.punto{box-shadow:none}
+
+header.barra{background:var(--cristal);-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:0;box-shadow:inset 0 -1px 0 var(--line)}
+.titulo>span{font-family:var(--f-serif);font-style:italic;font-weight:400;font-size:27px;line-height:1.15;letter-spacing:-.02em}
+.pestanas a{border-radius:999px;transition:color .16s,background-color .16s}
+.pestanas a[aria-current]{background:var(--thumb-bg);color:var(--fg);box-shadow:var(--thumb-sh)}
+header.barra .der{gap:8px}
+header.barra .der a.btn-linea{display:inline-flex;align-items:center;justify-content:center}
+.hamb{border-radius:12px;color:var(--fg)}
+.ayuda-btn{width:30px;height:30px;border-radius:50%;background:transparent;box-shadow:inset 0 0 0 1px var(--line2);color:var(--mut);font:500 13px/1 var(--f-mono)}
+.ayuda-btn:hover{color:var(--fg);background:var(--hover)}
+.ayuda-pop{border-radius:var(--r2);box-shadow:var(--sombra),inset 0 0 0 1px var(--line)}
+#btnTema{border-radius:50%;box-shadow:inset 0 0 0 1px var(--line2);background:transparent}
+#btnTema:hover{background:var(--hover)}
+.velo{background:var(--scrim,rgba(0,0,0,.62))}
+
+/* ---- Botones ------------------------------------------------------------------------------- */
+.btn-linea{padding:8px 16px;border:0;border-radius:20px;background:transparent;box-shadow:inset 0 0 0 1px var(--line2);color:var(--fg);
+  font-size:13px;font-weight:500;letter-spacing:0;transition:transform .2s var(--spring),background-color .16s,box-shadow .16s}
+.btn-linea:hover:not(:disabled){background:var(--hover);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.btn-linea:active:not(:disabled){transform:scale(.97)}
+.btn-linea.danger{background:transparent;color:var(--neg);box-shadow:inset 0 0 0 1px var(--neg-ln)}
+.btn-linea.danger:hover:not(:disabled){background:var(--neg-bg)}
+.btn-solido,.tarjeta-acceso button{padding:9px 20px;border-radius:22px;background:var(--btn-bg);color:var(--on-ink);font-size:13.5px;font-weight:600;letter-spacing:-.005em;
+  box-shadow:var(--btn-glow);transition:transform .2s var(--spring),opacity .16s}
+.btn-solido:hover:not(:disabled){background:var(--btn-bg);box-shadow:var(--btn-glow);transform:translateY(-1px)}
+.btn-solido:active:not(:disabled){transform:scale(.97)}
+.btn-solido.peligro{background:transparent;color:var(--neg);box-shadow:inset 0 0 0 1px var(--neg-ln)}
+.filtro,.chip-tema,.tplchip,.ejemplo{border:0;border-radius:20px;background:transparent;box-shadow:inset 0 0 0 1px var(--line);color:var(--mut);
+  font-size:12.5px;font-weight:500;padding:6px 13px;transition:color .16s,background-color .16s,transform .2s var(--spring)}
+.filtro:hover,.chip-tema:hover,.tplchip:hover,.ejemplo:hover{background:var(--hover);color:var(--fg)}
+.filtro:active,.chip-tema:active{transform:scale(.96)}
+.filtro.on,.chip-tema.on,:root[data-tema="oscuro"] .chip-tema.on,.cmb-cc-chip.on,.adj.hd.on{background:var(--thumb-bg);color:var(--fg);box-shadow:var(--thumb-sh);border-color:transparent}
+.filtro b,.chip-tema .n{font-family:var(--f-mono);font-size:11px;font-weight:500;opacity:1;color:var(--mut)}
+.filtro.on b,.chip-tema.on .n{color:var(--fg)}
+.hoja .filtros{background:rgba(var(--fill-ink),.045);box-shadow:inset 0 0 0 1px var(--line);padding:3px;border-radius:999px}
+.hoja .filtros .filtro{border-radius:999px;box-shadow:none;color:var(--mut)}
+.hoja .filtros .filtro.on,:root[data-tema="oscuro"] .hoja .filtros .filtro.on{background:var(--thumb-bg);color:var(--fg);box-shadow:var(--thumb-sh)}
+.enviar{width:38px;height:38px;background:var(--btn-bg);color:var(--on-ink);box-shadow:var(--btn-glow);transition:transform .2s var(--spring)}
+.enviar:hover:not(:disabled){background:var(--btn-bg);transform:scale(1.05)}
+.enviar:active:not(:disabled){transform:scale(.94)}
+.cerrarm{background:transparent;box-shadow:inset 0 0 0 1px var(--line2);color:var(--mut)}
+.cerrarm:hover{background:var(--hover);color:var(--fg)}
+a{color:inherit}
+
+/* ---- Campos -------------------------------------------------------------------------------- */
+.campo input,.campo select,.campo textarea,.entrada-linea,.selects-filtro select,.buscaprospectos input,
+.lista .cabeza input,.lista .cabeza select,.chat-flujo select,.chat-flujo input,.cmb-barra input,.cmb-barra select,.cmb-ajustes input,
+.cmb-plantilla select,.cmb-controles select,.plan-generador input:not([type=checkbox]):not([type=radio]),.plan-generador select,.plan-generador textarea,
+.plan-creador select,.plan-hoja .subir select,.plan-hoja .subir input[type=date],.plan-vistas select,.plan-periodo input,
+.hoja input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),.hoja select,.hoja textarea,
+.modal input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),.modal select,.modal textarea{
+  border:0;border-radius:12px;background-color:var(--field-bg);color:var(--fg);
+  box-shadow:inset 0 0 0 1px var(--field-ln);transition:background-color .16s,box-shadow .16s}
+.campo input:hover,.campo select:hover,.campo textarea:hover{background-color:var(--field-bg);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.campo input:focus,.campo select:focus,.campo textarea:focus,.entrada-linea:focus,.selects-filtro select:focus,.buscaprospectos input:focus,
+.lista .cabeza input:focus,.prompt textarea:focus,.hoja input:focus,.hoja select:focus,.hoja textarea:focus,.modal input:focus,.modal select:focus,.modal textarea:focus{
+  background-color:rgba(var(--fill-ink),.07);box-shadow:inset 0 0 0 1px var(--ink),0 0 0 4px rgba(var(--fill-ink),.07);outline:0}
+.hoja input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):focus,.hoja select:focus,.hoja textarea:focus,
+.modal input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):focus,.modal select:focus,.modal textarea:focus{
+  background-color:rgba(var(--fill-ink),.07);box-shadow:inset 0 0 0 1px var(--ink),0 0 0 4px rgba(var(--fill-ink),.07);outline:0}
+[data-tema="claro"] .campo input:focus,:root:not([data-tema="oscuro"]) .hoja input:focus{background-color:#fff}
+.prompt textarea{border-radius:var(--r2)}
+input[type="checkbox"],input[type="radio"]{accent-color:var(--ink)}
+/* Interruptor: translúcido, no blanco sólido. */
+.cfgsw input{background:rgba(var(--fill-ink),.14);box-shadow:inset 0 0 0 1px var(--line2)}
+.cfgsw input::after{background:var(--fg);box-shadow:none}
+.cfgsw input:checked{background:rgba(var(--fill-ink),.32);box-shadow:inset 0 0 0 1px var(--line-strong)}
+[data-tema="claro"] .cfgsw input:checked,:root:not([data-tema="oscuro"]) .cfgsw input:checked{background:var(--ink)}
+:root:not([data-tema="oscuro"]) .cfgsw input::after{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+
+/* ---- Páginas y títulos ---------------------------------------------------------------------- */
+.hoja h1,.vacio h1,.cmb-cab h2{font-family:var(--f-serif);font-style:italic;font-weight:400;font-size:30px;line-height:1.1;letter-spacing:-.02em;color:var(--fg)}
+.hoja .e238-cab h1,.hoja .p239-titulo h1{font-size:clamp(24px,2.3vw,30px);line-height:1.1;margin:0}
+.hoja .bajada{line-height:1.55;color:var(--mut)}
+.seccion{font-weight:600;font-size:13px}
+.hoja>.seccion{color:var(--fg);font-size:15px;letter-spacing:-.01em}
+.st-cab h2{font-family:var(--f-serif);font-style:italic;font-weight:400;font-size:30px;letter-spacing:-.02em}
+.cfgc h3,.lp-cab b,.pgcab b,.cmb-cabcaja h3{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.cfgnota,.cfgc p,.nota{color:var(--mut)}
+.cifra b{font-family:var(--f-ui);font-weight:600;letter-spacing:-.02em}
+.cifra span{font-size:13px;color:var(--mut)}
+.cifra i{font-style:normal;font-size:11.5px;color:var(--mut)}
+.dash-grande b{font-weight:600;letter-spacing:-.04em}
+
+/* ---- Listas y tablas: una superficie, filas con separador fino --------------------------------- */
+.tabla{overflow:hidden}
+.fila{padding:13px 20px;box-shadow:inset 0 -1px 0 var(--line-soft);transition:background-color .14s}
+.fila:not(.cabecera):hover{background:var(--hover)}
+.fila.cabecera{background:transparent;padding-top:14px;padding-bottom:10px}
+.fila:last-child{box-shadow:none}
+.calidad-tabla th,.calidad-tabla td,.cmb-tabla th,.cmb-tabla td{border-bottom:1px solid var(--line-soft)}
+.pill,.chip,.cmb-estado,.tema-tag,.dur-tag,.lp-num,.cmb-cuenta,.calidad-score,.bp{border-radius:999px}
+.chip,.tema-tag,.dur-tag,.lp-num,.cmb-estado,.cmb-dest{background:transparent;box-shadow:inset 0 0 0 1px var(--line2);color:var(--mut);font-weight:500}
+.cmb-estado.on,.cmb-estado.ok{background:var(--pos-bg);box-shadow:inset 0 0 0 1px var(--pos-ln);color:var(--pos)}
+.cmb-estado.mal{background:var(--neg-bg);box-shadow:inset 0 0 0 1px var(--neg-ln);color:var(--neg)}
+.cmb-estado.aviso{background:var(--warn-bg);box-shadow:inset 0 0 0 1px var(--warn-ln);color:var(--warn)}
+.cmb-precio{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+.cmb-dest{background:var(--ink);color:var(--on-ink);box-shadow:none}
+.cmb-pdfico,.cmb-logo,.cmb-mini{background:rgba(var(--fill-ink),.06);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line)}
+.cmb-tabs button.on{color:var(--fg);border-bottom-color:var(--ink)}
+.cmb-cc-chip{background:transparent;box-shadow:inset 0 0 0 1px var(--line);border:0;color:var(--mut)}
+.bp,.cb-barra,.fe-barra{background:rgba(var(--fill-ink),.09)}
+.bp i,.cb-barra i,.fe-barra i,.epaso .eb i,.ag-metrica-mes.hechas .ag-barra i{background:var(--ink)}
+.glinea{stroke:var(--ink)}.garea{fill:var(--ink);opacity:.08}.gpunto{stroke:var(--ink)}
+.kt-punto,.fc-punto{background:var(--ink)}
+
+/* ---- Kanban: columnas sin caja (solo cabecera y filo), tarjetas = superficies ----------------- */
+.kanban{gap:18px}
+.columna{background:transparent;border:0;border-radius:0;box-shadow:inset 1px 0 0 var(--line-soft);padding-left:0;flex-basis:300px}
+.columna:first-child{box-shadow:none}
+.columna.encima{background:rgba(var(--fill-ink),.045);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.ctitulo{padding:6px 14px 12px;color:var(--fg);font-weight:600;font-size:13px}
+.ctitulo b{font-family:var(--f-mono);background:transparent;box-shadow:inset 0 0 0 1px var(--line);color:var(--mut);font-weight:500}
+.ccuerpo{padding:2px 10px 12px;gap:10px}
+.ktarjeta{padding:13px 15px;transition:transform .2s var(--spring)}
+.ktarjeta:hover{transform:none}
+.ktarjeta b{font-size:14px;font-weight:600;letter-spacing:-.01em}
+.kmas{color:var(--mut)}
+
+/* ---- Conversaciones --------------------------------------------------------------------- */
+.lista{background:var(--bg);border-right:0;box-shadow:inset -1px 0 0 var(--line)}
+.lista .cabeza{background:transparent}
+.chat{padding:11px 16px}
+.chat::after{background:var(--line-soft);left:68px}
+.chat:hover{background:var(--hover)}
+.chat.on{background:linear-gradient(90deg,rgba(var(--fill-ink),.07),rgba(var(--fill-ink),.012));box-shadow:inset 2px 0 0 var(--ink)}
+.chat .nom{font-weight:600;letter-spacing:-.01em}
+.chat .hora{font-family:var(--f-mono);font-size:10px;letter-spacing:.02em}
+.chat.sinleer .hora{color:var(--fg);font-weight:500}
+.chat.sinleer .nom{color:var(--fg)}
+.globito{background:var(--ink);color:var(--on-ink);font:600 10.5px/1 var(--f-mono)}
+.av{background:rgba(var(--fill-ink),.07);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line);font-weight:500}
+.canalpin{border-color:var(--bg);box-shadow:none}
+.etiqueta,.etiqueta.ign{background:transparent;box-shadow:inset 0 0 0 1px var(--line);border-radius:999px}
+.etiqueta.ign{color:var(--warn)}
+.barra-lote{background:var(--bg-lift)}
+.barra-lote .btn-atendido{background:var(--btn-bg);border:0;color:var(--on-ink)}
+.conversacion,.vacio{background:var(--wall)}
+.cabecera{background:var(--bg);box-shadow:inset 0 -1px 0 var(--line);border-bottom:0}
+.chat-flujo{background:var(--bg);border-bottom:0;box-shadow:inset 0 -1px 0 var(--line-soft)}
+.chat-flujo select,.chat-flujo input,.chat-flujo button,.chat-flujo summary{background:transparent;border:0;box-shadow:inset 0 0 0 1px var(--line2);border-radius:999px}
+.chat-flujo select{border-radius:12px}
+.chat-flujo .sesion-realizada{background:var(--pos-bg);color:var(--pos);box-shadow:inset 0 0 0 1px var(--pos-ln)}
+.conversacion .cabecera .modo,.etapa-cab select{border-radius:999px;background:transparent}
+.mensajes{background-color:var(--wall);background-image:none}
+.dia{background:transparent;box-shadow:inset 0 0 0 1px var(--line);border-radius:999px;font-size:12px;font-weight:500;padding:5px 12px}
+.globo{border-radius:16px;box-shadow:none;color:var(--fg);padding:8px 12px 6px}
+.globo.entra{background:linear-gradient(180deg,rgba(var(--fill-ink),.065),rgba(var(--fill-ink),.02)),var(--in);box-shadow:inset 0 0 0 1px var(--line);border-radius:4px 16px 16px 16px}
+.globo.sale{background:linear-gradient(180deg,rgba(var(--fill-ink),.14),rgba(var(--fill-ink),.07)),var(--out);box-shadow:inset 0 0 0 1px var(--line2);border-radius:16px 4px 16px 16px}
+.globo.seguido{border-radius:16px}
+.globo.primero.entra::before,.globo.primero.sale::before{display:none}
+:root[data-tema="oscuro"] .globo{box-shadow:none;color:var(--fg)}
+:root[data-tema="oscuro"] .globo.entra{box-shadow:inset 0 0 0 1px var(--line)}
+:root[data-tema="oscuro"] .globo.sale{box-shadow:inset 0 0 0 1px var(--line2)}
+:root:not([data-tema="oscuro"]) .globo.sale{background:var(--out);box-shadow:inset 0 0 0 1px var(--line)}
+.globo .pie-globo .leido{color:var(--fg)}
+.globo .pie-globo .destacado-tag{color:var(--warn)}
+.globo .autor{color:var(--fg);font-weight:600}
+.globo.marcado{outline-color:var(--ink)}
+.msel{accent-color:var(--ink)}
+.mmedia{border-radius:10px}
+.vplay,.vvel,.marchivo button{background:rgba(var(--fill-ink),.10)}
+.marchivo,.mllamada,.mubic,.mtarjeta,.mthumb{background:rgba(var(--fill-ink),.06)}
+.barra-fijado{background:rgba(var(--fill-ink),.05)}
+.barra-fijado .fj-txt b{color:var(--fg)}
+.enlacemsg{color:var(--enlace)}
+.enlace-card{border-left-color:var(--ink);background:rgba(var(--fill-ink),.05)}
+[data-msg].hallado{outline-color:var(--line-strong)}
+[data-msg].hallado-actual{outline-color:var(--ink)}
+.ficha{background:var(--bg);border-left:0;box-shadow:inset 1px 0 0 var(--line)}
+.sinred{background:var(--surface-3,#1c1c1e);color:var(--fg);border-radius:999px;box-shadow:inset 0 0 0 1px var(--line2),var(--sombra)}
+.sinred.enviando{background:var(--ink);color:var(--on-ink)}
+
+.cabecera #btnModo.modo-humano,.conversacion .cabecera #btnModo.modo-humano{background:var(--warn-bg);border-color:var(--warn-ln);color:var(--warn)}
+.cabecera #btnModo.modo-bot,.conversacion .cabecera #btnModo.modo-bot{background:transparent;border-color:var(--line2);color:var(--fg)}
+
+/* ---- Hojas modales, menús, avisos ------------------------------------------------------------ */
+.modal{background:var(--scrim,rgba(0,0,0,.62));-webkit-backdrop-filter:none;backdrop-filter:none}
+.modal .caja{border-radius:var(--r-xl,28px);background:var(--panel);background-image:none;box-shadow:var(--sombra),inset 0 0 0 1px var(--line);border:0}
+.mtapa{padding:22px 24px 12px;font-family:var(--f-serif);font-style:italic;font-weight:400;font-size:26px;letter-spacing:-.02em}
+.mtapa b{font-weight:400}
+.mcuerpo{padding:4px 24px 18px}
+.mpatas{padding:14px 24px 20px;background:transparent;box-shadow:inset 0 1px 0 var(--line-soft)}
+.gmenu,.mas .menu,.st-menu,.anuevomenu,.amenu,.menu-flotante,.emoji-pop,.chat-etiquetas .etiquetas-menu{background:var(--panel);background-image:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+  border:0;border-radius:var(--r2);box-shadow:var(--sombra),inset 0 0 0 1px var(--line2)}
+.mas .menu button:hover,.gmenu button:hover{background:var(--hover)}
+#aviso{background:var(--surface-3,#1c1c1e);color:var(--fg);border-radius:var(--r2);box-shadow:var(--sombra),inset 0 0 0 1px var(--line2);font-size:13px}
+:root:not([data-tema="oscuro"]) #aviso{background:var(--ink);color:var(--on-ink);box-shadow:var(--sombra)}
+.atn-burbuja{background:var(--panel);border:0;border-radius:var(--r2);box-shadow:var(--sombra),inset 0 0 0 1px var(--line2),inset 3px 0 0 var(--neg)}
+.atn-burbuja.calidad{box-shadow:var(--sombra),inset 0 0 0 1px var(--line2),inset 3px 0 0 var(--warn)}
+.atn-burbuja [data-atn="atendido"]{background:var(--btn-bg);color:var(--on-ink);box-shadow:none}
+.calidad-aviso.alta{border-left-color:var(--neg)}.calidad-aviso.media{border-left-color:var(--warn)}
+.calidad-aviso{border-left-width:0}
+.calidad-aviso.alta{box-shadow:inset 3px 0 0 var(--neg)}.calidad-aviso.media{box-shadow:inset 3px 0 0 var(--warn)}
+
+/* ---- Acceso ---------------------------------------------------------------------------------- */
+#acceso{background:var(--bg);background-image:radial-gradient(60% 50% at 50% 0%,rgba(var(--fill-ink),.07),transparent 70%)}
+:root:not([data-tema="oscuro"]) #acceso{background-image:none}
+.tarjeta-acceso{border-radius:var(--r-xl,28px);box-shadow:var(--sombra)}
+.tarjeta-acceso h1{font-family:var(--f-serif);font-style:italic;font-weight:400;font-size:34px;letter-spacing:-.02em}
+.tarjeta-acceso button{width:100%;padding:13px 20px}
+
+/* ---- Vacíos y estados ---------------------------------------------------------------------- */
+.vacio-apple svg{color:var(--mut);opacity:.7}
+.vacio-apple b{font-family:var(--f-serif);font-style:italic;font-weight:400;font-size:24px;letter-spacing:-.01em}
+
+/* ---- Movimiento: solo transform y opacity; se apaga con «reducir movimiento» -------------------- */
+@keyframes erikc-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.vista.on>.hoja,.vista.on>.hoja>*{animation:erikc-rise .42s var(--ease) backwards}
+.vista.on>.hoja>*:nth-child(2){animation-delay:.04s}.vista.on>.hoja>*:nth-child(3){animation-delay:.08s}
+.vista.on>.hoja>*:nth-child(n+4){animation-delay:.12s}
+.modal.on .caja{animation:erikc-sheet .46s var(--ease) backwards}
+@keyframes erikc-sheet{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+.modal.on{animation:erikc-fade .24s ease backwards}
+@keyframes erikc-fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.001ms!important;transition-delay:0s!important;scroll-behavior:auto!important}
+}
+
+/* ---- Táctil: 44 px mínimo en pantallas estrechas o con puntero grueso ------------------------- */
+@media (max-width:760px),(pointer:coarse){
+  button,select,summary,.btn-linea,.btn-solido,.filtro,.chip-tema,.nav a,.nav-flecha,.hamb,#btnTema,.ayuda-btn,.cerrarm,.plega,.tplchip,.ejemplo,.chat .pin-chat,.mas>button,.lupa-barra button{min-height:var(--tap)}
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),textarea,select,.entrada-linea{min-height:var(--tap)}
+  .hamb,#btnTema,.ayuda-btn,.cerrarm,.enviar,.mas>button,.plega,.chat .pin-chat,.nav .nav-flecha,#stMas,#stPuntos,.e238-ico,.e238-tool,.e238-btn,.e238-split-flecha{min-width:var(--tap)}
+  /* El selector de chats es una casilla de 17 px: no se estira a 44, solo crece su área de pulsación (sin cambiar lo que se ve). */
+  .e238.e331-con-riel .e331-riel .e238-tool{width:var(--tap)}
+  .chat .marcar{min-height:0;min-width:0;width:17px;height:17px;position:relative}
+  .chat .marcar::before{content:"";position:absolute;inset:-14px}
+  .ayuda-btn,#btnTema,.cerrarm{border-radius:50%}
+  .filtro,.chip-tema{padding-left:15px;padding-right:15px}
+  /* Objetivos táctiles que el recorrido a 390 px encontró por debajo de 44 px */
+  #aAbreHilos,#planMas,#btnNuevoChat,#masEtq,.btn-linea,.cmb-chico,#tarAnadir,#cwTodos,#cwNinguno,#pkFotos,#esFoto,[data-mmover],[data-mtam],[data-mmax],#vista-campanas select,#vista-campanas input:not([type=checkbox]):not([type=radio]){min-height:var(--tap);min-width:var(--tap)}
+  .cmb-chico{min-height:var(--tap)!important;display:inline-flex;align-items:center;justify-content:center}
+  .mod-acc{flex-wrap:wrap;gap:2px}
+}
+
+/* ---- Fondo de la aplicación: negro plano con UN foco blanco tenue arriba --------------------------- */
+#app,:root[data-tema="oscuro"] #app,:root[data-tema="claro"] #app{background:var(--bg)}
+:root[data-tema="oscuro"] #app{background:radial-gradient(60% 34% at 62% -6%,rgba(255,255,255,.055),transparent 72%),var(--bg)}
+.lienzo{background:transparent}
+
+/* ---- Módulos con fichas propias (Planificador, Editor, Calendario de contenido): se reasignan a las fichas premium ---- */
+:root[data-tema] :is(.cw3,.estudio238,.plan239){
+  --e-bg:var(--bg); --e-card:var(--panel); --e-borde:var(--line); --e-txt:var(--fg); --e-mut:var(--mut);
+  --e-acc:var(--ink); --e-acc2:var(--ink); --e-suave:rgba(var(--fill-ink),.075); --e-lienzo:var(--bg);
+  --e-ok:var(--pos); --e-okf:var(--pos-bg); --e-rev:var(--warn); --e-revf:var(--warn-bg); --e-no:var(--neg); --e-nof:var(--neg-bg);
+  --e-sombra:none;
+  --k-pendiente:var(--warn); --k-programada:var(--fg); --k-procesando:var(--mut); --k-incierta:var(--warn); --k-confirmada:var(--pos);
+  --k-error:var(--neg); --k-manual:var(--mut); --k-rechazada:var(--mut)}
+:root[data-tema] .plan239,:root[data-tema] .estudio238{background:var(--bg)!important}
+.plan239 .p239-titulo-ico,.e238-cab-ico,.cmb-logo,.cmb-pdfico{background:rgba(var(--fill-ink),.07)!important;color:var(--fg)!important;box-shadow:inset 0 0 0 1px var(--line)}
+.plan239 [class*="-card"],.estudio238 [class*="-card"]{box-shadow:none}
+.p239-pill,.p239-pill[class*="k-"]{background:transparent!important;box-shadow:inset 0 0 0 1px var(--line2);color:var(--mut)!important}
+.p239-pill.k-pendiente,.p239-pill.k-incierta{color:var(--warn)!important;box-shadow:inset 0 0 0 1px var(--warn-ln)}
+.p239-pill.k-confirmada{color:var(--pos)!important;box-shadow:inset 0 0 0 1px var(--pos-ln)}
+.p239-pill.k-error,.p239-pill.k-rechazada{color:var(--neg)!important;box-shadow:inset 0 0 0 1px var(--neg-ln)}
+
+/* ---- Acento = tinta: lo que era azul con texto blanco pasa a blanco/negro con el texto invertido ------- */
+.e238-prim,.p239-prim,.gal-new,.gal-acc button:last-child,.e238-prim:hover,.p239-prim:hover:not(:disabled){background:var(--btn-bg)!important;color:var(--on-ink)!important;border-color:transparent!important;box-shadow:var(--btn-glow)}
+.e238-prim *,.p239-prim *,.gal-new *{color:inherit}
+.c240-chips .c240-opcion:has(input:checked) span,.e238-modo[aria-pressed="true"],.gal-chip.on,.gal-tab.on,.p239-dia.on,.p239-seg button.on,.e238 .e331-riel .e238-tool.on{
+  background:var(--thumb-bg)!important;color:var(--fg)!important;box-shadow:var(--thumb-sh)!important;border-color:transparent!important}
+.cw3 .bc-pasos .cw3-paso.on .cw3-num,.p239-paso.on .p239-num,.e238-n,.e332-pasos b,.c240-etapas li.ok i{background:var(--ink)!important;color:var(--on-ink)!important;box-shadow:none}
+.campanas-hoja>h1:before{background:var(--ink);color:var(--on-ink);box-shadow:none;border-radius:50%}
+.gal-new{box-shadow:var(--btn-glow)}
+
+/* ---- «Encendido» con --ok/--rojo y texto blanco: pasa a estados con significado, sin relleno chillón ---- */
+.cotz-chip{background:transparent;box-shadow:inset 0 0 0 1px var(--line);border:0;color:var(--mut);font-weight:500}
+.cotz-chip:hover{background:var(--hover);color:var(--fg)}
+.cotz-chip.on{background:var(--thumb-bg);color:var(--fg);box-shadow:var(--thumb-sh)}
+.cabecera .modo.atendido,.cabecera .modo.atendido:hover,.cal-chip.est-publicada,.cotz-est.aprobada,.cotz-est.en_caja,.cotz-est.facturada{
+  background:var(--pos-bg);color:var(--pos);box-shadow:inset 0 0 0 1px var(--pos-ln);border-color:transparent}
+.cotz-est.anulada,.cotz-est.rechazada{background:var(--neg-bg);color:var(--neg);box-shadow:inset 0 0 0 1px var(--neg-ln)}
+.estudio-capa-item.on .estudio-capa-ico,.estudio-mini-tpl.on .estudio-mini-num,.estudio-quick-btn.on,.iniciar .ico,.plan-v7-pill,.tarjeta-v7-check,.agcel.hoy .agnum{
+  background:var(--ink);color:var(--on-ink);box-shadow:none}
+.interruptor.on{background:rgba(var(--fill-ink),.32);box-shadow:inset 0 0 0 1px var(--line-strong)}
+:root:not([data-tema="oscuro"]) .interruptor.on{background:var(--ink)}
+
+/* Filas de acciones: envuelven en vez de apretar los botones hasta deformarlos. */
+.acciones,.cacciones,.cmb-cabacc,.cmb-acc,.cmb-controles,.dash-barra,.lp-acciones,.bridge-tools,.cc-barra,.cotz-barra,.fun-barra,.tar-form .acciones,.agbarra{flex-wrap:wrap}
+.btn-linea,.btn-solido{text-wrap:balance}
+
+/* ---- Ficha del lead: la v552 ya la pinta como una sola lista; aquí solo el avatar y los colores ---- */
+#ficha .grupo{border-top-color:var(--line-soft)}
+#ficha .cabeza{border-bottom-color:var(--line)}
+.fc-nombre b{letter-spacing:-.01em}
+.fc-pie button{color:var(--fg);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+.ayuda-btn[hidden]{display:none}
+
+/* ---- Colores fijos del Editor de flyers y del Planificador: sin azul, lila ni rosa --------------------------
+   v2.html los escribe a mano (no usan tokens), por eso se neutralizan aquí con !important. Tinta y trazo neutros; el color se queda
+   solo en estados con significado (ok / aviso / error). */
+:root[data-tema] .e238 :is(.e238-link,.e238-chip.on,.e238-tool.on,.e238-tabs button.on,.e238-capa-ico,.e238-mini,.e238-capas .e238-ico[aria-label="Desbloquear"]){color:var(--fg)!important}
+:root[data-tema] .e238 :is(button,input,select,textarea):focus-visible{outline-color:var(--ring)!important}
+.e238-tpl.on,:root[data-tema] .e238-tpl.on,.c240-plantilla:has(input:checked){border-color:var(--ink)!important;box-shadow:0 0 0 3px rgba(var(--fill-ink),.12)!important}
+.c240-plantilla:has(input:checked) span,.e238-tpl.on span{color:var(--fg)!important}
+.e238-ico.on,.e238-ico:hover:not(:disabled),.e238-tool.on,.e238-btn.e238-peq,.e238-btn:hover:not(.e238-prim),.e238-tile.on,.e238-tile:hover,.e238-accion.on,.e238-accion:hover,
+.e238-capa.on,.e238-foto:hover,.e238-subir,.p239-btn:hover:not(:disabled),.plan239 .p239-titulo,.plan239 .p239-masivo,.p239-num,.p239-paso.hecho .p239-num{border-color:var(--line2)!important}
+.plan239 .p239-masivo{box-shadow:var(--sombra)}
+.e238-foto.sel{box-shadow:0 0 0 2px rgba(var(--fill-ink),.22)}
+button.mk-linea:hover,.mk-chat:hover{border-color:var(--line2)!important;background:var(--hover)!important}
+button.mk-linea:focus-visible{outline-color:var(--ring)!important}
+/* Bloque «Recrear diseño de referencia»: sus colores van en el atributo style, de ahí los selectores por atributo. */
+div.estudio-bloque-card[style*="7c3aed"]{border-left-color:var(--line2)!important}
+.cotz-est[style*="7c3aed"]{background:transparent!important;color:var(--mut)!important;box-shadow:inset 0 0 0 1px var(--line2)}
+button[style*="7c3aed"]{background:var(--btn-bg)!important;color:var(--on-ink)!important}
+b[style*="7c3aed"],div[style*="7c3aed"]:not(.estudio-bloque-card){color:var(--fg)!important}
+
+/* ---- Agenda: las dos cifras del panel «Sesiones» no son tarjetas dentro de la tarjeta; los días del mes se leen a tinta plena ---- */
+.ag-metrica-totales div{background:transparent;border-radius:0;padding:10px 0;box-shadow:inset 0 1px 0 var(--line-soft)}
+.agcel:not(.fuera):not(.sel):not(.hoy) .agnum{color:var(--fg)}
+
+/* =============================================================================
+   MÓDULOS VIGENTES (v513 a v552): cola-view, bot-view, empleado-view, canales-view, config-view,
+   crm-chat.css, crm-rediseno.css, crm-copy-view.css y crm-diagnostics.css.
+   Muchos selectores repiten el de su hoja (.hoja .cifras, #hoyCont …) para ganarle por orden, no por fuerza.
+   ============================================================================= */
+
+/* ---- Superficies de los módulos: la misma receta, un trazo por bloque ---- */
+.bot-linea,.bot-lista,.emp-tarjeta,.hoja .cifras,.hoja .fe-etapas,.cfggrid#tplPropias,.diagnosticos-estado>div,.diagnosticos-tabla,.crm-copy-list,.crm-copy-detail{
+  border:1px solid transparent;border-radius:var(--r3);
+  background:
+    linear-gradient(180deg,rgba(var(--fill-ink),var(--fill-a)),rgba(var(--fill-ink),var(--fill-b))) padding-box,
+    linear-gradient(var(--under),var(--under)) padding-box,
+    linear-gradient(var(--trazo-ang),rgba(var(--trazo-ink),var(--trazo-1)) 0%,rgba(var(--trazo-ink),0) 30%,rgba(var(--trazo-ink),0) 62%,rgba(var(--trazo-ink),var(--trazo-2)) 100%) border-box fixed;
+  box-shadow:none}
+.hoja .cifras>.cifra,.hoja .fe-etapas>.fe-etapa,#lienzo .cifras .cifra,#lienzo .fe-etapas .fe-etapa{box-shadow:-1px 0 0 var(--line-soft),0 -1px 0 var(--line-soft);background:none;border-radius:0}
+.hoja .fe-etapas>.fe-etapa:is(button):hover{background:var(--hover)}
+#lienzo .fe-etapas .fe-etapa.on{background:rgba(var(--fill-ink),.08);box-shadow:inset 0 -2px 0 var(--ink)}
+.hoja .cifra b,.hoja .fe-etapa .fe-n{letter-spacing:-.02em;font-weight:600}
+.fe-lista{border-radius:var(--r3)}
+.fe-t,.fe-cab h2{font-weight:600;letter-spacing:-.01em}
+
+/* ---- Controles compartidos ---- */
+.segmento,.agtog{border:0;border-radius:999px;padding:3px;background:rgba(var(--fill-ink),.045);box-shadow:inset 0 0 0 1px var(--line2)}
+.segmento button,.agtog button{border-radius:999px;font-weight:500;color:var(--mut);transition:color .16s,background-color .16s}
+.segmento button:hover:not(:disabled):not(.on),.agtog button:hover:not(.on){color:var(--fg);background:var(--hover)}
+.segmento button.on,.agtog button.on,:root[data-tema="oscuro"] .agtog button.on{background:var(--thumb-bg);color:var(--fg);box-shadow:var(--thumb-sh);font-weight:600}
+:root:not([data-tema="oscuro"]) .segmento,:root:not([data-tema="oscuro"]) .agtog{background:rgba(40,30,10,.05)}
+.chip.ok{background:var(--pos-bg);box-shadow:inset 0 0 0 1px var(--pos-ln);color:var(--pos)}
+.chip.mal{background:var(--neg-bg);box-shadow:inset 0 0 0 1px var(--neg-ln);color:var(--neg)}
+.chip.medio{background:var(--warn-bg);box-shadow:inset 0 0 0 1px var(--warn-ln);color:var(--warn)}
+.chip.gcal{background:transparent;color:var(--fg);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.emp-enlace,.cn-enlace{color:var(--fg);text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+.emp-enlace:hover,.cn-enlace:hover{text-decoration-color:currentColor}
+/* Desplegables con lista propia (los que dibuja crm-rediseno.css): mismos bordes que las demás hojas flotantes. */
+@supports (appearance:base-select){
+  select:not([multiple],[size])::picker(select){border-radius:var(--r2);box-shadow:var(--sombra),0 0 0 1px var(--line2)}
+  select option{border-radius:9px}
+}
+
+/* ---- Hoy y cola de seguimiento (cola-view) ---- */
+.cola-aviso,.bot-linea .bot-aviso{background:var(--warn-bg);box-shadow:inset 0 0 0 1px var(--warn-ln);border-radius:var(--r2)}
+.cola-fila,.cola-vig,.cola-grupo,.cola-urgentes li{border-top:1px solid var(--line-soft)}
+.cola-fila:hover,.fe-fila:hover{background:var(--hover)}
+.cola-grupo{background:rgba(var(--fill-ink),.04);font-weight:600}
+.cola-antes{color:var(--fg);text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+.cola-muestra{background:rgba(var(--fill-ink),.05);border-radius:var(--r2)}
+.cola-apartados button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ink)}
+.cola-vig b,.fe-n{font-variant-numeric:tabular-nums}
+.fe-avatar{background:rgba(var(--fill-ink),.07);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line);font-weight:500}
+.hoy-chip{border-radius:999px;font-weight:500}
+.hoy-chip.hoy{background:transparent;color:var(--fg)}
+.hoy-chip.tarde{color:var(--warn)}.hoy-chip.persona{color:var(--neg)}
+
+/* ---- Facturas por enviar (factura-envio.css) ---- */
+.fx-envio{border-top-color:var(--line-soft)}
+.fx-previa{background:rgba(var(--fill-ink),.05);border-radius:var(--r2)}
+:root:not([data-tema="oscuro"]) .fx-previa{background:rgba(40,30,10,.04)}
+.fx-texto,.fx-tel input{border:0;border-radius:12px;background:var(--field-bg);box-shadow:inset 0 0 0 1px var(--field-ln)}
+.fx-texto[readonly]{background:transparent;box-shadow:inset 0 0 0 1px var(--line2)}
+
+/* ---- Empleado digital (bot-view y empleado-view) ---- */
+.bot-linea h2,.bot-lista h2,.emp-grupo>h2,.emp-tarjeta h3,.cf-sec h2{font-weight:600;letter-spacing:-.012em}
+.bot-medidor>div{background:rgba(var(--fill-ink),.10)}
+:root:not([data-tema="oscuro"]) .bot-medidor>div{background:rgba(40,30,10,.10)}
+.bot-medidor i{background:var(--ink)}.bot-medidor i.alto{background:var(--neg)}
+.bot-lista li+li{box-shadow:inset 0 1px 0 var(--line-soft)}
+.bot-lista li button{border-radius:var(--r2)}
+.emp-autonomia li{border-bottom-color:var(--line-soft)}
+
+/* ---- Canales (canales-view) ---- */
+.cn th,.cn td{border-bottom-color:var(--line-soft)}
+.cn-ajuste{border-top-color:var(--line-soft)}
+.cn-estado.ok::before{background:var(--pos)}
+.cn-estado.espera::before{background:var(--warn)}
+.cn-estado.mal::before{background:var(--neg)}
+
+/* ---- Configuración (config-view) ---- */
+.cf-fila{border-bottom-color:var(--line-soft)}
+.cf-nav button{border-radius:12px;padding:8px 12px;transition:color .16s,background-color .16s}
+.cf-nav button.on{background:rgba(var(--fill-ink),.09);box-shadow:inset 0 0 0 1px var(--line)}
+:root:not([data-tema="oscuro"]) .cf-nav button.on{background:rgba(255,255,255,.66)}
+.cf-sw{background:rgba(var(--fill-ink),.14);box-shadow:inset 0 0 0 1px var(--line2)}
+:root:not([data-tema="oscuro"]) .cf-sw{background:rgba(40,30,10,.16)}
+.cf-sw::after{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.cf-sw:checked,:root:not([data-tema="oscuro"]) .cf-sw:checked{background:var(--ink)}
+.cf-sw:checked::after{background:var(--on-ink)}
+
+/* ---- Chat (crm-chat.css) ---- */
+.escribir,.cola{background:var(--wall)}
+.caja-msg{background:var(--panel);box-shadow:inset 0 0 0 1px var(--field-ln);transition:box-shadow .16s}
+.caja-msg:focus-within{box-shadow:inset 0 0 0 1px var(--ink),0 0 0 4px rgba(var(--fill-ink),.07)}
+/* La caja ya se ilumina entera al escribir: el texto no lleva otro aro dentro. */
+.escribir .caja-msg textarea,.escribir .caja-msg textarea:focus,.escribir .caja-msg textarea:focus-visible{outline:0;box-shadow:none;background:transparent}
+.caja-msg .enviar{background:var(--btn-bg);color:var(--on-ink);box-shadow:none}
+.adj-menu .hd.on>em{background:var(--ink)}
+.adj-menu .hd.on>em::after{background:var(--on-ink)}
+.adj-menu,.caja-msg .emoji-pop,.reac-tira{box-shadow:var(--sombra),0 0 0 1px var(--line2)}
+.adj-menu{border-radius:var(--r2)}
+.adj-menu button{border-radius:10px}
+.pieza,.barra-cita{box-shadow:0 0 0 1px var(--line2)}
+.barra-cita .ctexto b{color:var(--fg)}
+.dia{background:var(--wall)}
+.conversacion .cabecera #btnModo.modo-humano::before,.conversacion .cabecera #btnModo.modo-bot::before{box-shadow:none}
+.conversacion .cabecera .modo.atendido{background:var(--pos-bg);border-color:var(--pos-ln);color:var(--pos)}
+/* La foto de perfil es una puerta: se nota que se puede abrir. */
+:is(.cabecera,.fc-cab) .avwrap[data-foto-perfil]{cursor:zoom-in;border-radius:50%;transition:transform .2s var(--spring)}
+:is(.cabecera,.fc-cab) .avwrap[data-foto-perfil]:hover{transform:scale(1.05)}
+:is(.cabecera,.fc-cab) .avwrap[data-foto-perfil]:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
+
+/* ---- Agenda: cada punto se distingue también por su forma, no solo por el color ---- */
+:is(.agpuntos,.agleyenda,.agestado-cita){
+  & i.hecha{--tono:var(--pos)}& i.firme{--tono:var(--warn)}& i.espera{--tono:var(--mut)}
+  & i.gcal{--tono:transparent;box-shadow:inset 0 0 0 2px var(--fg)}
+  & i.tarea{--tono:transparent;border-radius:2px;box-shadow:inset 0 0 0 2px var(--mut)}
+}
+button.agestado-cita{border-radius:999px;background:transparent}
+
+/* ---- Ventana «Combos», Estados y listas de la Caja ---- */
+.cbx-busca,.ep-pie{border:0;border-radius:12px;background:var(--field-bg);box-shadow:inset 0 0 0 1px var(--field-ln)}
+.cbx-cats button{border-radius:10px}
+.cbx-foto,.ep-marco,.ep-lienzo{border-radius:var(--r2)}
+.cj-fila{border-bottom-color:var(--line-soft)}
+.anc-tarjeta{border-radius:12px;background:rgba(var(--fill-ink),.06)}
+
+/* ---- Copia de solo lectura: sus colores venían fijos en azul ---- */
+.crm-copy-offer{background:var(--panel);color:var(--fg);border-color:var(--line2);border-radius:999px;box-shadow:var(--sombra)}
+.crm-copy-list,.crm-copy-detail{color:var(--fg)}
+.crm-copy button,.crm-copy-actions button{background:transparent;color:var(--fg);border-color:var(--line2);border-radius:12px}
+.crm-copy button:hover{background:var(--hover)}
+.crm-copy button:focus-visible{outline-color:var(--ring)}
+.crm-copy .crm-copy-chat[aria-pressed="true"]{background:rgba(var(--fill-ink),.09);border-color:var(--ink)}
+.crm-copy small{color:var(--mut)}
+.crm-copy-messages li{background:var(--in);box-shadow:inset 0 0 0 1px var(--line);border-radius:14px}
+.crm-copy-messages .saliente{background:var(--out)}
+
+/* ---- Registro de errores y aviso de servidor apagado ---- */
+.diagnosticos-tabla th,.diagnosticos-tabla td{border-bottom-color:var(--line-soft)}
+.sin-conexion{border-color:var(--warn-ln);border-radius:999px;box-shadow:var(--sombra)}
+.sin-conexion button{border-color:var(--line2);border-radius:999px}
+@media (max-width:760px){.sin-conexion{border-radius:var(--r2)}}
+
+/* ---- Táctil: controles de la v552 que no deben deformarse con el mínimo de 44 px ---- */
+@media (max-width:760px),(pointer:coarse){
+  .fc-pasos button{height:44px;min-height:44px;padding:20px 0}
+  .fc-pasos button:hover{padding:19px 0}
+  .ep-quita,.ep-mini>button,.ep-colores [data-ep-color]{min-height:0}
+  .ep-quita::before{content:"";position:absolute;inset:-9px}
+  .gq button,.reac-tira button{min-width:40px;min-height:40px}
+  .caja-msg .adj,.caja-msg .enviar{width:44px;height:44px;min-width:44px}
+  .escribir .caja-msg textarea,.escribir .caja-msg textarea:focus{height:44px;min-height:44px;padding:12px 8px}
+  .adj-menu button{height:44px}
+  .conversacion .cabecera .modo,.etapa-cab select{min-height:44px}
+  .segmento button,.agtog button{min-height:40px}
+}
+
+/* ---- Remates vistos en pantalla con datos de prueba ---- */
+.cn .btn,.cn a[class*="btn"],.cn td:last-child>*{white-space:nowrap}
+.filtro i,.chip-tema i{font-style:normal;opacity:1}
+:root[data-tema="oscuro"] .st-mas{color:var(--on-ink)}
+.hoja details.grupo>summary,#lienzo details.grupo>summary{letter-spacing:0}
+.fun-sw{border-radius:999px;background:rgba(var(--fill-ink),.045);box-shadow:inset 0 0 0 1px var(--line2)}
+.fun-sw button{border-radius:999px;font-weight:500;color:var(--mut)}
+.fun-sw button.on{background:var(--thumb-bg);color:var(--fg);box-shadow:var(--thumb-sh);font-weight:600}
+:root:not([data-tema="oscuro"]) .fun-sw{background:rgba(40,30,10,.05)}
+.escribir .caja-msg textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#adsRango{align-items:center;padding:3px!important;margin-bottom:14px}
+/* Teléfono: con botones de 44 px la barra cabe en UNA fila (hamburguesa, título o pestañas, ayuda y tema). Si el navegador ofrece
+   «Activar avisos» o hay atención pendiente, se quedan en su segunda fila, como en la v552. */
+@media (max-width:430px){
+  :root{--alto-barra:64px}
+  header.barra{grid-template-columns:auto minmax(0,1fr) auto auto;padding:10px;row-gap:6px}
+  header.barra .der{grid-column:4;grid-row:1}
+  header.barra .titulo{min-width:0}
+  header.barra .titulo>span{font-size:25px}
+  .pestanas{gap:0;overflow-x:auto;scrollbar-width:none}
+  .pestanas a{flex:none;padding:0 11px;font-size:14px;min-height:40px;align-self:center}
+  :root:has(#btnAvisos:not([hidden])),:root:has(#atnBoton:not([hidden])){--alto-barra:114px}
+  :root:has(#btnAvisos:not([hidden])) header.barra .der,:root:has(#atnBoton:not([hidden])) header.barra .der{grid-column:1/-1;grid-row:2}
+}
+@media (max-width:760px),(pointer:coarse){
+  /* Cabecera de un mensaje, etiquetas y etapas: crecen por dentro (área de pulsación), no por fuera. */
+  .gaccion{min-height:0;min-width:0}
+  .gaccion::before{content:"";position:absolute;inset:-8px -6px -14px -18px}
+  .etq button,.etq.puesta button{min-height:0;position:relative}
+  .etq button::before{content:"";position:absolute;inset:-14px -10px}
+  button.etq{min-height:36px}
+  .segmento.cola-partes{border-radius:22px}
+}

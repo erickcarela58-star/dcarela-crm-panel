@@ -273,3 +273,51 @@ button.agestado-cita:hover{background:var(--hover)}
 .cj-fila:hover{background:var(--hover)}
 .cj-fila small{display:block;color:var(--mut);font-size:12px}
 .cj-fila strong{white-space:nowrap}
+
+/* Perfil: «No quiere promociones» y la foto de la tarjeta, que se abre en grande como la de la cabecera. */
+.fc-promo{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:12px}
+.fc-promo:empty{display:none}
+.fc-promo small{color:var(--mut);font-size:12px;line-height:1.4}
+.fc-noprom{flex:none;padding:3px 9px;letter-spacing:0;text-transform:none;font-size:12px;font-weight:600}
+.fc-cab .avwrap[data-foto-perfil]{cursor:pointer;border-radius:50%}
+.fc-cab .avwrap[data-foto-perfil]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* Las pestañas no se montan sobre la ayuda ni el correo: si no caben, se desplazan. */
+.pestanas{min-width:0;overflow-x:auto;scrollbar-width:none}
+.pestanas a{flex:none;white-space:nowrap}
+/* Cuando hay más a un lado, ese borde se difumina y sale una flecha; la vigente queda siempre entera entre los dos. */
+#tituloVista:has(.pestanas){position:relative}
+.pest-mas{display:none;position:absolute;top:50%;translate:0 -50%;width:22px;height:44px;min-width:0;min-height:0;padding:0;border:0;background:transparent;color:var(--fg);font-size:21px;line-height:1;cursor:pointer}
+.pest-izq{left:0}.pest-der{right:0}
+@media (max-width:430px){#tituloVista .pestanas a[aria-current]{box-shadow:inset 0 0 0 1px var(--line2)}}
+.mas-izq .pest-izq,.mas-der .pest-der{display:block}
+.mas-izq .pestanas{--pi:30px;--pi0:18px}.mas-der .pestanas{--pd:30px;--pd0:18px}
+:is(.mas-izq,.mas-der) .pestanas{-webkit-mask-image:linear-gradient(90deg,transparent var(--pi0,0px),#000 var(--pi,0px),#000 calc(100% - var(--pd,0px)),transparent calc(100% - var(--pd0,0px)));mask-image:linear-gradient(90deg,transparent var(--pi0,0px),#000 var(--pi,0px),#000 calc(100% - var(--pd,0px)),transparent calc(100% - var(--pd0,0px)))}
+/* Agenda estrecha: la leyenda baja de línea; antes «Hoy» y «›» quedaban fuera de la pantalla. */
+@media (max-width:900px){.ag-mes-main .agnav{flex-wrap:wrap}.ag-mes-main .agnav b{min-width:0}.ag-mes-main .agleyenda{order:1;flex:1 1 100%;margin:0}}
+
+/* Teléfono: el texto de cada plantilla ocupa el ancho (antes quedaba una palabra por línea bajo el botón) y el buscador de Ajustes no se sale. */
+@media (max-width:720px){
+  #tplPropias>.cfgc{grid-template-columns:minmax(0,1fr);gap:8px;justify-items:start}
+  .cf-cab{flex-wrap:wrap}.cf-cab input{width:100%;box-sizing:border-box}
+}
+/* Ventana mediana con el menú abierto: la casilla y el alfiler no le quitan ancho al nombre. */
+@media (min-width:721px) and (max-width:999px){
+  .chat .marcar{position:absolute;left:3px;top:3px;z-index:1;background:var(--panel)}
+  .chat .pin-chat{position:absolute;right:0;bottom:4px;padding:4px;min-width:0;min-height:0}
+  .chat .meta{padding-right:22px}
+}
+/* Los números pequeños de los filtros y los días de otro mes se tienen que poder leer. */
+.cotz-chip small{opacity:1}
+.agcel.fuera{opacity:1;background:var(--hover)}.agcel.fuera .agnum{color:var(--mut);font-weight:400}
+
+/* Corregir un cliente y ver sus promociones. */
+.fc-verpromo{align-self:flex-start;font-size:12.5px;text-decoration:underline;text-underline-offset:3px;color:var(--mut)}
+.cc-mal{margin:8px 0 0;color:var(--bad);font-size:13px;line-height:1.5}
+.cc-choque{margin:0 0 14px;padding:12px 14px;border:1px solid var(--warn);border-radius:var(--r);font-size:13px;line-height:1.5}
+.cc-choque p{margin:4px 0 8px}
+.cc-choque table{width:100%;border-collapse:collapse;margin:0 0 10px;table-layout:fixed}
+.cc-choque th,.cc-choque td{padding:6px 6px 6px 0;text-align:left;vertical-align:top;font-weight:400;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.cc-choque thead th,.cc-choque tbody th{color:var(--mut);font-size:12px}.cc-choque th:first-child{width:74px}
+.cc-choque .dif td{font-weight:600}
+.pr-bit{margin-top:14px;font-size:13px}.pr-bit ul{margin:8px 0 0;padding-left:18px;line-height:1.5}.pr-bit span{color:var(--mut)}

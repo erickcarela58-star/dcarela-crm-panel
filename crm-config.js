@@ -53,5 +53,9 @@ window.CRM_CONFIG = window.DCARELA_CRM_CONFIG = {
   // Poner en true solo cuando SERVICIOS y la entrada ya atiendan crear historias y generar la estrategia
   // (y subir el ?v= de crm-config.js en index.html y v2.html para que el navegador no use el archivo viejo).
   marketingWriteEnabled: true,
+  // Facturas que la Caja pide mandar por WhatsApp (apartado de «Hoy»): 'apagado' no se pregunta ni se ve; 'sombra' se ve y se copia,
+  // sin nada que envíe o cambie; 'encendido' deja «Confirmar y enviar». Solo aparece si el servidor ya tiene crmFacturaEnvio.
+  // Pasar a 'encendido' es decisión del dueño (y subir el ?v= de crm-config.js en index.html y v2.html).
+  facturaEnvio: "sombra",
   defaultView: "conversations"
 };
