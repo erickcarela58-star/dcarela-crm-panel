@@ -76,6 +76,12 @@ function poneBloques(cuerpo, bloques, pintados) {
   });
 }
 
+// El bloque que no debe moverse al actualizar. El del trabajo crece por dentro: con su inicio fuera de la vista empujaría lo que se está leyendo, así que queda de último.
+function anclaDe(c) {
+  const desde = c.scrollTop, hasta = desde + c.clientHeight, vistos = [...c.children].filter(n => n.offsetTop + n.offsetHeight > desde && n.offsetTop < hasta);
+  return vistos.find(n => n.contains(document.activeElement) && !n.dataset.asiBloque.startsWith('proceso:')) || vistos.find(n => n.offsetTop >= desde) || vistos[0];
+}
+
 export function createAsistente({ esc, llama, avisa, confirma, abreChat, alCambiar }) {
   let raiz = null, datos = null, abierto = false, ocupado = false, falla = '', reloj = 0, segundero = 0, desfase = 0;
   const pintados = new Map(), abiertos = new Map();
@@ -102,9 +108,7 @@ export function createAsistente({ esc, llama, avisa, confirma, abreChat, alCambi
     const aviso = impide(datos) || datos?.aviso || '', pie = raiz.querySelector('.asi-aviso'), c = cuerpo();
     pie.textContent = aviso; pie.hidden = !aviso;
     forma().querySelector('button').disabled = ocupado || !datos || datos.trabajando || !!impide(datos);
-    // Lo que está a la vista se queda en su sitio aunque arriba crezca la lista de pasos.
-    const foco = c.contains(document.activeElement) ? document.activeElement.closest('.asi-bloque') : null;
-    const ancla = foco || [...c.children].find(n => n.offsetTop + n.offsetHeight > c.scrollTop), estaba = ancla ? ancla.offsetTop - c.scrollTop : 0;
+    const ancla = anclaDe(c), estaba = ancla ? ancla.offsetTop - c.scrollTop : 0;
     poneBloques(c, falla && !datos ? [{ clave:'falla', html:falla }] : bloquesDeCharla(datos, esc, abiertos), pintados);
     if (ancla?.isConnected) c.scrollTop = ancla.offsetTop - estaba;
     c.querySelectorAll('[data-emp-decide]').forEach(b => { b.disabled = ocupado; });
@@ -151,9 +155,11 @@ export function createAsistente({ esc, llama, avisa, confirma, abreChat, alCambi
   }
   // Se abre en el sitio, sin repintar: el botón tiene que seguir en la página cuando el clic llegue al documento.
   function despliega(boton) {
-    const si = boton.getAttribute('aria-expanded') !== 'true', id = boton.dataset.asiAbre;
+    const si = boton.getAttribute('aria-expanded') !== 'true', id = boton.dataset.asiAbre, c = cuerpo(), nodo = boton.closest('.asi-bloque'), pegada = nodo.offsetTop < c.scrollTop;
     abiertos.set(llaveDe(id, String(turnoVivo(datos)?.id) === id), si);
     boton.setAttribute('aria-expanded', String(si)); boton.nextElementSibling.hidden = !si;
+    // Al plegar desde la línea pegada arriba, la vista vuelve a ella.
+    if (pegada && !si) c.scrollTop = nodo.offsetTop - AIRE;
   }
   return {
     monta(nodo) {
