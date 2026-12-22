@@ -69,7 +69,7 @@ export function pintaEmpleado(datos, esc) {
     + pintaAutonomia(datos, esc);
 }
 
-export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible, sinPermiso }) {
+export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible, sinPermiso, alCambiar = () => {} }) {
   let raiz = null, datos = null, turno = 0, ocupado = false;
   // Lo que se está escribiendo no se pierde cuando la pantalla se actualiza sola.
   function pinta() {
@@ -86,14 +86,14 @@ export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible,
     raiz.querySelectorAll('button,input').forEach(b => { b.disabled = true; });
     const r = await llama({ action:'crmEmpleado', ...cuerpo });
     ocupado = false;
-    if (r?.ok) { datos = r; if (cuerpo.operation === 'trabaja') raiz.querySelector('[name=encargo]').value = ''; if (cuerpo.operation === 'indicaciones') raiz.querySelector('[name=indicaciones]').value = raiz.querySelector('[name=indicaciones]').defaultValue; pinta(); avisa('Listo', hecho); return; }
+    if (r?.ok) { datos = r; alCambiar(r); if (cuerpo.operation === 'trabaja') raiz.querySelector('[name=encargo]').value = ''; if (cuerpo.operation === 'indicaciones') raiz.querySelector('[name=indicaciones]').value = raiz.querySelector('[name=indicaciones]').defaultValue; pinta(); avisa('Listo', hecho); return; }
     await carga(); avisa('No se pudo completar', r?.error || 'Sin respuesta del servidor.');
   }
   async function carga() {
     if (ocupado) return;
     const mio = ++turno, r = await llama({ action:'crmEmpleado', operation:'status' });
     if (mio !== turno) return;
-    if (r?.ok) { datos = r; if (!raiz.contains(document.activeElement) || document.activeElement.tagName !== 'TEXTAREA') pinta(); return; }
+    if (r?.ok) { datos = r; alCambiar(r); if (!raiz.contains(document.activeElement) || document.activeElement.tagName !== 'TEXTAREA') pinta(); return; }
     if (r?.status === 403) return sinPermiso();
     if (datos) return pinta();
     raiz.innerHTML = '<div class="bot-vacio" role="alert"><p>No se pudo consultar al empleado digital. ' + esc(r?.error || 'Sin respuesta del servidor.') + '</p><button type="button" class="btn-linea" data-emp-reintenta>Reintentar</button></div>';

@@ -3974,7 +3974,7 @@ import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc,
 import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
 import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=553';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
-import { createBotView } from './bot-view.mjs?v=549';
+import { createBotView } from './bot-view.mjs?v=555';
 import { createColaView } from './cola-view.mjs?v=549';
 import { createConfigView } from './config-view.mjs?v=513';
 import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=554';
@@ -3990,7 +3990,7 @@ import { creaMiniaturas } from './contenido-minis.mjs?v=524';
 import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja, PRECIO_VIGENTE, sigueViva, textoParaLaCaja, tieneGemela } from './cotiza-caja.mjs?v=554';
 import { creaCanales } from './canales-view.mjs?v=529';
 import { creaPublicador, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePermiso, permisoAnotado } from './estados-publica.mjs?v=553';
-import { pendientesDelBuzon } from './buzon-view.mjs?v=553';
+import { comoQuedo, pendientesDelBuzon } from './buzon-view.mjs?v=555';
 import { leeEntrega, pasoDelChat, preguntaDe, nombrePaso, sesionesPorCerrar, entregaVencida, desconocePasos, esPasoConfirmado, textoSaldo } from './sesion-pasos-view.mjs?v=553';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=542';
@@ -4821,7 +4821,6 @@ function dibujaConversaciones(s){
     if (vistaActual === 'limpieza' && $('limpiezaCuerpo') && CONVS.filter(enElOlvido).length !== LIMPIEZA_N) pintaLimpieza();
     pintaCuentas();
     avisaMensajesNuevos();
-    vigilaAtencion();
     vigilaLlamadas();
 }
 const CAMPOS_CRM_WEB = ['id','seguimiento_auto','ultimo_dir','ultimo_quien','ultimo_entrega','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_soft','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','anuncio_id','anuncio_clid','anuncio_titular','anuncio_categoria','anuncio_visto_en','bot_datos','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad','caja_cliente_nombre','caja_cita','caja_posible_duplicado','caja_sucursal','sucursal','entrega'];
@@ -5231,7 +5230,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-22-crm-v554-premium';
+const VERSION_CARGADA = '2026-12-22-crm-v555-buzon';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5462,11 +5461,7 @@ function pintaAvisosLocal(){
 const VISTO_ENTRANTE = new Map();
 let primerVistazo = true;
 
-// ===== Burbujas de atención (dueño 26/10/2026: «estos avisos no los quiero… quiero que le salga como burbuja de notificación en el mismo
-// CRM y ventanas emergentes»). Lo que antes llegaba por WhatsApp --«Atención pendiente» (un chat que pasó a una persona) y los avisos de
-// tiempo de respuesta-- sale aquí: una burbuja que se queda hasta cerrarla o abrir el chat, el tono y la ventana del sistema.
-const ATN = { vistos: new Set(), avisos: new Map(), iniciado: false };
-// Una sola operación segura para el botón del chat, las burbujas de atención y futuras
+// Una sola operación segura para el botón del chat, el buzón y futuras
 // tarjetas: conserva la identidad del chat aunque el usuario abra otro mientras llega el
 // acuse, y no cambia la interfaz si el servidor no confirma la escritura.
 async function marcaConversacionAtendida(chat, boton){
@@ -5493,13 +5488,33 @@ async function marcaConversacionAtendida(chat, boton){
   avisa('Atendido', sel === chat ? 'Ya no sale como pendiente. Si el cliente vuelve a escribir, reaparece sola.' : 'Se marcó la conversación anterior; la que tienes abierta no cambió.');
   return true;
 }
-function quitaAtencion(clave){ if (ATN.avisos.delete(clave)) pintaAtencion(); }
-// v553 · Buzón: el contador fijo pasa a icono flotante y junta todo lo que espera (persona, sin contestar, seguimiento, sesión sin marcar, entrega
-// vencida). Cada chat sale una vez. Se calcula con lo ya cargado cada vez que cambian los contadores: sin reloj ni peticiones propias.
-const BUZON_TANDA = 30;
+// ===== Buzón (v555, dueño 22/12/2026: «el buzón no es para que me ponga clientes que no están atendidos»). Lleva las sugerencias del asistente
+// (solo las ve un administrador de Central), los seguimientos que tocan, las sesiones sin marcar y las entregas vencidas. Sin reloj propio: se
+// recalcula cuando cambian los contadores, y las sugerencias se piden al entrar y al abrirlo.
+const BUZON_TANDA = 30, SUGERENCIAS_VALEN_MS = 60000;
+const SUG = { lista: [], leido: 0, pidiendo: false };
 let atnPendiente = false, buzonTope = BUZON_TANDA, buzonHtml = '';
 function filasDelBuzon(){
-  return pendientesDelBuzon(CONVS, { avisos: ATN.avisos, ignorada, sinContestar, porConfirmar: sesionPorConfirmar, vencida: entregaVencida });
+  return pendientesDelBuzon(CONVS, { sugerencias: SUG.lista, ignorada, porConfirmar: sesionPorConfirmar, vencida: entregaVencida });
+}
+const veSugerencias = () => ROL_ACTUAL === 'admin' && NEGOCIO === NEGOCIO_PRINCIPAL && vistaHabilitada('bot');
+function ponSugerencias(datos){
+  SUG.lista = datos?.propuestas || []; SUG.leido = Date.now();
+  pintaAtencion();
+}
+async function pideSugerencias(){
+  if (!veSugerencias() || SUG.pidiendo || Date.now() - SUG.leido < SUGERENCIAS_VALEN_MS) return;
+  SUG.pidiendo = true;
+  const uid = auth.currentUser?.uid, r = await llama({ action:'crmEmpleado', operation:'status' }).catch(() => null);
+  SUG.pidiendo = false; SUG.leido = Date.now();
+  if (r?.ok && auth.currentUser?.uid === uid) ponSugerencias(r);
+}
+async function descartaSugerencia(id, boton){
+  boton.disabled = true;
+  const r = await llama({ action:'crmEmpleado', operation:'decide', id, aprobar:false }).catch(() => null);
+  boton.disabled = false;
+  if (r?.ok) return ponSugerencias(r);
+  avisa('No se pudo descartar', r?.error || 'Sin respuesta del servidor.');
 }
 function abreAtencion(chat){
   muestraListaAtencion(false);
@@ -5512,21 +5527,20 @@ function pintaAtencion(){
   queueMicrotask(() => { atnPendiente = false; dibujaAtencion(); });
 }
 function filaDelBuzon(x){
-  const tiene = (...t) => x.razones.some(r => t.includes(r.tipo)), boton = (op, texto) => '<button type="button" data-atn="' + op + '">' + texto + '</button>';
+  const tiene = tipo => x.razones.some(r => r.tipo === tipo), boton = (op, texto) => '<button type="button" data-atn="' + op + '">' + texto + '</button>';
   const cuando = new Date(x.cuando);
-  return '<div class="atn-fila" data-atn-clave="' + esc(x.clave) + '"><button type="button" class="atn-abre"' + (x.c ? '' : ' disabled') + '>'
-    + '<b><span>' + esc(x.c ? nombreDe(x.c) : x.nombre || 'Cliente') + '</span>' + (Number.isNaN(cuando.getTime()) ? '' : '<time>' + esc(cuandoEnLista(cuando)) + '</time>') + '</b>'
-    + '<em>' + x.razones.map(r => ['persona', 'entrega'].includes(r.tipo) ? '<i>' + esc(r.texto) + '</i>' : esc(r.texto)).join(' · ') + '</em>'
+  return '<div class="atn-fila" data-atn-clave="' + esc(x.clave) + '"><button type="button" class="atn-abre">'
+    + '<b><span>' + esc(x.c ? nombreDe(x.c) : x.nombre || 'Sugerencia') + '</span>' + (Number.isNaN(cuando.getTime()) ? '' : '<time>' + esc(cuandoEnLista(cuando)) + '</time>') + '</b>'
+    + '<em>' + x.razones.map(r => r.tipo === 'entrega' ? '<i>' + esc(r.texto) + '</i>' : esc(r.texto)).join(' · ') + '</em>'
     + (x.detalle ? '<small title="' + esc(x.detalle) + '">' + esc(x.detalle) + '</small>' : '') + '</button>'
-    + '<div class="atn-acc">' + (!x.c ? boton('ocultar', 'Ocultar')
+    + '<div class="atn-acc">' + (x.sugerencia ? boton('revisar', 'Revisar') + boton('descartar', 'Descartar')
       : (tiene('sesion') ? boton('realizada', 'Sesión realizada') + boton('novino', 'No vino') : '')
-        + (tiene('persona', 'contestar', 'leer', 'aviso') ? boton('atendido', 'Atendido') : '')
-        + (tiene('persona', 'contestar', 'leer', 'aviso', 'seguimiento') ? boton('recordar', 'Recordarme') : '')) + '</div></div>';
+        + (tiene('seguimiento') ? boton('atendido', 'Hecho') + boton('recordar', 'Recordarme') : '')) + '</div></div>';
 }
 function dibujaAtencion(){
   const boton = $('atnBoton'), lista = $('atnLista');
   if (!boton || !lista) return;
-  const filas = auth.currentUser ? filasDelBuzon() : [], n = filas.length, dice = n === 1 ? '1 chat espera algo' : n + ' chats esperan algo';
+  const filas = auth.currentUser ? filasDelBuzon() : [], n = filas.length, dice = n === 1 ? '1 pendiente' : n + ' pendientes';
   boton.hidden = !n;
   document.body.classList.toggle('con-buzon', !!n);
   if (!n) lista.hidden = true;
@@ -5545,7 +5559,7 @@ function dibujaAtencion(){
 function muestraListaAtencion(abierta){
   const lista = $('atnLista');
   lista.hidden = !abierta;
-  if (abierta) { buzonTope = BUZON_TANDA; lista.scrollTop = 0; }
+  if (abierta) { buzonTope = BUZON_TANDA; lista.scrollTop = 0; void pideSugerencias(); }
   dibujaAtencion();
 }
 document.addEventListener('click', async ev => {
@@ -5558,46 +5572,21 @@ document.addEventListener('click', async ev => {
   const clave = ev.target.closest('[data-atn-clave]')?.dataset.atnClave, x = clave && filasDelBuzon().find(f => f.clave === clave);
   if (!x) return pintaAtencion();
   const boton = ev.target.closest('[data-atn]');
-  if (!boton) return void (x.c && ev.target.closest('.atn-abre') && abreAtencion(x.c));
-  const op = boton.dataset.atn;
-  if (op === 'ocultar') return quitaAtencion(x.clave);
+  const op = boton ? boton.dataset.atn : ev.target.closest('.atn-abre') ? 'abre' : '';
+  if (!op) return;
+  if (x.sugerencia && op === 'descartar') return descartaSugerencia(x.id, boton);
+  if (x.sugerencia) { muestraListaAtencion(false); return ve('bot'); }
+  if (op === 'abre') return abreAtencion(x.c);
   if (op === 'recordar') { muestraListaAtencion(false); return abreRecordatorio(x.c); }
   if (op === 'realizada') return marcaSesionRealizada(x.c, boton);
   if (op === 'novino') return daPasoSesion(x.c, 'no_vino');
   if (!await marcaConversacionAtendida(x.c, boton)) return;
-  for (const [k, a] of ATN.avisos) if (a.conv && (a.conv.id || a.conv._id) === x.id) ATN.avisos.delete(k);
   pintaAtencion();
 });
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Escape' || $('atnLista')?.hidden !== false || document.querySelector('.modal.on')) return;
   muestraListaAtencion(false); $('atnBoton').focus();
 });
-function burbujaAtencion({ clave, titulo, nombre, detalle, conv, cuando }){
-  if (!clave || ATN.vistos.has(clave)) return;
-  ATN.vistos.add(clave);
-  ATN.avisos.set(clave, { titulo, nombre, detalle, conv, cuando: Date.parse(cuando || '') || Date.now() });
-  // Dueño 8/12/2026: estas ventanas de Windows se amontonaban. Queda solo el contador del CRM; el mensaje nuevo avisa aparte.
-  pintaAtencion();
-}
-// Un chat que acaba de pasar a una persona (el bot lo derivó: foto, pago, queja, precio de algo que no es sesión…). Al abrir el panel solo
-// salen los de los últimos 30 minutos; los demás ya están en «Hoy».
-function vigilaAtencion(){
-  if (!['admin', 'supervisor', 'agent'].includes(ROL_ACTUAL)) return;
-  const ahora = Date.now(), vigentes = new Set();
-  for (const c of CONVS || []) {
-    if (!c.human_handoff_required || !c.human_handoff_requested_at) continue;
-    const clave = 'h:' + (c.id || c._id) + ':' + c.human_handoff_requested_at;
-    vigentes.add(clave);
-    if (!ATN.iniciado && ahora - Date.parse(c.human_handoff_requested_at) > 30 * 60000) { ATN.vistos.add(clave); continue; }
-    burbujaAtencion({ clave, titulo: 'Atención pendiente', nombre: nombreDe(c), conv: c, cuando: c.human_handoff_requested_at,
-      detalle: [c.human_handoff_reason, c.human_handoff_latest || c.last_inbound_preview].filter(Boolean).join(' · ').slice(0, 220) });
-  }
-  // Si otra persona ya lo atendió desde otro equipo, el aviso se va solo.
-  let sobran = false;
-  for (const clave of ATN.avisos.keys()) if (clave.startsWith('h:') && !vigentes.has(clave)) { ATN.avisos.delete(clave); sobran = true; }
-  if (sobran) pintaAtencion();
-  ATN.iniciado = ATN.iniciado || !!CONVS?.length;
-}
 function avisaMensajesNuevos(){
   const nuevos = [];
   // Se toma nota de TODAS, tambien las ocultas: si no, al volver a vincular una linea sus fichas
@@ -5686,7 +5675,7 @@ function hueco(id, html){
 }
 const montaDiagnosticos = createDiagnosticsView({hueco, esc, llama});
 const tarjetaDeAnuncio = createAnuncioDelChat({ esc, llama, repinta: id => { if (sel && (sel.id || sel._id) === id) pintaMensajes(); } });
-const montaBot = createBotView({ hueco, esc, llama, avisa, confirma: confirmaAqui, visible: () => vistaActual === 'bot' && !document.hidden,
+const montaBot = createBotView({ alCambiar: ponSugerencias, hueco, esc, llama, avisa, confirma: confirmaAqui, visible: () => vistaActual === 'bot' && !document.hidden,
   esperan: () => CONVS.filter(c => c.human_handoff_required && !c.ignored_at)
     .map(c => ({ id: c.id || c._id, nombre: nombreDe(c), motivo: [c.human_handoff_reason, c.human_handoff_latest || c.last_inbound_preview].filter(Boolean).join(' · ').slice(0, 220), desde: c.human_handoff_requested_at || c.last_message_at }))
     .sort((a, b) => String(b.desde || '').localeCompare(String(a.desde || ''))),
@@ -7717,9 +7706,11 @@ function metaDeChat(c){
   const visto = sinContestar(c) && !(Number(c.unread || 0) > 0);
   if (visto) pon('Visto sin contestar, ' + esperaDesde(c), 'espera');
   if (c.proactive_blocked_at) pon('Sin automatización', 'bloqueada');
-  else if (atiendePersona(c) && !(visto && !c.bot_pause_reason)) { if (c.bot_pause_reason) pon('Bot en pausa'); else pon('Espera a una persona', 'espera'); }
+  else if (atiendePersona(c) && !(visto && !c.bot_pause_reason)) { if (c.bot_pause_reason) pon('Bot en pausa'); else if (c.ultimo_dir !== 'out' || !comoQuedo(c)) pon('Espera a una persona', 'espera'); }
   if (ignorada(c)) pon('Ignorada: ' + (TIPOS_IGNORAR[c.ignored_kind] || 'otro'));
   if (c.lifecycle_stage) pon(c.lifecycle_stage.charAt(0).toUpperCase() + c.lifecycle_stage.slice(1));
+  const quedo = comoQuedo(c, { espera: sinContestar(c) });
+  if (quedo) pon(quedo.texto);
   if (silenciado(c)) pon('Silenciado');
   const etiquetas = etiquetasVisiblesDe(c);
   etiquetas.slice(0, 3).forEach(e => pon(e));
@@ -14339,7 +14330,6 @@ async function pintaTablaTpl(forzar){
 /* ---- Informes internos: supervisor de atención --------------------------- */
 let CALIDAD = { reports:[], notifications:[], unread:0 };
 let CALIDAD_INICIADA = false, CALIDAD_TIMER = null;
-let CALIDAD_CONOCIDOS = new Set();
 
 function pintaCuentaCalidad(){
   const cuenta = document.querySelector('[data-cuenta="informes"]');
@@ -14502,11 +14492,6 @@ async function cargaCalidad({ scan = false, silencioso = false } = {}){
   CALIDAD = { reports:r.reports || [], notifications:r.notifications || [], unread:Number(r.unread || 0) };
   pintaCuentaCalidad();
   pintaInformes();
-  if (CALIDAD_INICIADA) for (const a of CALIDAD.notifications.filter(x => x.status === 'unread' && !CALIDAD_CONOCIDOS.has(x.id)).slice(0, 3)) {
-    const conv = (CONVS || []).find(c => (c.id || c._id) === a.conversation_id) || null;
-    burbujaAtencion({ clave: 'q:' + a.id, tipo: 'calidad', titulo: 'Atención al cliente', nombre: a.customer_name, detalle: [a.title, a.evidence].filter(Boolean).join(' · '), conv });
-  }
-  CALIDAD_CONOCIDOS = new Set(CALIDAD.notifications.map(a => a.id));
   CALIDAD_INICIADA = true;
   if (scan && !silencioso) avisa('Análisis actualizado', r.analyzed + ' conversación(es) revisadas · ' + Number(r.new_notifications || 0) + ' aviso(s) nuevo(s).');
 }
@@ -31917,8 +31902,8 @@ onAuthStateChanged(auth, async u => {
     detieneRespaldoMsgs(); detieneRespaldoConvs();
     escuchaMsgId = '';
     if (CALIDAD_TIMER) { clearInterval(CALIDAD_TIMER); CALIDAD_TIMER = null; }
-    CALIDAD = { reports:[], notifications:[], unread:0 }; CALIDAD_INICIADA = false; CALIDAD_CONOCIDOS = new Set();
-    ROL_ACTUAL = ''; pintaMenu();
+    CALIDAD = { reports:[], notifications:[], unread:0 }; CALIDAD_INICIADA = false;
+    ROL_ACTUAL = ''; SUG.lista = []; SUG.leido = 0; pintaMenu();
     return;
   }
   // El servidor decide el rol efectivo. Informes internos ni siquiera entra al menu de un
@@ -31945,7 +31930,7 @@ onAuthStateChanged(auth, async u => {
         ? 'No se pudieron comprobar tus permisos. Revisa la conexión y recarga la página.'
         : 'No tienes acceso a esta sucursal. Solicita a un administrador que revise tus permisos.';
     err.classList.add('on');
-    ROL_ACTUAL = ''; pintaMenu();
+    ROL_ACTUAL = ''; SUG.lista = []; SUG.leido = 0; pintaMenu();
     colaSrv.reinicia(); facturaSrv.reinicia();
     return;
   }
@@ -31966,6 +31951,7 @@ onAuthStateChanged(auth, async u => {
   // La cola del servidor solo existe para Central; en las demas sucursales «Hoy» no cambia.
   void colaSrv.arranca({ aplica: NEGOCIO === NEGOCIO_PRINCIPAL && vistaHabilitada('hoy') });
   // Cuántas facturas esperan, para el número del menú: una sola pregunta, y si el servidor no la tiene no se insiste.
+  setTimeout(() => { if (auth.currentUser) void pideSugerencias(); }, 6000);
   if (vistaHabilitada('facturas')) setTimeout(() => { if (auth.currentUser) void facturaSrv.arranca(); }, 5000);
   // La barra de etiquetas guardada se lee al entrar, sin esperar a que se abra la Agenda o Configuración.
   if (CRM_WEB_RECUPERADO && NEGOCIO === NEGOCIO_PRINCIPAL) void cargaAjustesPropios();

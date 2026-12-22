@@ -5,16 +5,9 @@ import { readFileSync } from 'node:fs';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const trozo = patron => html.match(patron)[0];
 
-test('un chat que espera a una persona solo sube el contador: ni ventana de Windows ni sonido', () => {
-  const ATN = { vistos: new Set(), avisos: new Map() };
-  let pintado = 0;
-  const burbuja = new Function('ATN', 'pintaAtencion', 'Notification', 'suenaTono', 'avisosSilenciados',
-    trozo(/function burbujaAtencion\([\s\S]*?\n}\n/) + 'return burbujaAtencion;')(
-    ATN, () => { pintado++; }, class { constructor() { assert.fail('no debe salir ventana'); } }, () => assert.fail('no debe sonar'), () => false);
-  burbuja({ clave: 'h:1', titulo: 'Atención pendiente', nombre: 'Cliente' });
-  burbuja({ clave: 'h:1', titulo: 'Atención pendiente', nombre: 'Cliente' });
-  assert.equal(ATN.avisos.size, 1);
-  assert.equal(pintado, 1);
+test('un chat que espera a una persona no abre ventanas ni entra al buzón: se ve en la lista y en «Hoy»', () => {
+  assert.doesNotMatch(html, /burbujaAtencion|vigilaAtencion/);
+  assert.match(html, /pon\('Espera a una persona', 'espera'\)/);
 });
 
 test('el tono predeterminado son tres campanitas que se solapan', () => {

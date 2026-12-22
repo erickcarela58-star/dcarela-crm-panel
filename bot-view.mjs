@@ -1,6 +1,6 @@
 // Empleado digital. «Trabajo» son sus propuestas (empleado-view); «Atención» es el bot: una tarjeta por
 // línea, quién espera a una persona y qué contestó.
-import { createEmpleado } from './empleado-view.mjs?v=513';
+import { createEmpleado } from './empleado-view.mjs?v=555';
 const LINEAS = Object.freeze({
   oficial: { titulo:'WhatsApp oficial', vive:'Vive en Cloudflare: atiende aunque las PC estén apagadas.' },
   web: { titulo:'WhatsApp Web', vive:'Necesita la PC SERVICIOS y la PC ERICK encendidas.' },
@@ -83,9 +83,9 @@ export function pintaSeguimiento(seg, esc) {
     + (seg.pendientes.length ? '<ul>' + seg.pendientes.map(fila).join('') + '</ul>' : '<p class="bot-vacio">No hay ninguno programado.</p>') + '</section>';
 }
 
-export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abreChat, visible }) {
+export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abreChat, visible, alCambiar }) {
   let raiz = null, datos = null, seg = null, turno = 0, parte = 'trabajo', conTrabajo = true;
-  const empleado = createEmpleado({ esc, llama, avisa, confirma, abreChat, visible: () => visible() && parte === 'trabajo', sinPermiso: () => { conTrabajo = false; muestra('atencion'); } });
+  const empleado = createEmpleado({ alCambiar, esc, llama, avisa, confirma, abreChat, visible: () => visible() && parte === 'trabajo', sinPermiso: () => { conTrabajo = false; muestra('atencion'); } });
   function muestra(cual) {
     parte = conTrabajo ? cual : 'atencion';
     raiz.querySelector('[data-emp-partes]').hidden = !conTrabajo;
