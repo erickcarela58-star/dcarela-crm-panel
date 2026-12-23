@@ -26,6 +26,12 @@ export const enAltaCalidad = (ancho, alto) => Math.max(ancho, alto) >= 1600 && M
 // Un «no» de cualquier sesión del cliente manda, aunque en otra conste un «sí» o la nueva aún no lo haya preguntado.
 export const avisoDePermiso = entrega => [entrega, ...(entrega?.anteriores || [])].some(e => e?.permiso?.publicar === false)
   ? 'En su ficha está anotado que el cliente no permitió publicar sus fotos.' : '';
+// La misma persona puede tener un chat en cada número: vale el «no» de cualquiera de sus fichas.
+const telefono = c => String(c?.wa_phone || '').replace(/\D/g, '').slice(-10);
+export function avisoDePersona(chat, fichas = []) {
+  const tel = telefono(chat), caja = chat?.pos_client_id;
+  return [chat, ...fichas.filter(c => tel && telefono(c) === tel || caja && c.pos_client_id === caja)].map(c => avisoDePermiso(c?.entrega)).find(Boolean) || '';
+}
 
 export const textoDeRedes = redes => (redes || []).map(r => {
   const x = REDES.find(y => y.id === r.red);

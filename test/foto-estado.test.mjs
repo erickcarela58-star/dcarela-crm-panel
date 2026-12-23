@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { esFotoPublicable, enAltaCalidad, avisoDePermiso } from '../estados-publica.mjs';
+import { esFotoPublicable, enAltaCalidad, avisoDePermiso, avisoDePersona } from '../estados-publica.mjs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const foto = extra => ({ id: 'm1', direction: 'out', msg_type: 'image', media_id: 'x', sender: 'agent', ...extra });
@@ -32,11 +32,19 @@ test('un «no» de cualquier sesión frena, aunque en otra conste un «sí»', (
   for (const e of [null, undefined, {}, p(null), p(true), { ...p(null), anteriores: [p(true), {}] }]) assert.equal(avisoDePermiso(e), '');
 });
 
+test('vale el «no» anotado en el otro chat de la misma persona', () => {
+  const chat = { wa_phone: '18095550103', entrega: p(true) };
+  assert.match(avisoDePersona(chat, [{ wa_phone: '8095550103', entrega: p(false) }]), /no permitió/i);
+  assert.match(avisoDePersona({ pos_client_id: 'c1' }, [{ pos_client_id: 'c1', wa_phone: '1', entrega: p(false) }]), /no permitió/i);
+  assert.equal(avisoDePersona(chat, [{ wa_phone: '18095550199', entrega: p(false) }]), '');
+  assert.equal(avisoDePersona({ entrega: p(null) }, [{ entrega: p(false) }]), '', 'dos fichas sin teléfono no son la misma persona');
+});
+
 const cuerpo = html.slice(html.indexOf('async function publicaFotosDelChat('), html.indexOf('// Los mensajes elegidos, en el orden del hilo'));
-async function publica(entrega){
+async function publica(entrega, otras = []){
   const pasos = [];
-  const f = new Function('sel', 'fotoDelChat', 'MAX_PIEZAS', 'avisoDePermiso', 'avisa', 'esBajoDemanda', 'adjuntoDe', 'fetch', 'createImageBitmap', 'enAltaCalidad', 'modoSeleccion', 've', 'PUBLICADOR', cuerpo + 'return publicaFotosDelChat;')(
-    { entrega }, () => true, 50, avisoDePermiso, (...a) => pasos.push(a.join(': ')), () => false, m => ({ url: m.url }), async url => { pasos.push('baja'); if (url === 'rota') throw new Error('x'); return { blob: async () => url }; },
+  const f = new Function('sel', 'fotoDelChat', 'MAX_PIEZAS', 'avisoDePersona', 'CONVS_TODAS', 'avisa', 'esBajoDemanda', 'adjuntoDe', 'fetch', 'createImageBitmap', 'enAltaCalidad', 'modoSeleccion', 've', 'PUBLICADOR', cuerpo + 'return publicaFotosDelChat;')(
+    { entrega, wa_phone: '18095550103' }, () => true, 50, avisoDePersona, otras, (...a) => pasos.push(a.join(': ')), () => false, m => ({ url: m.url }), async url => { pasos.push('baja'); if (url === 'rota') throw new Error('x'); return { blob: async () => url }; },
     async () => ({ width: 1600, height: 1067, close(){} }), enAltaCalidad, false, v => pasos.push(v), { foto: b => pasos.push('publicador ' + b.length) });
   await f([{ url: 'a' }, { url: 'rota' }, { url: 'b' }]);
   return pasos;
@@ -44,6 +52,7 @@ async function publica(entrega){
 test('con un «no» se dice y no se baja ni se prepara nada; sin él va la tanda entera sin casillas', async () => {
   const no = await publica({ ...p(true), anteriores: [p(false)] });
   assert.equal(no.length, 1); assert.match(no[0], /No se puede publicar.*no permitió/);
+  assert.match((await publica(p(true), [{ wa_phone: '18095550103', entrega: p(false) }]))[0], /no permitió/);
   assert.deepEqual((await publica(p(null))).slice(-3), ['1 foto no va: No se abrieron o son pequeñas.', 'estados', 'publicador 2']);
   assert.doesNotMatch(cuerpo, /cuadroAqui|checkbox/);
 });

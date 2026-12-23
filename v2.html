@@ -4072,7 +4072,7 @@ import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v
 import { creaMiniaturas } from './contenido-minis.mjs?v=524';
 import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja, PRECIO_VIGENTE, sigueViva, textoParaLaCaja, tieneGemela } from './cotiza-caja.mjs?v=554';
 import { creaCanales } from './canales-view.mjs?v=529';
-import { creaPublicador, MAX_PIEZAS, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePermiso } from './estados-publica.mjs?v=562';
+import { creaPublicador, MAX_PIEZAS, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePersona } from './estados-publica.mjs?v=562';
 import { creaAtajos } from './atajos-respuesta.mjs?v=562';
 import { creaSesiones } from './sesiones-redes-view.mjs?v=562';
 import { creaPlantillas, estadoMeta } from './plantillas-view.mjs?v=562';
@@ -11787,8 +11787,8 @@ const msgsConFecha = () => MSGS.map(m => ({ m, t: Date.parse(m.created_at || m.s
 async function publicaFotosDelChat(msgs, boton){
   const chat = sel, elegidas = msgs.filter(fotoDelChat).slice(0, MAX_PIEZAS);
   if (!elegidas.length || boton?.disabled) return;
-  // Lo frena un «no» del cliente en cualquiera de sus sesiones, aunque en otra conste un «sí». Es la misma regla del servidor.
-  const negado = avisoDePermiso(chat?.entrega);
+  // Lo frena un «no» del cliente en cualquiera de sus sesiones o de sus otros chats, aunque en otro conste un «sí».
+  const negado = avisoDePersona(chat, CONVS_TODAS);
   if (negado) return avisa('No se puede publicar', negado);
   if (boton) boton.disabled = true;
   try {
