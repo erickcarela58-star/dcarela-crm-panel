@@ -1,7 +1,7 @@
 // Sesiones que salen solas y plantillas de Meta: lo que se lee en pantalla. Datos ficticios.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pintaSesiones, diaYHora, creaSesiones } from '../sesiones-redes-view.mjs';
+import { pintaSesiones, pintaCarrusel, diaYHora, creaSesiones } from '../sesiones-redes-view.mjs';
 import { creaPlantillas, pintaBiblioteca, formulario, burbuja, conEjemplos, cuantasVariables, nombreInterno } from '../plantillas-view.mjs';
 import { readFileSync } from 'node:fs';
 import { pintaEmpleado } from '../empleado-view.mjs';
@@ -22,6 +22,20 @@ test('quitar pide confirmación y manda solo el identificador', async () => {
   await s.clic(b('quita')); assert.equal(pedidos.length, 1); si = true; await s.clic(b('quita'));
   assert.deepEqual(pedidos.at(-1), { action:'sesionesRedes', operation:'quita', id:ses().id });
   await s.clic(b('fecha')); assert.deepEqual(pedidos.at(-1), { action:'sesionesRedes', operation:'fecha', id:ses().id, fecha:'2027-01-05', hora:'18:00' });
+});
+test('las miniaturas se ven aunque el servidor las mande como enlace de datos', () => {
+  const h = pintaSesiones({ ok:true, modo:'vivo', sesiones:[ses({ miniaturas:['data:image/jpeg;base64,QQ==', 'QQ=='] })], hechas:[] }, esc);
+  assert.equal(h.split('src="data:image/jpeg;base64,QQ=="').length - 1, 2);
+});
+test('el carrusel se abre bajo su sesión, se aprueba y se rehace con el estilo elegido', async () => {
+  const c = { estado:'permiso', motivo:'Hay fotos entre 70 y 79 puntos.', estilo:'polaroid', estilo_nombre:'Polaroid', laminas:7, leyenda:'Hola <b>', vista:'data:image/jpeg;base64,QQ==', musica:{ opciones:[{ titulo:'Canción <i>', artista:'Ficticio', segundos:185, en_tendencia:2, oir:'javascript:alert(1)' }] }, notas:[{ n:1, total:74, motivo:'Lo más flojo: la luz.' }], estilos:[{ id:'polaroid', nombre:'Polaroid' }, { id:'scrapbook', nombre:'Scrapbook' }] };
+  const h = pintaCarrusel({ carrusel:c }, esc);
+  for (const t of ['Falta su aprobación', 'Hola &lt;b&gt;', 'Canción &lt;i&gt;', '3:05', 'en tendencia', 'data-sr="carrusel_aprueba"', '74 de 100']) assert.ok(h.includes(t), t);
+  assert.ok(!h.includes('javascript:')); assert.match(pintaCarrusel({ carrusel:{ ...c, estado:'a_mano' } }, esc), /Ya lo publiqué.*Publicar sin música/);
+  const pedidos = [], s = creaSesiones({ esc, avisa(){}, confirma: async () => true, cuadro(){}, repinta(){}, llama: async p => { pedidos.push(p); return p.operation === 'lista' ? { ok:true, modo:'vivo', sesiones:[ses({ carrusel:{ estado:'permiso', estilo:'Polaroid' } })], hechas:[] } : { ok:true, carrusel:c }; } });
+  await s.carga(true); const b = sr => ({ dataset:{ sr }, disabled:false, textContent:'', closest: q => q === '.sr-car' ? { querySelector: () => ({ value:'scrapbook' }) } : { dataset:{ srId:ses().id } } });
+  await s.clic(b('carrusel')); assert.match(s.html(), /sr-car/); await s.clic(b('carrusel_prepara')); assert.deepEqual(pedidos.at(-1), { action:'sesionesRedes', operation:'carrusel_prepara', id:ses().id, estilo:'scrapbook' });
+  await s.clic(b('carrusel')); assert.doesNotMatch(s.html(), /sr-car/);
 });
 test('la biblioteca enseña cada plantilla como la verá el cliente y solo deja pedir las que faltan', () => {
   const p = { nombre:'saludo_v1', ocasion:'Saludos', titulo:'Saludo', categoria:'MARKETING', cuerpo:'¡Hola, {{1}}! Bienvenida.', pie:'La Romana', ejemplos:['María'], botones:[{ texto:'Me interesa' }, { texto:'No quiero promociones' }, { texto:'Ver combos', url:'https://dcarelacompufoto.com/combos.html' }], estado:null };
