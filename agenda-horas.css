@@ -1,0 +1,32 @@
+/* Las horas al agendar y al mover una sesión (agenda-horas-view.mjs), y los choques señalados en la Agenda. */
+.agh{margin:-4px 0 14px}
+.agh .par.agh-opciones{margin-bottom:4px}
+.agh-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;margin:0 0 8px}
+.agh-hora{display:flex;flex-direction:column;justify-content:center;gap:1px;min-width:0;min-height:44px;padding:5px 9px;border:1px solid var(--line2);border-radius:10px;
+  background:var(--panel);color:var(--ink);text-align:left;cursor:pointer}
+.agh-hora b{font-size:13px;font-weight:600;white-space:nowrap}
+.agh-hora small{font-size:11px;line-height:1.25;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agh-hora:hover:not(:disabled){border-color:var(--ink)}
+.agh-hora:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.agh-hora.tentativa{border-style:dashed;border-color:var(--warn)}
+.agh-hora.tentativa small{color:var(--warn)}
+.agh-hora.ocupada{background:var(--hover);border-color:transparent;cursor:not-allowed;opacity:1}
+.agh-hora.ocupada b{color:var(--mut);font-weight:500;text-decoration:line-through}
+.agh-hora.on{background:var(--ink);border-color:var(--ink);border-style:solid;color:var(--on-ink)}
+.agh-hora.on small{color:inherit}
+.agh-hora.on.ocupada{background:var(--hover);border-color:var(--bad)}
+.agh-nota{margin:0 0 9px;font-size:13px;line-height:1.45;color:var(--mut)}
+.agh-nota.bien{color:var(--ok)}
+.agh-nota.medio{color:var(--warn)}
+.agh-nota.mal{color:var(--bad)}
+.agh-rechazo{padding:12px;border:1px solid var(--bad);border-radius:12px}
+.agh-rechazo p{margin:0 0 8px;font-size:13px;line-height:1.45}
+.agh-pie{display:flex;flex-wrap:wrap;gap:8px}
+.agh-forzar{color:var(--bad)}
+.aghchoques{display:flex;flex-direction:column;gap:4px;max-width:820px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;background:var(--panel);font-size:13px;line-height:1.45}
+.aghchoques>b{color:var(--bad)}
+.aghchoques>span{color:var(--mut)}
+.aghchoques>div{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.aghchoques .tplchip{min-height:36px;text-align:left}
+.aghchoques em{align-self:center;font-style:normal;color:var(--mut)}
+@media (max-width:640px){.agh-rejilla{grid-template-columns:repeat(3,minmax(0,1fr))}.agh-hora{padding:5px 7px}}
