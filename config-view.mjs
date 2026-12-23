@@ -146,9 +146,16 @@ export function createConfigView(d) {
       + '<button type="button" class="btn-solido" id="uAdd">Crear cuenta</button></div></div>'
       + '<details class="cf-mas"><summary>Últimos movimientos</summary><div id="cfgAuditoria"></div></details>';
   }
+  // La Agenda. Un servidor anterior no trae estos ajustes: no se enseñan.
+  function agenda() {
+    const a = datos.ajustes;
+    if (!a?.limites.agenda_min) return '';
+    return fila('Duración de una sesión', 'Cuánto ocupa en la Agenda cuando no se le puso otra al agendarla.', numero('agenda_min', a.limites.agenda_min, 'minutos'))
+      + fila('Central y Plaza comparten estudio', 'Encendido: una sesión en una sucursal también ocupa esa hora en la otra. Apagado: cada una lleva sus horas.', interruptor('agenda_juntas'));
+  }
   function negocio() {
     const n = d.negocio();
-    return fila('Marca', '', '<i>' + esc(n.marca) + '</i>') + fila('WhatsApp oficial', '', '<i>' + esc(n.numero) + '</i>')
+    return fila('Marca', '', '<i>' + esc(n.marca) + '</i>') + fila('WhatsApp oficial', '', '<i>' + esc(n.numero) + '</i>') + agenda()
       + fila('Catálogo público', 'De aquí salen los combos y precios que se envían.', '<a class="btn-linea" href="' + esc(n.catalogo) + '" target="_blank" rel="noopener">Abrir</a>')
       + fila('Fotos de la web', 'Subir u ocultar fotos del portafolio.', '<button type="button" class="btn-linea" data-cf-ir="fototeca">Abrir fototeca</button>')
       + fila('Canales y conexiones', '', '<button type="button" class="btn-linea" data-cf-ir="canales">Abrir</button>')
