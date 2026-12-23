@@ -80,6 +80,13 @@ test('si otro la tomó mientras tanto, ofrece las cercanas; solo el dueño ve c�
   dice = true;await m.toca({ aghForzar: '' });assert.deepEqual(forzadas, [['ana']]);
   m.s.rechazada({ ...rechazo, detail: { ...detail, libres: ['2027-01-13T12:00:00.000Z'] } });assert.match(m.partes.horas.innerHTML, /Libres el miércoles, 13 de enero/);
 });
+test('el rechazo de «Por confirmar» sigue a la vista cuando llegan las horas del día', async () => {
+  let suelta;const m = monta({ responde: () => new Promise(si => { suelta = () => si(respuesta()); }) }), forzadas = [];
+  m.s.rechazada({ code: 'hora_ocupada', detail: { ocupada: [cita('ana', 'Ana Prueba', '15:00', '16:00')], libres: [a('14:00')], puede_forzar: true } }, ids => forzadas.push(ids));
+  suelta();await m.espera();
+  assert.match(m.partes.horas.innerHTML, /ya está ocupada:<\/b> Ana Prueba/);assert.match(m.partes.horas.innerHTML, /agh-forzar/);assert.equal(m.partes['.opciones'].hidden, false);
+  await m.toca({ aghForzar: '' });assert.deepEqual(forzadas, [['ana']]);
+});
 test('con un servidor anterior avisa con lo que el panel ya tiene y no manda campos nuevos', async () => {
   const m = monta({ responde: () => ({ ok: false, status: 503 }), locales: [{ _id: 'ana', nombre: 'Ana Prueba', scheduled_at: a('10:30') }, { _id: 'luis', nombre: 'Él mismo', scheduled_at: a('10:00') }, { _id: 'x', nombre: 'Cancelada', scheduled_at: a('10:00'), session_status: 'cancelada' }] });
   await m.espera();
