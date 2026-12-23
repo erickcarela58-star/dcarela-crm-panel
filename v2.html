@@ -1056,7 +1056,8 @@ a.ayuda{color:var(--enlace)}
   background:rgba(11,20,26,.06);font-size:12px;color:var(--meta);line-height:1.35}
 :root[data-tema="oscuro"] .cita{background:rgba(255,255,255,.07)}
 .cita b{display:block;color:var(--ok);font-size:11px}
-.cita[data-cita]{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border-top:0;border-right:0;border-bottom:0;text-align:left;font-family:inherit;cursor:pointer}
+.cita[data-cita],.cita[data-cita-estado],.cita:has(>.cita-foto){display:flex;align-items:center;justify-content:space-between;gap:8px}
+button.cita{width:100%;border-top:0;border-right:0;border-bottom:0;text-align:left;font-family:inherit;cursor:pointer}
 .cita-texto{min-width:0;overflow-wrap:anywhere}
 .cita-foto{flex:none;width:46px;height:46px;object-fit:cover;border-radius:4px}
 .cita[aria-busy="true"]{cursor:progress}
@@ -4064,6 +4065,7 @@ import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
 import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=553';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
 import { createBotView } from './bot-view.mjs?v=563';
+import { citaEnPalabras, llevaFechaDeSistema, variablesMasivas } from './plantilla-variables.mjs?v=564';
 import { createColaView } from './cola-view.mjs?v=561';
 import { createConfigView } from './config-view.mjs?v=561';
 import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=554';
@@ -5360,7 +5362,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-23-crm-v563-sesiones-de-trabajo';
+const VERSION_CARGADA = '2026-12-23-crm-v564-estados-y-fechas';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -11455,6 +11457,7 @@ function previoPlantilla(texto, variables){
 function pideVariables(t){
   const claves = Array.isArray(t.parameter_keys) ? t.parameter_keys : [];
   // Se rellena de la ficha lo que se pueda: el agente corrige, no teclea de cero.
+  const cita = citaEnPalabras(sel);
   const dePrimeras = k => {
     // Las claves salen de PARAM_KEYS del servidor (templates-core.js) y ahi hay varias que
     // este mapa no cubria -- 'interes', 'hora', 'impresiones', 'dato', 'pedido' -- asi que
@@ -11464,10 +11467,10 @@ function pideVariables(t){
       cliente: nombreReal(sel),
       combo: sel.selected_combo_name || '',
       precio: sel.selected_combo_price ? 'RD$' + sel.selected_combo_price : '',
-      fecha: sel.tentative_date || '',
+      fecha: cita.fecha,
       categoria: sel.interested_category || '',
       interes: sel.interested_category || sel.selected_combo_name || '',
-      hora: sel.tentative_time || '',
+      hora: cita.hora || sel.tentative_time || '',
       pedido: sel.selected_combo_name || '',
       dato: sel.next_step_suggested || '',
     };
@@ -11501,6 +11504,7 @@ function pideVariables(t){
       'Las plantillas son del número oficial (API); por este canal se escribe texto libre.');
     const variables = campos.map(i => i.value.trim());
     if (variables.some(v => !v)) return avisa('Faltan variables', 'WhatsApp rechaza la plantilla si alguna va vacía.');
+    if (llevaFechaDeSistema(variables)) return avisa('Revise la fecha', 'Escríbala como se dice: «jueves 24 de diciembre».');
     $('btnEnviarTpl').disabled = true;
     const r = await llama({
       action:'sendTemplate', conversation_id: sel.id || sel._id,
@@ -19282,16 +19286,15 @@ async function abreMensajesMasivos(origen){
   if (!tanda.length) return avisa('Nadie para escribirle ahora', del5644 ? del5644 + ' son del 5644 y ' + cerrado5644 + ': escríbeles desde su chat.' + (sinEnviar.length > del5644 ? ' A los demás no toca escribirles ahora.' : '')
     : sinEnviar.length ? sinEnviar.length + ' ya recibieron un mensaje reciente, escribieron hace poco o no quieren mensajes.' : 'La lista está vacía.');
   const tpls = ((await cargaPlantillas()) || []).filter(t => /approved/i.test(String(t.meta_status || t.status || '')) && t.active !== false);
-  const variablesDe = (t, c) => (Array.isArray(t.parameter_keys) ? t.parameter_keys : []).map(k => {
-    const mapa = { nombre: nombreReal(c), cliente: nombreReal(c), combo: c.selected_combo_name || '', categoria: c.interested_category || '', interes: c.interested_category || c.selected_combo_name || '' };
-    return String(mapa[String(k).toLowerCase()] || '').split(/\s+/)[0] || 'cliente';
-  });
+  const variablesDe = (t, c) => variablesMasivas(t, c, nombreReal(c));
   const plantillaElegida = () => tpls.find(t => t.template_name === $('mmPlantilla').value) || null;
   // Por el 5644 y las redes no hay ventana de 24 h; por el oficial solo se escribe libre a quien escribio en las ultimas 23 h, a los demas va una plantilla aprobada.
   const via = c => {
     if (canalDe(c) === 'whatsapp_qr' || redSocial(c)) return { ok: true, modo: 'texto', via: canalDe(c) === 'whatsapp_qr' ? 'por el 5644' : 'por su red' };
     if (Date.now() - (Date.parse(c.last_customer_reply_at || c.last_message_at || '') || 0) < 23 * 3600000) return { ok: true, modo: 'texto', via: 'texto libre · dentro de 24 h' };
     const t = plantillaElegida();
+    const faltan = t ? variablesDe(t, c).faltan : [];
+    if (faltan.length) return { ok: false, via: 'esa plantilla pide ' + faltan.join(' y ') + ' y la ficha no lo tiene' };
     return t ? { ok: true, modo: 'plantilla', t, via: 'plantilla «' + (t.display_name || t.template_name) + '» (el texto de abajo no se usa)' } : { ok: false, via: 'fuera de 24 h: elige una plantilla arriba' };
   };
   const filas = tanda.map(c => {
@@ -19345,7 +19348,7 @@ async function abreMensajesMasivos(origen){
       b.textContent = 'Enviando ' + (i + 1) + ' de ' + ids.length + '…';
       let enviado = false, error = '';
       if (v.modo === 'plantilla') {
-        const vars = variablesDe(v.t, c);
+        const vars = variablesDe(v.t, c).variables;
         const r = await llama({ action: 'sendTemplate', conversation_id: conv, template_name: v.t.template_name, language_code: v.t.language_code || 'es', variables: vars,
           text: v.t.preview_text ? rellenaPlantilla(v.t.preview_text, vars, false) : '' });
         enviado = !!r.ok; error = r.error || '';
@@ -27135,10 +27138,7 @@ async function enviaAcercamientoAhora(lista){
   const tpls = ((await cargaPlantillas()) || []).filter(t => /approved/i.test(String(t.meta_status || t.status || '')) && t.active !== false);
   const TOPE = 25;
   const dentroDe24 = (c) => Date.now() - (Date.parse(c.last_customer_reply_at || c.last_message_at || '') || 0) < 23 * 3600000;
-  const variablesDe = (t, c) => (Array.isArray(t.parameter_keys) ? t.parameter_keys : []).map(k => {
-    const mapa = { nombre: nombreReal(c), cliente: nombreReal(c), combo: c.selected_combo_name || '', categoria: c.interested_category || '', interes: c.interested_category || c.selected_combo_name || '' };
-    return String(mapa[String(k).toLowerCase()] || '').split(/\s+/)[0] || 'cliente';
-  });
+  const variablesDe = (t, c) => variablesMasivas(t, c, nombreReal(c));
   const m = abreModal('<h2 style="margin:0 0 6px">Enviar el acercamiento ahora</h2>'
     + '<p class="bajada" style="margin:0 0 10px">Un solo mensaje por persona, personalizado, de a uno y con pausa. Máximo ' + TOPE + ' por tanda. Revisa a quién le llega y abre su conversación si quieres comprobarlo.</p>'
     + '<div class="campo"><label>Plantilla aprobada (para quien lleva más de 24 h sin escribir)</label><select id="limPlantilla"><option value="">Sin plantilla: solo a quien escribió en las últimas 24 h</option>'
@@ -27151,6 +27151,8 @@ async function enviaAcercamientoAhora(lista){
   const estado = (c) => {
     if (dentroDe24(c)) return { ok: true, via: 'texto libre · dentro de 24 h', modo: 'texto' };
     const t = plantillaElegida();
+    const faltan = t ? variablesDe(t, c).faltan : [];
+    if (faltan.length) return { ok: false, via: 'esa plantilla pide ' + faltan.join(' y ') + ' y la ficha no lo tiene' };
     return t ? { ok: true, via: 'plantilla «' + (t.display_name || t.template_name) + '»', modo: 'plantilla', t } : { ok: false, via: 'fuera de 24 h: elige una plantilla arriba' };
   };
   const pinta = () => {
@@ -27178,8 +27180,8 @@ async function enviaAcercamientoAhora(lista){
       const e = estado(c);
       const texto = personaliza(base, c);
       const r = await llama(e.modo === 'plantilla'
-        ? { action: 'sendTemplate', conversation_id: c.id || c._id, template_name: e.t.template_name, language_code: e.t.language_code || 'es', variables: variablesDe(e.t, c),
-            text: e.t.preview_text ? rellenaPlantilla(e.t.preview_text, variablesDe(e.t, c), false) : '' }
+        ? { action: 'sendTemplate', conversation_id: c.id || c._id, template_name: e.t.template_name, language_code: e.t.language_code || 'es', variables: variablesDe(e.t, c).variables,
+            text: e.t.preview_text ? rellenaPlantilla(e.t.preview_text, variablesDe(e.t, c).variables, false) : '' }
         : { action: 'sendText', conversation_id: c.id || c._id, body: texto });
       if (r.ok) {
         ok++;
