@@ -38,12 +38,12 @@ test('un «no» de una sesión anterior sigue avisando aunque la entrega nueva a
   assert.match(avisoDePermiso(permisoAnotado({ permiso: sinPreguntar, anteriores: [{ permiso: sinPreguntar }, { permiso: no }] })), /no permitió/i);
   assert.equal(avisoDePermiso(permisoAnotado({ permiso: { ...no, publicar: true }, anteriores: [{ permiso: no }] })), '', 'manda la última respuesta');
   for (const e of [null, undefined, {}, { permiso: sinPreguntar }]) assert.equal(permisoAnotado(e), null);
-  assert.match(html, /avisoDePermiso\(permisoAnotado\(chat\?\.entrega\)\)/);
 });
 
-test('la página ofrece el botón en la foto y en la selección, y «Programar» sigue oculto', () => {
+test('la página ofrece el botón, toma la tanda completa y no pide casillas', () => {
   assert.match(html, /data-gop="estado"/);
   assert.match(html, /data-bs="estado"/);
-  assert.match(html, /const PROGRAMAR_FOTOS = CFG\.programarPublicacion === true/);
-  assert.doesNotMatch(readFileSync(new URL('../crm-config.js', import.meta.url), 'utf8'), /programarPublicacion/);
+  assert.match(html, /publicaFotosDelChat\(tandaDeFotos\(m\), opArchivo\)/);
+  assert.doesNotMatch(html, /El cliente permitió publicar|data-permite/);
+  assert.match(html, /permisoAnotado\(chat\?\.entrega\)\?\.publicar === false/, 'solo frena el «no» del cliente');
 });

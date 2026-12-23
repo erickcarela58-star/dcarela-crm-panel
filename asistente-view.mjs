@@ -1,6 +1,6 @@
 // El asistente del dueño (v561): conversación, el trabajo del equipo a la vista y propuestas para aprobar sin salir de donde se está.
 // Nada llega a un cliente desde aquí sin pasar por las mismas confirmaciones de «Empleado digital».
-import { confirmaPropuesta, impide, pintaDeshacer, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=561';
+import { confirmaPropuesta, impide, pintaDeshacer, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=562';
 import { enMs, pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
 export { impide };
 

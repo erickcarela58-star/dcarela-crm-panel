@@ -13,7 +13,7 @@ const COMO = { pendiente: 'en cola', procesando: 'preparando', enviando: 'public
 // Lo que se lee debajo de un Estado ya publicado.
 /* ---- Fotos del chat que se pueden publicar ---- */
 // Solo las que enviamos nosotros. La línea 5644 no distingue al bot, así que también se miran el nombre y el texto: un combo, un flyer o un recibo no es una foto de sesión.
-// La última palabra es de la persona, que ve la foto y marca el permiso antes de seguir.
+// Aquí nadie marca casillas: solo frena que el propio cliente haya dicho que no.
 const NO_ES_SESION = /combo|flyer|cat[aá]logo|cotizaci|factura|recibo|comprobante|te comparto|RD\s*\$/i;
 export function esFotoPublicable(m, tipo) {
   if (!m?.id || tipo !== 'image' || m.direction !== 'out' || m.sender === 'bot') return false;

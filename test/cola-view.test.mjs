@@ -559,7 +559,7 @@ test('la versión v561 es la misma en el archivo y en la página', () => {
   const { version } = JSON.parse(readFileSync(new URL('../app-version.json', import.meta.url), 'utf8'));
   assert.match(version, /-v561-/);
   assert.ok(html.includes("const VERSION_CARGADA = '" + version + "'"));
-  assert.match(html, /bot-view\.mjs\?v=561/);
+  assert.match(html, /bot-view\.mjs\?v=562/);
   assert.match(html, /cola-view\.css\?v=549/);
 });
 
