@@ -3949,7 +3949,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
 <link rel="stylesheet" href="./crm-rediseno.css?v=554">
-<link rel="stylesheet" href="./crm-chat.css?v=566">
+<link rel="stylesheet" href="./crm-chat.css?v=567">
 <link rel="stylesheet" href="./config-view.css?v=561">
 <link rel="stylesheet" href="./factura-envio.css?v=554">
 <link rel="stylesheet" href="./agenda-horas.css?v=565">
@@ -4053,8 +4053,9 @@ import { citaEnPalabras, llevaFechaDeSistema, variablesMasivas } from './plantil
 import { createColaView } from './cola-view.mjs?v=561';
 import { noEntregado, queHacer, motivoNoEntregado, pieNoEntregado, sinEntregarDe, marcaSinEntregar, ultimoSinEntregar, textoSinEntregar, porReenviar, venceAcuse, avisoDeCitaHtml, salidasHtml } from './no-entregado.mjs?v=566';
 import { creaBuscador, pintaResultados, chatsDe } from './busqueda-chats.mjs?v=566';
-import { creaEnvios, pieEnvio, globoDeEnvio, citaParaEnvio } from './envios-web.mjs?v=566';
-import { createConfigView } from './config-view.mjs?v=565';
+import { creaEnvios, pieEnvio, globoDeEnvio, citaParaEnvio } from './envios-web.mjs?v=567';
+import { creaPendientes, pieReaccion, MOTIVOS_SERVIDOR } from './reintentos-chat.mjs?v=567';
+import { createConfigView } from './config-view.mjs?v=567';
 import { creaSelectorHoras, choquesPorFicha, chipChoque, avisoChoques } from './agenda-horas-view.mjs?v=565';
 import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=554';
 import { createClienteContacto, nuevoPedido } from './cliente-contacto.mjs?v=554';
@@ -5350,7 +5351,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-23-crm-v566-no-entregados-y-buscador';
+const VERSION_CARGADA = '2026-12-23-crm-v567-reintento-automatico';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -8525,7 +8526,7 @@ function pintaBotonesMediosWeb(){
 
 // Uno por cuenta: los textos se siguen aunque se cambie de chat. Quién puede y qué sale lo decide el servidor.
 const YA_LO_MIRO = 'El CRM no puede saber si este mensaje salió. ¿Ya lo miró en WhatsApp? Se quita este aviso y el CRM no lo enviará de nuevo.';
-let ENVIOS_WEB = null, enviosWebDe = '';
+let ENVIOS_WEB = null, enviosWebDe = '', PENDIENTES_WEB = null;
 function enviosWeb(){
   const uid = auth.currentUser?.uid; if (!uid) return null;
   if (ENVIOS_WEB && enviosWebDe === uid) return ENVIOS_WEB;
@@ -8535,6 +8536,8 @@ function enviosWeb(){
     llama:async cuerpo => auth.currentUser?.uid === uid ? llama(cuerpo, { endpoint:endpointWeb('crmWebSend') }) : { ok:false, red:true },
     sinServidor:noSalioDelTodo, enLinea:() => navigator.onLine !== false,
     cambia:conv => { if (sel && String(sel._id || sel.id) === conv) pintaMensajes(); }, termina:terminaEnvioWeb });
+  PENDIENTES_WEB = creaPendientes({ llama:async cuerpo => auth.currentUser?.uid === uid ? llama(cuerpo, { endpoint:endpointWeb('crmWebSend') }) : { ok:false },
+    abierto:() => sel && String(sel._id || sel.id), cambia:conv => { if (sel && String(sel._id || sel.id) === conv) pintaMensajes(); } });
   return ENVIOS_WEB;
 }
 // Lo que se rechazó de una vez vuelve al cuadro si está libre. Lo demás se queda en su globo, con su botón.
@@ -8550,11 +8553,20 @@ function terminaEnvioWeb(e){
 }
 async function tocaEnvioWeb(accion, id){
   const envios = enviosWeb(); if (!envios) return;
-  if (accion === 'repite') return void envios.repite(id);
-  if (accion === 'quita') return void envios.quita(id);
-  if (!envios.uno(id)) return void revisaArchivoDudoso(id);
-  const e = await envios.comprueba(id);
-  if (e?.estado === 'dudoso' && await confirmaAqui(YA_LO_MIRO)) envios.quita(id);
+  const mio = envios.uno(id), conv = sel && String(sel._id || sel.id), lista = PENDIENTES_WEB.mensajes(conv).find(e => e.id === id);
+  if (accion === 'quita' && !(mio || lista)?.enServidor) return void envios.quita(id);
+  if (accion === 'repite' && !(mio || lista)?.enServidor) return void envios.repite(id);
+  if (accion === 'comprueba') {
+    if (!mio && !lista) return void revisaArchivoDudoso(id);
+    if (mio && (await envios.comprueba(id))?.estado !== 'dudoso' || !await confirmaAqui(YA_LO_MIRO)) return;
+  }
+  // Lo que el servidor tiene se decide allí y con la misma solicitud: lo ven todos y nunca salen dos.
+  const seguir = ['ya', 'repite'].includes(accion), r = await PENDIENTES_WEB.opera(id, seguir ? 'now' : 'cancel');
+  if (r.ok) { if (seguir) { await envios.comprueba(id); envios.sigue(); } else envios.quita(id); }
+  // Un servidor anterior no conoce estas órdenes: lo vencido se escribe de nuevo, como antes.
+  else if (Number(r.status) === 400 && mio) { if (accion === 'repite') void envios.repite(id); else if (accion !== 'ya') envios.quita(id); }
+  else avisa(seguir ? 'No se envió' : 'No se pudo cancelar', r.error || 'Sin respuesta del servidor. Vuelva a intentarlo.');
+  if (conv) void PENDIENTES_WEB.carga(conv);
 }
 // Un archivo sin confirmar: se pregunta otra vez y, si sigue igual, la persona dice que ya lo miró.
 async function revisaArchivoDudoso(id){
@@ -8579,6 +8591,7 @@ function cableaEnvioManualWeb(c){
   // Se pintan al cargar el hilo (escuchaMensajes): aquí todavía están los mensajes del chat anterior.
   if(navigator.onLine!==false)envios.vuelveLaRed();
   envios.sigue();
+  void PENDIENTES_WEB.carga(conversation);
   const show=value=>{
     if(!input.isConnected||status.textContent===value)return;
     status.textContent=value;
@@ -8603,9 +8616,17 @@ function cableaEnvioManualWeb(c){
         const res=await llama({action:'status',request_id:fila.id},{endpoint:endpointWeb('crmWebSend')});
         if(res.ok){fila.status=res.status;fila.reason=res.reason;}
         else if(res.status===404)fila.status='review';
+        // Desde aquí lo lleva la lista del servidor, con su hora y sus botones: no detiene a los que vienen detrás.
+        if(res.ok&&res.reintento){
+          seguidos=seguidos.filter(f=>f!==fila);guardaSeguidos();show(resumenDeEnvios(seguidos));
+          await PENDIENTES_WEB.carga(conversation);
+          if(fila.globo){ENVIANDO=ENVIANDO.filter(o=>o!==fila.globo);pintaMensajes();}
+          continue;
+        }
         if(['expired','canceled'].includes(fila.status)){
           if(fila.globo){ENVIANDO=ENVIANDO.filter(o=>o!==fila.globo);pintaMensajes();}
-          avisa('Un archivo no salió',(fila.status==='expired'?'WhatsApp Web no respondió a tiempo.':'Se canceló antes de salir.')+' Vuelva a adjuntarlo si todavía hace falta.');
+          if(!['cancelado','repetido'].includes(fila.reason))avisa('Un archivo no salió',(MOTIVOS_SERVIDOR[fila.reason]||(fila.status==='expired'?'WhatsApp Web no respondió a tiempo.':'Se canceló antes de salir.'))+' Vuelva a enviarlo si todavía hace falta.');
+          void PENDIENTES_WEB.carga(conversation);
         }else if(fila.status==='review'){
           if(fila.globo?.envio){fila.globo.envio={...fila.globo.envio,estado:'dudoso'};fila.globo.delivery_status='review';pintaMensajes();}
           avisa('Archivo sin confirmar','Mire el chat en su teléfono antes de repetirlo.');
@@ -12251,6 +12272,7 @@ async function solicitaCambioWeb(body, statusAction, { esReaccion = false, avanc
     const nuevo = await consulta();
     if (nuevo.ok) { r = nuevo; avance(r.status); }
     else if (!esReaccion || Number(nuevo.status) === 404) return sinConfirmar;
+    if (r.reintento) return { ok:false, enEspera:true };   // la sigue intentando el servidor
   }
   if (r.status === 'done') return { ok:true };
   if (r.status === 'canceled') return r.reason === 'reemplazada' ? { ok:false, reemplazada:true }
@@ -12323,7 +12345,9 @@ async function mandaReaccion(m, emoji){
   const r = esOficial(sel) ? await llama({ action:'reactOficial', message_id: m.id, emoji, request_id: crypto.randomUUID() })
     : CRM_WEB_RECUPERADO ? await solicitaReaccionWeb(m.id, emoji, avance) : await llama({ action:'react', message_id: m.id, emoji });
   pedida();
+  if (!esOficial(sel)) await PENDIENTES_WEB?.carga(m.conversation_id || sel?._id || sel?.id);
   if (!vigente()) return;
+  if (r.enEspera) { REACCIONES_PROPIAS.delete(clave); return pintaMensajes(); }
   // Lo confirmado llega en el hilo; se deja un momento para que no parpadee.
   mia.espera = false;
   if (r.ok) pintaMensajes();
@@ -13728,8 +13752,10 @@ async function enviaOtraVez(m){
   avisaEnvioWeb('Mensaje', estado.status ? estado : { status:'submitted' });
   if (!['queued', 'sending'].includes(estado.status)) return;
   // Sigue en cola: se mira hasta que salga o venza, para no dejar «Enviando…» puesto.
-  const fin = await sigueEnvioWeb(estado, 130, 5000);
+  const fin = estado.reintento ? estado : await sigueEnvioWeb(estado, 130, 5000);
   if (fin.status === 'submitted') return;
+  // El original sigue marcado como pedido; lo que pasa con este se ve en su propio globo.
+  if (fin.reintento) return void PENDIENTES_WEB?.carga(chat);
   marca(['expired', 'canceled'].includes(fin.status) ? '' : 'dudoso');
   avisaEnvioWeb('Mensaje', ['queued', 'sending'].includes(fin.status) ? { status:'review' } : fin);
 }
@@ -13739,6 +13765,7 @@ async function sigueEnvioWeb(r, veces = 8, cada = 1500){
     const estado = await llama({ action:'status', request_id:r.request_id }, { endpoint:endpointWeb('crmWebSend') });
     if (!estado.ok) { if (veces > 8) continue; return { ...r, status:'review' }; }
     r = { ...estado, request_id:r.request_id };
+    if (r.reintento) break;
   }
   return r;
 }
@@ -13786,8 +13813,10 @@ function globosEnviando(conv){
       ? !!(m.media_id || m.media_url || esBajoDemanda(m))
       : String(m.body || '').trim() === String(o.body || '').trim()))));
   const llego = id => MSGS.some(m => m.metadata?.crm_web_request_id === id);
+  // Lo que se sigue desde este navegador ya tiene su globo: de la lista del servidor solo se añade lo demás.
+  const seguidos = new Set([...(ENVIOS_WEB?.de(conv) || []).map(e => e.id), ...ENVIANDO.map(o => o.envio?.id || o.request_id).filter(Boolean)]);
   return ENVIANDO.filter(o => o.conversation_id === conv)
-    .concat((ENVIOS_WEB?.de(conv) || []).filter(e => !llego(e.id) && !(e.wamid && MSGS.some(m => m.wamid === e.wamid))).map(globoDeEnvio));
+    .concat([...(PENDIENTES_WEB?.mensajes(conv) || []).filter(e => !seguidos.has(e.id)), ...(ENVIOS_WEB?.de(conv) || [])].filter(e => !llego(e.id) && !(e.wamid && MSGS.some(m => m.wamid === e.wamid))).map(globoDeEnvio));
 }
 
 // A que mensaje contesta este. WhatsApp manda la cita dentro del mensaje y el puente la guarda
@@ -13939,7 +13968,7 @@ function pintaMensajes(conservaLugar = false){
         + (redSocial(sel) ? '' : '<button type="button" data-gq="citar" title="Responder" aria-label="Responder">' + ICO_RESPONDER + '</button>')
         + (seReacciona(m) ? '<button type="button" data-gq="reaccionar" title="Reaccionar" aria-label="Reaccionar">' + ICO_REACCION + '</button>' : '') + '</span>')
       + avisoElim + autor + (m === conAnuncio ? anuncio : '') + (m.metadata?.reenviado ? '<div class="reenviado">' + ICO_REENVIADO + 'Reenviado</div>' : '') + cita + cuerpoMensaje(m) + (eliminado ? '' : botonFotoEstado(m))
-      + '<span class="pie-globo">' + destacadoTag + editado + (conFecha ? esc(horaCorta(d)) : '') + ticks + '</span>' + (fallo && !eliminado ? pieNoEntregado(m, MSGS, ctx, esc, OTRA_VEZ.get(m._id)) : '') + (m.envio ? pieEnvio(m.envio, esc) : '') + pieReacciones
+      + '<span class="pie-globo">' + destacadoTag + editado + (conFecha ? esc(horaCorta(d)) : '') + ticks + '</span>' + (fallo && !eliminado ? pieNoEntregado(m, MSGS, ctx, esc, OTRA_VEZ.get(m._id)) : '') + (m.envio ? pieEnvio(m.envio, esc) : '') + (eliminado || !m.id ? '' : pieReaccion(PENDIENTES_WEB?.reaccion(m.conversation_id, m.id), esc)) + pieReacciones
       + '</div>' });
     if (m === citaHistorial) separa('cita-fin', 'Fin del mensaje del historial');
     return salida;

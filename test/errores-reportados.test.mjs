@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { citaParaEnvio, creaEnvios } from '../envios-web.mjs';
+import { creaPendientes, MOTIVOS_SERVIDOR } from '../reintentos-chat.mjs';
 
 const lee = nombre => readFileSync(new URL('../' + nombre, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const html = lee('index.html');
@@ -218,8 +219,8 @@ async function envioManual(respuesta) {
     sessionStorage: { getItem: k => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v), removeItem: k => guardado.delete(k) },
     crypto: { randomUUID: () => 'envio-1' }, avisa: (t, d) => avisos.push(t + ': ' + d), pintaMensajes: () => {}, ajustaCajaTexto: () => {},
     cancelaCita: () => {}, sel: { id: 'c1' }, navigator: { onLine: true }, endpointWeb: x => x, citaParaEnvio, nombreDe: () => '', buscaConv: () => ({}),
-    creaEnvios: o => creaEnvios({ ...o, nuevoId: () => 'envio-1', pausa: f => { relojes.push(f); return relojes.length; } }), pintaBotonesMediosWeb: () => {}, revisaMediosWeb: async () => {}, sucursalEnConsulta: () => false,
-    NEGOCIO: 'dcarela', setTimeout: f => { f(); }, llama: async cuerpo => { pedidos.push(cuerpo.action); return respuesta(cuerpo); },
+    creaEnvios: o => creaEnvios({ ...o, nuevoId: () => 'envio-1', pausa: f => { relojes.push(f); return relojes.length; } }), creaPendientes, MOTIVOS_SERVIDOR, pintaBotonesMediosWeb: () => {}, revisaMediosWeb: async () => {}, sucursalEnConsulta: () => false,
+    NEGOCIO: 'dcarela', setTimeout: f => { f(); }, llama: async cuerpo => { if (cuerpo.action === 'pending') return { ok: false, status: 400 }; pedidos.push(cuerpo.action); return respuesta(cuerpo); },
   }, fn('noSalioDelTodo') + '\n' + html.slice(html.indexOf('let ENVIOS_WEB = null'), html.indexOf('// La confirmación de una cita usa el mismo despacho durable')));
   ctx.cableaEnvioManualWeb({ id: 'c1' });
   await els.btnEnviar.onclick();

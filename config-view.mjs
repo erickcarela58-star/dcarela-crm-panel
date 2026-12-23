@@ -124,7 +124,9 @@ export function createConfigView(d) {
   function automatico() {
     const a = datos.ajustes;
     if (!a) return sinDatos('las automatizaciones');
-    return fila('Empleado digital', 'Qué hace solo, qué pide permiso y sus instrucciones.', '<button type="button" class="btn-linea" data-cf-ir="bot">Abrir</button>')
+    // Un servidor anterior no trae este ajuste: no se enseña.
+    return (typeof a.valores?.reintento_auto === 'boolean' ? fila('Enviar otra vez lo que no salió', 'Si WhatsApp Web se cae, el mensaje sale solo al volver, el mismo día. A quien nunca le ha escrito no se le insiste: sale una vez cuando escriba.', interruptor('reintento_auto')) : '')
+      + fila('Empleado digital', 'Qué hace solo, qué pide permiso y sus instrucciones.', '<button type="button" class="btn-linea" data-cf-ir="bot">Abrir</button>')
       + fila('Tope de Claude del empleado', '', numero('tope_empleado', a.limites.tope, 'US$ al mes'))
       + fila('Chats de Marketplace en la bandeja', 'La PC los lee cada 3 minutos; al leerlos quedan como vistos en Facebook.', interruptor('marketplace_chats'))
       + fila('Avisar a Meta de las ventas de anuncios', 'Envía el identificador del clic, el evento y el monto. Sin nombres ni mensajes.', interruptor('conversiones_meta'));
