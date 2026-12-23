@@ -376,11 +376,13 @@ test('las plantillas de Meta se listan con su estado, sus botones y su interrupt
   const { estadoMeta } = await import('../plantillas-view.mjs');
   for (const file of paginas) {
     const codigo = funcion(lee(file), 'async function pintaTablaTpl(forzar){'), cont = { innerHTML:'' };
-    const context = createContext({ esc, estadoMeta, $:() => cont, cargaPlantillas:async () => [{ id:'t1', template_name:'demo', active:true, meta_status:'APPROVED', buttons:[{ texto:'Me interesa' }] }, { id:'t2', template_name:'otra', active:false, meta_status:'REJECTED' }] });
+    const context = createContext({ PLANTILLAS_META:true, esc, estadoMeta, $:() => cont, cargaPlantillas:async () => [{ id:'t1', template_name:'demo', active:true, meta_status:'APPROVED', buttons:[{ texto:'Me interesa' }] }, { id:'t2', template_name:'otra', active:false, meta_status:'REJECTED' }] });
     runInContext(codigo, context);
     await context.pintaTablaTpl();
     assert.match(cont.innerHTML, /Aprobada/, file); assert.match(cont.innerHTML, /Rechazada/); assert.match(cont.innerHTML, /Me interesa/);
     assert.match(cont.innerHTML, /interruptor on" data-tpl="0">sí/); assert.match(cont.innerHTML, /data-tpl="1">no/);
+    context.PLANTILLAS_META = false; await context.pintaTablaTpl();
+    assert.doesNotMatch(cont.innerHTML, /data-tpl=|interruptor/, 'un servidor anterior lo enseña sin interruptor'); assert.match(cont.innerHTML, /<span>sí<\/span>/);
   }
 });
 

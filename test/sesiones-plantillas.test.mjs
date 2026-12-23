@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pintaSesiones, diaYHora, creaSesiones } from '../sesiones-redes-view.mjs';
-import { pintaBiblioteca, formulario, burbuja, conEjemplos, cuantasVariables, nombreInterno } from '../plantillas-view.mjs';
+import { creaPlantillas, pintaBiblioteca, formulario, burbuja, conEjemplos, cuantasVariables, nombreInterno } from '../plantillas-view.mjs';
+import { readFileSync } from 'node:fs';
 import { pintaEmpleado } from '../empleado-view.mjs';
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
 const ses = x => ({ id:'sr-' + 'a'.repeat(24), cliente:'Ana <b>', categoria:'xv', estado:'programada', total:12, miniaturas:Array(3).fill('data:image/jpeg;base64,QQ=='), fecha:'2027-01-03', hora:'10:00', cumple:'01-03', motivo:'Es su cumpleaños', ...x });
@@ -10,7 +11,7 @@ const ses = x => ({ id:'sr-' + 'a'.repeat(24), cliente:'Ana <b>', categoria:'xv'
 test('el plan dice qué sale, cuándo y por qué, y escapa lo que escribió otra persona', () => {
   const h = pintaSesiones({ ok:true, modo:'sombra', sesiones:[ses()], hechas:[ses({ estado:'fuera', motivo:'El cliente no quiere que se publiquen' })] }, esc);
   for (const t of ['Ana &lt;b&gt;', 'Quinceañera · 12 fotos', 'domingo 3 de enero, 10:00 a. m.', '+9', 'En prueba', 'data-sr="fecha"', 'data-sr="cumple"', 'data-sr="quita"', 'Es su cumpleaños', 'Anteriores · 1']) assert.ok(h.includes(t), t);
-  assert.equal(h.split('src="data:image/jpeg;base64,QQ=="').length, 7); assert.doesNotMatch(pintaSesiones({ ok:true, sesiones:[ses({ miniaturas:['javascript:1'] })] }, esc), /<img/);
+  assert.equal(h.split('src="data:image/jpeg;base64,QQ=="').length, 7); assert.doesNotMatch(pintaSesiones({ ok:true, modo:'vivo', sesiones:[ses({ miniaturas:['javascript:1'] })] }, esc), /<img/);
   assert.equal(diaYHora('mal', '10:00'), ''); assert.equal(pintaSesiones(null, esc), '');
 });
 test('quitar pide confirmación y manda solo el identificador', async () => {
@@ -33,4 +34,27 @@ test('la biblioteca enseña cada plantilla como la verá el cliente y solo deja 
 test('la plantilla que propone el agente se ve entera y se aprueba con su botón', () => {
   const h = pintaEmpleado({ turnos:[], conClaude:true, usdMes:0, topeUsd:10, solo:{}, soloDia:{}, campanaDia:0, indicaciones:'', propuestas:[{ id:'p1', tipo:'plantilla', estado:'propuesta', titulo:'Plantilla: Reyes', motivo:'Se acerca', datos:{ cuerpo:'¡Hola, {{1}}! Reyes.', ejemplos:['Ana'], botones:[{ texto:'Me interesa' }] } }] }, esc);
   assert.match(h, /¡Hola, Ana! Reyes\./); assert.match(h, /Enviar a Meta/);
+});
+test('con un servidor anterior o los interruptores apagados no sale ni la sección ni un error', async () => {
+  for (const d of [null, { ok:false, error:'x' }, { ok:true, items:[] }, { ok:true, modo:'apagado', sesiones:[ses()] }]) assert.equal(pintaSesiones(d, esc), '');
+  const avisos = []; let pintado = 0, pedidos = 0;
+  const s = creaSesiones({ esc, avisa:(...a) => avisos.push(a), cuadro(){}, confirma(){}, repinta(){ pintado++; }, llama(){ throw new Error('no'); }, consulta: async () => { pedidos++; return { ok:false, status:503, error:'x' }; } });
+  await s.carga(); await s.carga(); assert.equal(s.html(), ''); assert.deepEqual([avisos.length, pintado, pedidos], [0, 0, 1]);
+  const cont = { innerHTML:'antes' };
+  for (const r of [{ ok:false, status:409, code:'carril_no_permitido' }, { ok:true, rows:[] }]) assert.equal(await creaPlantillas({ esc, avisa(){}, consulta: async () => r }).biblioteca(cont), false);
+  assert.equal(cont.innerHTML, 'antes');
+  assert.equal(await creaPlantillas({ esc, avisa(){}, llama: async () => ({ ok:true, plantillas:[] }) }).biblioteca(cont), true);
+});
+test('Plantillas: crear, sincronizar y la biblioteca salen solo si el servidor la trae; si no, quedan los textos para copiar', async () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n'), i = html.indexOf('async function revisaPlantillasMeta(){'), codigo = html.slice(i, html.indexOf('\n}\n', i) + 2);
+  assert.match(html, /id="tplAcciones" hidden/); assert.match(html, /id="tplConServidor" hidden/); assert.match(html, /id="tplSinServidor" hidden/);
+  const respuestas = [false, true, false], x = {}, $ = id => x[id] ??= { hidden:true }; let tabla = 0;
+  const revisa = new Function('$', 'PLANTILLAS_VISTA', 'pintaTablaTpl', 'let PLANTILLAS_META = false;\n' + codigo + '\nreturn revisaPlantillasMeta;')($, { biblioteca: async () => respuestas.shift() }, () => { tabla++; });
+  await revisa(); assert.deepEqual([x.tplAcciones.hidden, x.tplConServidor.hidden, x.tplSinServidor.hidden, tabla], [true, true, false, 0]);
+  await revisa(); assert.deepEqual([x.tplAcciones.hidden, x.tplConServidor.hidden, x.tplSinServidor.hidden, tabla], [false, false, true, 1]);
+  await revisa(); assert.equal(x.tplAcciones.hidden, false, 'un corte no quita lo que ya se sabía');
+});
+test('el empleado nombra las plantillas solo si ya propuso alguna', () => {
+  const d = { turnos:[], conClaude:true, usdMes:0, topeUsd:10, solo:{}, soloDia:{}, campanaDia:0, indicaciones:'', propuestas:[] };
+  assert.doesNotMatch(pintaEmpleado(d, esc), /Plantillas de WhatsApp/);
 });

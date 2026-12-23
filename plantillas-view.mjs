@@ -31,7 +31,7 @@ export function formulario(p, esc) {
 }
 const SIN_ACENTOS = /[\u0300-\u036f]/g;
 export const nombreInterno = (titulo, ahora = Date.now()) => (titulo.toLowerCase().normalize('NFD').replace(SIN_ACENTOS, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'plantilla').slice(0, 45) + '_' + Math.floor(ahora / 1000).toString(36);
-export function creaPlantillas({ llama, avisa, confirma, esc, abreModal, cierraModal, alEnviar }) {
+export function creaPlantillas({ llama, consulta = llama, avisa, confirma, esc, abreModal, cierraModal, alEnviar }) {
   let biblioteca = [];
   async function envia(cuerpo, titulo) {
     const r = await llama({ action:'templates', operation:'create', ...cuerpo });
@@ -66,9 +66,10 @@ export function creaPlantillas({ llama, avisa, confirma, esc, abreModal, cierraM
   }
   return {
     abre,
+    // Devuelve si el servidor tiene la biblioteca. Si no la trae, lo que hubiera se queda como estaba.
     async biblioteca(cont) {
-      const r = await llama({ action:'templates', operation:'biblioteca' });
-      if (!r?.ok) { cont.innerHTML = '<p class="cfgnota">' + esc(r?.error || 'No se pudo leer la biblioteca.') + '</p>'; return; }
+      const r = await consulta({ action:'templates', operation:'biblioteca' });
+      if (!r?.ok || !Array.isArray(r.plantillas)) return false;
       biblioteca = r.plantillas; cont.innerHTML = pintaBiblioteca(biblioteca, esc);
       cont.onclick = async ev => {
         const cambia = ev.target.closest('[data-tpl-cambia]'), pide = ev.target.closest('[data-tpl-pide]');
@@ -78,6 +79,7 @@ export function creaPlantillas({ llama, avisa, confirma, esc, abreModal, cierraM
         if (!await confirma('Meta revisará «' + p.titulo + '». No le llega a ningún cliente.', { si:'Enviar a Meta' })) return;
         pide.disabled = true; if (!await envia({ de_biblioteca:p.nombre }, p.titulo)) pide.disabled = false;
       };
+      return true;
     },
   };
 }

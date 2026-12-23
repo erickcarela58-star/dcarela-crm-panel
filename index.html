@@ -3959,7 +3959,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
 <link rel="stylesheet" href="./crm-rediseno.css?v=554">
-<link rel="stylesheet" href="./crm-chat.css?v=558">
+<link rel="stylesheet" href="./crm-chat.css?v=562">
 <link rel="stylesheet" href="./config-view.css?v=561">
 <link rel="stylesheet" href="./factura-envio.css?v=554">
 <!-- Capa «Erikc Premium» (estética, tema claro y oscuro). Quitar estas tres líneas devuelve el aspecto anterior. -->
@@ -5354,7 +5354,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-22-crm-v561-atendidos';
+const VERSION_CARGADA = '2026-12-22-crm-v562-whatsapp-y-permisos';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -6529,7 +6529,7 @@ function stgTarjeta(e){
     + '</article>';
 }
 // Lo que sale solo por sesión (sesiones-redes-view.mjs). Solo lo maneja el administrador.
-const SESIONES_REDES = creaSesiones({ llama, avisa, cuadro: cuadroAqui, confirma: confirmaAqui, esc, repinta: () => stgPinta() });
+const SESIONES_REDES = creaSesiones({ llama, consulta: llamaInterna, avisa, cuadro: cuadroAqui, confirma: confirmaAqui, esc, repinta: () => stgPinta() });
 function stgPinta(){
   const g = $('stGaleria'); if (!g || vistaActual !== 'estados') return;
   const lista = stgElementos().sort((a, b) => b.t - a.t);
@@ -9496,6 +9496,7 @@ function cableaChat(c){
     ajustaCajaTexto();
     avisaEscribiendo(sel, !!caja.value.trim());
   });
+  void miraReaccionOficial();
   // «:», «/» o «:/» al escribir abre las respuestas rápidas, en todos los chats.
   creaAtajos({ caja, esc, carga: () => cargaRapidas(), categoria: () => String(sel?.anuncio_categoria || ''), gestiona: () => abreRapidas() });
   caja.addEventListener('keydown', e => {
@@ -12222,9 +12223,18 @@ const trazoMsg = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 const ICO_RESPONDER = trazoMsg('<path d="M9.500 6L4 11.500 9.500 17"/><path d="M4.500 11.500H14a6 6 0 016 6V19"/>');
 const ICO_REENVIADO = trazoMsg('<path d="M14.500 6L20 11.500 14.500 17"/><path d="M19.500 11.500H10a6 6 0 00-6 6V19"/>');
 const ICO_REACCION = trazoMsg('<circle cx="12" cy="12" r="8.600"/><path d="M8.600 14.200a4.200 4.200 0 006.800 0"/><path d="M9.200 9.700v.1M14.800 9.700v.1" stroke-width="2.400"/>');
+// ¿El servidor sabe reaccionar por la línea oficial? Se pregunta una vez con un mensaje que no existe: el que sabe contesta que ese mensaje no está.
+let REACCION_OFICIAL = null;
+async function miraReaccionOficial(){
+  if (REACCION_OFICIAL !== null || !sel || !esOficial(sel)) return;
+  REACCION_OFICIAL = false;
+  const r = await llamaInterna({ action:'reactOficial', message_id:'sonda-del-panel', emoji:'' });
+  if (r.status === 404 && /mensaje/i.test(r.error || '')) { REACCION_OFICIAL = true; pintaMensajes(); }
+  else if (!r.status || /^local_server/.test(r.code || '')) REACCION_OFICIAL = null; // sin red no se sabe: se pregunta al abrir otro chat
+}
 // Por las dos líneas de WhatsApp y sobre algo que exista en WhatsApp: una nota del panel no tiene a qué reaccionar.
 function seReacciona(m){
-  if (esOficial(sel)) return /^wamid\./.test(m?.wamid || '') && m.msg_type !== 'reaction';
+  if (esOficial(sel)) return REACCION_OFICIAL === true && /^wamid\./.test(m?.wamid || '') && m.msg_type !== 'reaction';
   return canalDe(sel) === 'whatsapp_qr' && !!m?.wamid && (!CRM_WEB_RECUPERADO || ACCIONES_MENSAJE_WEB.reactions);
 }
 // Lo que se acaba de pulsar se ve al instante; si WhatsApp lo rechaza se quita y se dice.
@@ -13170,6 +13180,8 @@ function cableaDescargas(){
   });
 }
 
+// A lo que se retiró en su día el servidor le puso el plazo en el nombre: aquí se enseña solo el nombre.
+const sinPlazo = n => String(n || '').replace(/(?: · | )borrad[oa] (?:a los \d+ días|al mes)$/, '');
 function adjuntoDe(m){
   let bruto = m && m.attachments;
   if (typeof bruto === 'string') { try { bruto = JSON.parse(bruto); } catch (e) { bruto = null; } }
@@ -13179,7 +13191,7 @@ function adjuntoDe(m){
   return {
     // v375 · Fase 5: también media_filename/media_mime de la fila (como tipoRealMedio) y, en Instagram/Messenger,
     // que solo traen la URL, el nombre del archivo que va en ella. Antes un PDF salía como «Archivo · archivo».
-    nombre: a.fileName || a.file_name || a.filename || (m && m.media_filename) || nombreDeUrlArchivo(url),
+    nombre: sinPlazo(a.fileName || a.file_name || a.filename || (m && m.media_filename) || nombreDeUrlArchivo(url)),
     mime: a.mimeType || a.mime_type || a.mimetype || (m && m.media_mime) || '',
     peso: Number(a.size || 0) || 0,
     url,
@@ -13229,7 +13241,7 @@ function tarjetaArchivo(a, etiqueta, m){
   // Sin el archivo pero con su miniatura se enseña la foto, como hace WhatsApp antes de descargarla.
   const mini = !a.url && ['image', 'video', 'sticker'].includes(m?.msg_type) ? miniaturaMensaje(m) : '';
   if (mini) return '<div class="mthumb"><img src="' + esc(mini) + '" alt="' + esc(etiqueta) + '" loading="lazy"><span class="vertag">Vista previa</span></div>';
-  // 22/12/2026: las fotos y documentos de los chats se quedan un mes en la PC y luego se borran (regla del dueño).
+  // Solo lo que se retiró antes del 13/12/2026: el dueño ordenó no borrar más los adjuntos.
   if (!a.url && m?.media_borrado_at) {
     return '<div class="marchivo"><b>' + esc(nombre) + '</b>'
       + '<span>' + esc(detalle ? detalle + ' · ' : '') + 'ya no está en el CRM; véalo en WhatsApp</span></div>';
@@ -14373,7 +14385,29 @@ function pintaFicha(c){
 
 /* ---- Vista Plantillas ---------------------------------------------------- */
 // La biblioteca, el formulario y el envío a Meta viven en plantillas-view.mjs; el servidor valida todo otra vez (plantillas-meta.cjs).
-const PLANTILLAS_VISTA = creaPlantillas({ llama, avisa, confirma: confirmaAqui, esc, abreModal, cierraModal, alEnviar: () => { pintaTablaTpl(true); void PLANTILLAS_VISTA.biblioteca($('tplBiblioteca')); } });
+const PLANTILLAS_VISTA = creaPlantillas({ llama, consulta: llamaInterna, avisa, confirma: confirmaAqui, esc, abreModal, cierraModal, alEnviar: () => { pintaTablaTpl(true); void PLANTILLAS_VISTA.biblioteca($('tplBiblioteca')); } });
+// Mientras el servidor no traiga su biblioteca, crear, sincronizar y activar no se ofrecen: quedan estos textos para copiar.
+let PLANTILLAS_META = false;
+const PLANTILLAS_PROPIAS = [
+  ['primer_contacto','Primer contacto','Hola {nombre}, gracias por escribir a D’Carela. ¿Qué tipo de sesión te interesa y para qué fecha la necesitas?'],
+  ['pedir_fecha','Pedir fecha tentativa','Hola {nombre}, para confirmarte disponibilidad del combo {combo}, ¿qué fecha tienes en mente?'],
+  ['cotizacion','Enviar cotización','Hola {nombre}, preparé la información de {combo}. El precio es {precio} e incluye {incluye}. ¿Quieres que revisemos una fecha?'],
+  ['reserva','Solicitar reserva','Hola {nombre}, tu fecha {fecha} sigue disponible. Para apartarla se requiere un abono de {abono}. La reserva queda confirmada cuando validemos el comprobante.'],
+  ['pago_recibido','Pago recibido','Hola {nombre}, recibimos tu comprobante. Una persona del equipo lo validará y te confirmará la reserva por este mismo chat.'],
+  ['confirmar_sesion','Confirmar sesión','Hola {nombre}, tu sesión queda confirmada para {fecha} a las {hora}. Servicio: {combo}. Responde a este mensaje si necesitas ajustar algo.'],
+  ['recordatorio_24h','Recordatorio 24 horas','Hola {nombre}, te recordamos tu sesión mañana {fecha} a las {hora}. Te esperamos en {ubicacion}.'],
+  ['reprogramar','Reprogramación','Hola {nombre}, necesitamos ajustar la fecha de tu sesión. Estas son las opciones disponibles: {opciones}. Dinos cuál te funciona mejor.'],
+  ['clima','Cambio por clima','Hola {nombre}, el clima puede afectar tu sesión de {fecha}. Antes de moverte te confirmaremos si mantenemos el horario o reprogramamos.'],
+  ['entrega','Entrega de trabajo','Hola {nombre}, tu trabajo de {servicio} está listo. Puedes retirarlo en {ubicacion} dentro del horario {horario}.'],
+  ['revision','Solicitar corrección','Hola {nombre}, recibimos tu solicitud de corrección sobre {detalle}. El equipo la revisará y te responderá antes de {plazo}.'],
+  ['encuesta','Encuesta de satisfacción','Hola {nombre}, gracias por confiar en D’Carela. ¿Cómo calificarías tu experiencia del 1 al 5? Tu respuesta nos ayuda a mejorar.'],
+  ['reactivacion','Reactivación única','Hola {nombre}, hace tiempo preguntaste por {categoria}. Si todavía te interesa, puedo ayudarte a retomar la información. Si no, responde STOP y no te enviaremos promociones.'],
+  ['temporada','Campaña de temporada','Hola {nombre}, tenemos una propuesta de {temporada} pensada para {categoria}: {oferta}. Si quieres verla responde SÍ. Para no recibir promociones responde STOP.'],
+  ['cumpleanos','Cumpleaños del cliente','Hola {nombre}, queremos celebrar contigo: tenemos {oferta} para tu próxima sesión. Si te interesa responde SÍ. Para no recibir promociones responde STOP.'],
+  ['inactivo','Cierre por falta de respuesta','Hola {nombre}, cierro este seguimiento para no insistirte. Cuando quieras retomar {categoria}, puedes escribirnos y conservaremos el contexto.'],
+  ['fuera_horario','Fuera de horario','Hola {nombre}, recibimos tu mensaje fuera de horario. El equipo te responderá a partir de {hora_apertura}.'],
+  ['queja_humano','Escalar una incidencia','Hola {nombre}, lamento lo ocurrido. Ya dejé tu caso en manos de una persona del equipo; no voy a darte una respuesta automática sobre algo que requiere revisión.'],
+];
 
 function montaPlantillasVista(){
   if (!montadas.has('plantillas')) {
@@ -14381,12 +14415,13 @@ function montaPlantillasVista(){
     hueco('plantillas',
       '<div class="hoja"><h1>Plantillas</h1>'
       + '<p class="bajada">Lo único que el WhatsApp oficial entrega cuando pasaron más de 24 horas del último mensaje del cliente. Meta las revisa antes.</p>'
-      + '<div class="acciones" style="display:flex;gap:9px;margin-bottom:18px">'
-      +   '<button class="btn-solido" id="btnNuevaTpl">＋ Crear plantilla</button>'
+      + '<div class="acciones" id="tplAcciones" hidden style="margin-bottom:18px">'
+      +   '<button class="btn-solido" id="btnNuevaTpl">＋ Crear plantilla</button> '
       +   '<button class="btn-linea" id="btnSyncTpl">Sincronizar con Meta</button></div>'
       + '<div class="seccion">En Meta</div><div id="tablaTpl" style="margin-bottom:24px"></div>'
-      + '<div class="seccion">Biblioteca por ocasión</div><div id="tplBiblioteca"><p class="bajada"><span class="cargando"></span> Cargando…</p></div></div>');
-    void PLANTILLAS_VISTA.biblioteca($('tplBiblioteca'));
+      + '<div id="tplConServidor" hidden><div class="seccion">Biblioteca por ocasión</div><div id="tplBiblioteca"></div></div>'
+      + '<div id="tplSinServidor" hidden><div class="seccion">Textos para copiar</div><div class="cfggrid" id="tplPropias"></div></div></div>');
+    pintaPlantillasPropias();
     $('btnSyncTpl').onclick = async () => {
       $('btnSyncTpl').disabled = true;
       const r = await llama({ action:'templates', operation:'syncMeta',
@@ -14403,7 +14438,26 @@ function montaPlantillasVista(){
     };
     $('btnNuevaTpl').onclick = () => PLANTILLAS_VISTA.abre();
   }
+  void revisaPlantillasMeta();
   pintaTablaTpl(!PLANTILLAS);
+}
+async function revisaPlantillasMeta(){
+  const antes = PLANTILLAS_META;
+  PLANTILLAS_META = await PLANTILLAS_VISTA.biblioteca($('tplBiblioteca')) || antes;
+  $('tplAcciones').hidden = $('tplConServidor').hidden = !PLANTILLAS_META;
+  $('tplSinServidor').hidden = PLANTILLAS_META;
+  if (PLANTILLAS_META !== antes) pintaTablaTpl(false);
+}
+function pintaPlantillasPropias(){
+  const cont = $('tplPropias');
+  cont.innerHTML = PLANTILLAS_PROPIAS.map((p, i) => '<div class="cfgc"><h3>' + esc(p[1]) + '</h3><p class="cfgnota">' + esc(p[2]) + '</p>'
+    + '<button class="btn-linea" data-tpl-propia="' + i + '">Copiar texto</button></div>').join('');
+  cont.onclick = async ev => {
+    const b = ev.target.closest('[data-tpl-propia]'); if (!b) return;
+    const p = PLANTILLAS_PROPIAS[Number(b.dataset.tplPropia)];
+    try { await navigator.clipboard.writeText(p[2]); avisa('Texto copiado', p[1]); }
+    catch { avisa('No se pudo copiar', 'Seleccione el texto a mano.'); }
+  };
 }
 
 async function pintaTablaTpl(forzar){
@@ -14412,7 +14466,7 @@ async function pintaTablaTpl(forzar){
   const lista = await cargaPlantillas(forzar);
   if (!lista) { cont.innerHTML = '<p class="bajada">No se pudieron cargar.</p>'; return; }
   if (!lista.length) {
-    cont.innerHTML = '<p class="bajada">Todavía no hay plantillas.' + ' Pulse «Sincronizar con Meta».' + '</p>';
+    cont.innerHTML = '<p class="bajada">Todavía no hay plantillas.' + (PLANTILLAS_META ? ' Pulse «Sincronizar con Meta».' : '') + '</p>';
     return;
   }
   cont.innerHTML = '<div class="tabla"><div class="fila cabecera">'
@@ -14424,7 +14478,7 @@ async function pintaTablaTpl(forzar){
         +   '<small>' + esc(t.template_name) + ' · ' + esc(t.language_code || 'es') + '</small>' + (t.buttons?.length ? '<small>' + esc(t.buttons.map(b => b.texto).join(' · ')) + '</small>' : '') + '</span>'
         + '<span><i class="chip ' + cls + '">' + esc(estado) + '</i></span>'
         + '<span>' + ((t.parameter_keys || []).join(', ') || '—') + '</span>'
-        + '<span><button class="interruptor' + (t.active !== false ? ' on' : '') + '" data-tpl="' + i + '">' + (t.active !== false ? 'sí' : 'no') + '</button></span>'
+        + '<span>' + (PLANTILLAS_META ? '<button class="interruptor' + (t.active !== false ? ' on' : '') + '" data-tpl="' + i + '">' + (t.active !== false ? 'sí' : 'no') + '</button>' : t.active !== false ? 'sí' : 'no') + '</span>'
         + '</div>';
     }).join('') + '</div>';
   cont.onclick = async ev => {
@@ -29874,7 +29928,7 @@ function abreEnviarUbicacion(c){
     const conv = c.id || c._id;
     const texto = [lugar.name, lugar.address, 'https://maps.google.com/?q=' + lugar.lat + ',' + lugar.lng].filter(Boolean).join('\n');
     const porWeb = canalDe(c) === 'whatsapp_qr', oficial = esOficial(c);
-    const r = oficial ? await llama({ action:'send', conversation_id: conv, location: lugar, request_id: crypto.randomUUID() })
+    const r = oficial ? await llama({ action:'send', conversation_id: conv, location: lugar, body: texto, request_id: crypto.randomUUID() })
       : !porWeb ? await llama({ action:'sendText', conversation_id: conv, body: texto })
       : CRM_WEB_RECUPERADO ? await enviaTextoWebDurable(conv, texto)
       : await llama({ action:'bridgeQueue', conversation_id: conv, location: lugar });
@@ -29901,7 +29955,7 @@ function abreEnviarContacto(c){
     + '<div class="lista-elegir" id="tcLista"></div>'
     + '<div class="campo"><label>Nombre</label><input id="tcNombre" maxlength="100"></div>'
     + '<div class="campo"><label>Teléfono</label><input id="tcTel" inputmode="tel" placeholder="Con código de país, ej. 1 809 555 0100" autocomplete="off"></div>'
-    + '<div class="ayuda">' + (CRM_WEB_RECUPERADO && !esOficial(c) ? 'Le llega el nombre con el número, que se puede tocar para escribirle.' : 'Al cliente le llega la tarjeta de contacto de WhatsApp, con el botón para escribirle.') + '</div>'
+    + '<div class="ayuda">' + (CRM_WEB_RECUPERADO ? 'Le llega el nombre con el número, que se puede tocar para escribirle.' : 'Al cliente le llega la tarjeta de contacto de WhatsApp, con el botón para escribirle.') + '</div>'
     + '</div>'
     + '<div class="mpatas"><button class="btn-linea" data-cerrar>Cancelar</button>'
     +   '<button class="btn-solido" id="tcEnviar">Enviar</button></div>');
@@ -29931,9 +29985,11 @@ function abreEnviarContacto(c){
     const boton = ev.currentTarget; boton.disabled = true;
     const conv = c.id || c._id;
     const porWeb = canalDe(c) === 'whatsapp_qr', oficial = esOficial(c);
-    const r = oficial ? await llama({ action:'send', conversation_id: conv, contacto: { nombre, telefono: digitos }, request_id: crypto.randomUUID() })
-      : !porWeb ? await llama({ action:'sendText', conversation_id: conv, body: nombre + '\n+' + digitos })
-      : CRM_WEB_RECUPERADO ? await enviaTextoWebDurable(conv, nombre + '\n+' + digitos)
+    const texto = nombre + '\n+' + digitos;
+    // El texto acompaña siempre: un servidor que aún no conoce la tarjeta manda el nombre con el número.
+    const r = oficial ? await llama({ action:'send', conversation_id: conv, contacto: { nombre, telefono: digitos }, body: texto, request_id: crypto.randomUUID() })
+      : !porWeb ? await llama({ action:'sendText', conversation_id: conv, body: texto })
+      : CRM_WEB_RECUPERADO ? await enviaTextoWebDurable(conv, texto)
       : await llama({ action:'bridgeQueue', conversation_id: conv, contact: { name: nombre, phone: digitos } });
     boton.disabled = false;
     if (!r.ok) return avisa(tituloFalloEnvio(r), traduceErrorMeta(r.error, r.code));
@@ -30577,7 +30633,7 @@ async function cableaHistorial(c){
   // siempre "sin enlace", porque ahi los archivos son bajo demanda y nunca tuvieron media_url.
   // Documento y nota de voz se quedan en la lista de texto, que para eso les basta.
   const esVisual = m => ['image', 'video', 'sticker'].includes(tipoRealMedio(m, adjuntoDe(m)));
-  // Lo borrado a la semana no se pinta como cuadros vacios: se cuenta en una linea.
+  // Lo retirado en su día no se pinta como cuadros vacíos: se cuenta en una línea.
   const vivos = (archivos || []).filter(m => !m.media_borrado_at);
   const borrados = (archivos || []).length - vivos.length;
   const visuales = vivos.filter(esVisual);
@@ -30627,7 +30683,7 @@ async function cableaHistorial(c){
     ? eventos.slice(0, 40).map(e => '<div class="dato"><div class="k">' + esc(hora(e.created_at)) + '</div>'
         + '<div class="v">' + esc(e.title || e.event_type || 'movimiento') + '</div></div>').join('')
     : '<p class="quien">Sin movimientos registrados.</p>';
-  caja.innerHTML = (borrados ? '<p class="quien">' + borrados + (borrados === 1 ? ' archivo borrado' : ' archivos borrados') + ' a los 7 días; véalos en WhatsApp.</p>' : '')
+  caja.innerHTML = (borrados ? '<p class="quien">' + borrados + (borrados === 1 ? ' archivo ya no está en el CRM; véalo en WhatsApp.' : ' archivos ya no están en el CRM; véalos en WhatsApp.') + '</p>' : '')
     + '<div class="seccion" style="margin:0 0 6px">Fotos y videos</div>' + bloqueGaleria
     + '<div class="seccion" style="margin:14px 0 6px">Documentos y notas de voz</div>' + bloqueOtros
     + '<div class="seccion" style="margin:14px 0 6px">Llamadas</div>' + bloqueLlamadas

@@ -24,28 +24,27 @@ function tarjeta(s, esc) {
     + (s.motivo ? '<span class="sr-motivo">' + esc(s.motivo) + '</span>' : '') + '</div>'
     + '<div class="sr-acc">' + (vivo ? boton('fecha', 'Cambiar día') + (DE_CUMPLE.has(s.categoria) ? boton('cumple', s.cumple ? 'Corregir cumpleaños' : 'Poner cumpleaños') : '') + boton('quita', 'Quitar') : ['quitada', 'en_prueba', 'fallo'].includes(s.estado) ? boton('repone', 'Volver a poner') : '') + '</div></li>';
 }
-const MODO = { vivo:'Salen solas en Estado, Instagram y Facebook.', sombra:'En prueba: arma el plan, pero no publica ni escribe a nadie.', apagado:'Apagado.' };
+const MODO = { vivo:'Salen solas en Estado, Instagram y Facebook.', sombra:'En prueba: arma el plan, pero no publica ni escribe a nadie.' };
 export function pintaSesiones(datos, esc) {
-  if (!datos) return '';
-  if (!datos.ok) return '<section class="sr"><header><h2>Sesiones programadas solas</h2></header><p class="cfgnota">' + esc(datos.error || 'No se pudo leer el plan.') + '</p></section>';
+  // Sin plan del servidor, o apagado, no se enseña nada.
+  if (!Array.isArray(datos?.sesiones) || !MODO[datos.modo]) return '';
   const l = datos.sesiones || [], h = datos.hechas || [];
-  return '<section class="sr" aria-label="Sesiones programadas solas"><header><h2>Sesiones programadas solas</h2><i class="chip ' + (datos.modo === 'vivo' ? 'ok' : 'medio') + '">' + (datos.modo === 'vivo' ? 'Funcionando' : datos.modo === 'sombra' ? 'En prueba' : 'Apagado') + '</i></header>'
-    + '<p class="cfgnota">' + (MODO[datos.modo] || '') + ' Solo se detienen si el cliente dice que no o si son fotos en ropa interior.</p>'
+  return '<section class="sr" aria-label="Sesiones programadas solas"><header><h2>Sesiones programadas solas</h2><i class="chip ' + (datos.modo === 'vivo' ? 'ok' : 'medio') + '">' + (datos.modo === 'vivo' ? 'Funcionando' : 'En prueba') + '</i></header>'
+    + '<p class="cfgnota">' + MODO[datos.modo] + ' Solo se detienen si el cliente dice que no o si son fotos en ropa interior.</p>'
     + (l.length ? '<ul>' + l.map(s => tarjeta(s, esc)).join('') + '</ul>' : '<p class="cfgnota">No hay sesiones por publicar.</p>')
     + (h.length ? '<details><summary>Anteriores · ' + h.length + '</summary><ul>' + h.map(s => tarjeta(s, esc)).join('') + '</ul></details>' : '') + '</section>';
 }
-export function creaSesiones({ llama, avisa, cuadro, confirma, esc, repinta }) {
+export function creaSesiones({ llama, consulta = llama, avisa, cuadro, confirma, esc, repinta }) {
   let datos = null, leido = 0, ocupado = false;
   const guarda = r => { if (r?.ok) { datos = r; leido = Date.now(); } return r; };
   return {
     html: () => pintaSesiones(datos, esc),
     async carga(forzar = false) {
-      if (ocupado || !forzar && datos && Date.now() - leido < 60000) return;
+      if (ocupado || !forzar && Date.now() - leido < 60000) return;
       ocupado = true;
-      const r = await llama({ action:'sesionesRedes', operation:'lista' });
+      const r = await consulta({ action:'sesionesRedes', operation:'lista' });
       ocupado = false; leido = Date.now();
-      if (r?.ok) datos = r; else if (!datos?.ok) datos = { ok:false, error: r?.error || '' };
-      repinta();
+      if (r?.ok && Array.isArray(r.sesiones)) { datos = r; repinta(); }
     },
     async clic(b) {
       const id = b.closest('[data-sr-id]')?.dataset.srId, s = [...(datos?.sesiones || []), ...(datos?.hechas || [])].find(x => x.id === id), op = b.dataset.sr;
