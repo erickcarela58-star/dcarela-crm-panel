@@ -54,7 +54,8 @@ export function creaEnvios({ almacen, clave, llama, sinServidor = () => false, e
   async function pide(id){
     const e = busca(id); if (!e) return;
     if (!enLinea()) return pon(id, { ...e, estado:'cola', sinRed:true });
-    pidiendo.add(id);
+    // Desde aquí ya se pidió de verdad: volver la red no lo pide otra vez.
+    pon(id, { ...e, estado:'pidiendo', sinRed:false }); pidiendo.add(id);
     let r;
     try { r = await llama({ action:'send', request_id:id, conversation_id:e.conv, text:e.text, ...(e.cita?.id ? { reply_to:e.cita.id } : {}) }); }
     catch (error) { r = { ok:false, red:true, error:error?.message }; }
@@ -90,6 +91,8 @@ export function creaEnvios({ almacen, clave, llama, sinServidor = () => false, e
     if (r.ok) { const n = trasRespuesta(e, r); pon(id, n); return n; }
     // Recién pedido, la petición todavía puede estar en camino.
     if (Number(r.status) === 404 && e.estado !== 'dudoso' && edad(e) > RECIEN_PEDIDO_MS) pon(id, { ...e, estado:'no_salio', motivo:MOTIVOS.sin_registro, mismoId:true });
+    // Sin permiso para preguntar no habrá respuesta: no se deja «comprobando» para siempre.
+    if ([401, 403].includes(Number(r.status)) && EN_CURSO.has(e.estado) && edad(e) > 2 * 60000) pon(id, { ...e, estado:'dudoso' });
     return busca(id);
   }
 
@@ -108,7 +111,7 @@ export function creaEnvios({ almacen, clave, llama, sinServidor = () => false, e
     },
     /** Lo que se escribió sin internet no llegó a pedirse: al volver la red sale, si no han pasado sus cinco minutos. */
     vuelveLaRed(){
-      for (const e of envios.filter(x => x.sinRed)) {
+      for (const e of envios.filter(x => x.sinRed && x.estado === 'cola')) {
         if (edad(e) < VENCE_TEXTO_MS) void enTurno(e.conv, () => pide(e.id));
         else pon(e.id, { ...e, sinRed:false, estado:'no_salio', motivo:'No hubo internet a tiempo.', mismoId:true });
       }

@@ -5326,7 +5326,7 @@ function escuchaMensajes(idConv){
   // Los globos de "enviando" son de la conversacion que se deja: al cambiar de chat ya no hay
   // MSGS con que confirmarlos, y arrastrarlos seria enseñar un reloj que no se apaga nunca.
   ENVIANDO = [];
-  if (MSGS.length) pintaMensajes();
+  if (MSGS.length || ENVIOS_WEB?.de(idConv).length) pintaMensajes();
   // business_id va SIEMPRE en la consulta, no solo conversation_id: las reglas de
   // Firestore la rechazan sin el, y el rechazo llega por el callback de error. Sin ese
   // callback la conversacion se quedaba en blanco sin decir nada -- pared beige y cero
@@ -7677,8 +7677,12 @@ async function enseñaTodosDelChat(boton){
   $('resBusca').scrollTop = lugar;
 }
 // Abrir un chat, esté o no en la lista cargada, y dejarlo en un mensaje concreto.
+let turnoAbrir = 0;
 async function abreEnMensaje(id, mensaje = null){
+  const turno = ++turnoAbrir, antes = escuchaMsgId;
   const c = buscaConv(id) || await esperaConversacion(id, 7000);
+  // Mientras cargaba se tocó otro resultado u otro chat: manda lo último.
+  if (turno !== turnoAbrir || antes !== escuchaMsgId) return;
   if (!c) return avisa('No se pudo abrir ese chat', 'Vuelva a intentarlo en unos segundos.');
   ve('conversations');
   abre(c);
@@ -8518,19 +8522,22 @@ function pintaBotonesMediosWeb(){
 }
 
 // Uno por cuenta: los textos se siguen aunque se cambie de chat. Quién puede y qué sale lo decide el servidor.
+const YA_LO_MIRO = 'El CRM no puede saber si este mensaje salió. ¿Ya lo miró en WhatsApp? Se quita este aviso y el CRM no lo enviará de nuevo.';
 let ENVIOS_WEB = null, enviosWebDe = '';
 function enviosWeb(){
   const uid = auth.currentUser?.uid; if (!uid) return null;
   if (ENVIOS_WEB && enviosWebDe === uid) return ENVIOS_WEB;
   enviosWebDe = uid;
-  ENVIOS_WEB = creaEnvios({ almacen:sessionStorage, clave:'dcarela-wa-cola:' + uid, llama:cuerpo => llama(cuerpo, { endpoint:endpointWeb('crmWebSend') }),
+  ENVIOS_WEB = creaEnvios({ almacen:sessionStorage, clave:'dcarela-wa-cola:' + uid, 
+    // Si entra otra cuenta, lo de esta espera a que vuelva: ni se pide ni se pregunta en nombre de otro.
+    llama:async cuerpo => auth.currentUser?.uid === uid ? llama(cuerpo, { endpoint:endpointWeb('crmWebSend') }) : { ok:false, red:true },
     sinServidor:noSalioDelTodo, enLinea:() => navigator.onLine !== false,
     cambia:conv => { if (sel && String(sel._id || sel.id) === conv) pintaMensajes(); }, termina:terminaEnvioWeb });
   return ENVIOS_WEB;
 }
 // Lo que se rechazó de una vez vuelve al cuadro si está libre. Lo demás se queda en su globo, con su botón.
 function terminaEnvioWeb(e){
-  if (e.estado === 'enviado') return;
+  if (e.estado === 'enviado' || auth.currentUser?.uid !== enviosWebDe) return;
   const abierto = !!sel && String(sel._id || sel.id) === e.conv, caja = $('texto');
   if (e.estado === 'dudoso') return avisa('Envío sin confirmar', abierto ? 'Mire el chat en su teléfono antes de repetirlo.' : 'Es de ' + nombreDe(buscaConv(e.conv)) + '. Mire ese chat en su teléfono antes de repetirlo.');
   if (e.rechazado && abierto && caja && !caja.value.trim()) {
@@ -8543,8 +8550,15 @@ async function tocaEnvioWeb(accion, id){
   const envios = enviosWeb(); if (!envios) return;
   if (accion === 'repite') return void envios.repite(id);
   if (accion === 'quita') return void envios.quita(id);
+  if (!envios.uno(id)) return void revisaArchivoDudoso(id);
   const e = await envios.comprueba(id);
-  if (e?.estado === 'dudoso' && await confirmaAqui('El CRM no puede saber si este mensaje salió. ¿Ya lo miró en WhatsApp? Se quita este aviso y el CRM no lo enviará de nuevo.')) envios.quita(id);
+  if (e?.estado === 'dudoso' && await confirmaAqui(YA_LO_MIRO)) envios.quita(id);
+}
+// Un archivo sin confirmar: se pregunta otra vez y, si sigue igual, la persona dice que ya lo miró.
+async function revisaArchivoDudoso(id){
+  const r = await llama({ action:'status', request_id:id }, { endpoint:endpointWeb('crmWebSend') });
+  if (r.status !== 'submitted' && !await confirmaAqui(YA_LO_MIRO)) return;
+  ENVIANDO = ENVIANDO.filter(o => o.envio?.id !== id); pintaMensajes();
 }
 
 const VENCE_ARCHIVO_MS = 10 * 60000;
@@ -8560,7 +8574,8 @@ function cableaEnvioManualWeb(c){
     const viejo=sessionStorage.getItem(key)||'';
     if(viejo){envios.adopta({conv:conversation,...(viejo.startsWith('{')?JSON.parse(viejo):{id:viejo})});sessionStorage.removeItem(key);}
   }catch{}
-  if(envios.de(conversation).length)pintaMensajes();
+  // Se pintan al cargar el hilo (escuchaMensajes): aquí todavía están los mensajes del chat anterior.
+  if(navigator.onLine!==false)envios.vuelveLaRed();
   envios.sigue();
   const show=value=>{
     if(!input.isConnected||status.textContent===value)return;
@@ -8589,6 +8604,9 @@ function cableaEnvioManualWeb(c){
         if(['expired','canceled'].includes(fila.status)){
           if(fila.globo){ENVIANDO=ENVIANDO.filter(o=>o!==fila.globo);pintaMensajes();}
           avisa('Un archivo no salió',(fila.status==='expired'?'WhatsApp Web no respondió a tiempo.':'Se canceló antes de salir.')+' Vuelva a adjuntarlo si todavía hace falta.');
+        }else if(fila.status==='review'){
+          if(fila.globo?.envio){fila.globo.envio={...fila.globo.envio,estado:'dudoso'};fila.globo.delivery_status='review';pintaMensajes();}
+          avisa('Archivo sin confirmar','Mire el chat en su teléfono antes de repetirlo.');
         }else if(fila.globo?.envio&&res.ok&&fila.globo.envio.sinLinea!==(res.linea===false)){
           fila.globo.envio={...fila.globo.envio,estado:res.status==='sending'?'saliendo':'cola',sinLinea:res.linea===false};pintaMensajes();
         }
@@ -8642,7 +8660,7 @@ function cableaEnvioManualWeb(c){
           seguidos.push(fila);guardaSeguidos();
           if(pie&&input.value.trim()===pie){input.value='';ajustaCajaTexto();}
           if(cita&&citando===cita){cancelaCita();}
-          if(pie)texto='';
+          if(pie)texto=textoEnCurso='';
           show(resumenDeEnvios(seguidos));pintaCola();
           if(r.estado==='revision')break;
           aceptados++;
@@ -13692,7 +13710,7 @@ function pintaAvisoSinEntrega(ctx){
 // Una pulsación, un envío: el servidor vuelve a mirar si llegó y no deja que salga dos veces.
 async function enviaOtraVez(m){
   if (!sel || OTRA_VEZ.has(m._id)) return;
-  const chat = sel._id || sel.id, marca = v => { if (v) OTRA_VEZ.set(m._id, v); else OTRA_VEZ.delete(m._id); if (sel && (sel._id || sel.id) === chat) pintaMensajes(); };
+  const chat = m.conversation_id || sel._id || sel.id, marca = v => { if (v) OTRA_VEZ.set(m._id, v); else OTRA_VEZ.delete(m._id); if (sel && (sel._id || sel.id) === chat) pintaMensajes(); };
   marca('enviando');
   let r;
   try { r = await reenviaMensaje({ ...m, id:m._id }, chat); }
@@ -13745,6 +13763,8 @@ async function abrePlantillaOficial(c, yaEsOficial, boton){
     await abreConversacionAgenda(r.conversation_id);
     if (!sel || ![sel._id, sel.id].includes(r.conversation_id)) return;
   }
+  // Mientras esta ventana estaba abierta se pudo pasar a otro chat: la plantilla no se ofrece para otra persona.
+  else if (![sel?._id, sel?.id].includes(c._id || c.id)) { cierraModal(); return avisa('Cambió de conversación', 'Vuelva a ese chat para enviarle la plantilla.'); }
   void abrePlantillas({ soloAprobadas:true });
 }
 
@@ -13756,7 +13776,7 @@ function globosEnviando(conv){
   // Lo que sale por WhatsApp Web ya no trae media_id --el archivo de transito se borra al
   // enviarse-- sino su vista previa (media_store 'bajo_demanda'). Sin mirarlo, el globo
   // provisional de una foto se quedaba diez minutos al lado del real: la misma foto dos veces.
-  ENVIANDO = ENVIANDO.filter(o => ahora - o.desde < VIDA_ENVIANDO_MS && !MSGS.some(m =>
+  ENVIANDO = ENVIANDO.filter(o => (ahora - o.desde < VIDA_ENVIANDO_MS || o.envio?.estado === 'dudoso') && !MSGS.some(m =>
     o.conversation_id===conv && m.direction === 'out' && (o.request_id
       ? m.metadata?.crm_web_request_id===o.request_id || !!o.wamid&&m.wamid===o.wamid
       : instanteMsg(m) >= o.desde &&

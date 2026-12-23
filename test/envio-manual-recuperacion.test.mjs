@@ -8,7 +8,7 @@ import {citaParaEnvio,creaEnvios} from '../envios-web.mjs';
 const respira=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setImmediate(r));};
 for(const file of ['index.html','v2.html']){
   const html=readFileSync(new URL('../'+file,import.meta.url),'utf8');
-  const start=html.indexOf('let ENVIOS_WEB = null');
+  const start=html.indexOf('const YA_LO_MIRO');
   const end=html.indexOf('// La confirmación de una cita usa el mismo despacho durable',start);
   const noSalio=html.slice(html.indexOf('function noSalioDelTodo('),html.indexOf('\n',html.indexOf('function noSalioDelTodo(')));
   assert.ok(start>0&&end>start);
@@ -52,6 +52,24 @@ for(const file of ['index.html','v2.html']){
     f.input.value='Otro';await f.button.onclick();await respira();assert.equal(f.calls.filter(c=>c.action==='send').length,1);
     await f.context.tocaEnvioWeb('comprueba',id);assert.deepEqual(f.envios().map(e=>e.text),['Otro']);
     assert.equal(f.store.get(clave).includes('Mensaje anterior'),false);
+  });
+
+  test(`${file}: abrir un chat no pinta sus envíos sobre el hilo del anterior`,()=>{
+    assert.doesNotMatch(html.slice(html.indexOf('function cableaEnvioManualWeb(c)'),html.indexOf('const show=',start)),/^(?!\s*\/\/).*pintaMensajes\(/m);
+    assert.match(html,/ENVIANDO = \[\];\n  if \(MSGS\.length \|\| ENVIOS_WEB\?\.de\(idConv\)\.length\) pintaMensajes\(\);/);
+  });
+
+  test(`${file}: si entra otra cuenta no se pregunta ni se avisa por lo de la anterior`,async()=>{
+    const f=fixture(()=>({ok:true,status:'queued'}),{texto:'Hola'});await f.button.onclick();await respira();const n=f.calls.length;
+    f.context.auth.currentUser={uid:'otra'};await f.pasa();assert.equal(f.calls.length,n);assert.equal(f.notices.length,0);assert.equal(f.store.get(clave).includes('Hola'),true);
+    assert.equal(f.envios().length,0,'y la otra cuenta no los ve');
+  });
+
+  test(`${file}: con el pie ya aceptado, lo siguiente sale entero`,async()=>{
+    const subidas=[];const f=fixture(()=>({ok:true,status:'queued'}),{texto:'Hola',cola:[{tipo:'image',estado:''},{tipo:'image',estado:''}],medio:()=>new Promise(s=>subidas.push(s))});
+    const va=f.button.onclick();await respira();subidas[0]({estado:'aceptado',id:'a1',status:'queued'});await respira();assert.equal(f.input.value,'');
+    f.input.value='Hola, ¿cómo va?';await f.button.onclick();assert.equal(f.envios()[0].text,'Hola, ¿cómo va?');assert.equal(f.input.value,'');
+    subidas[1]({estado:'aceptado',id:'a2',status:'queued'});await va;
   });
 
   test(`${file}: si no confirma haberlo mirado, el aviso se queda`,async()=>{

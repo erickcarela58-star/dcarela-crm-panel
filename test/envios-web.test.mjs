@@ -76,6 +76,19 @@ test('sin internet espera y sale al volver, pero no pasados sus cinco minutos', 
   b.red.hay = false; b.envios.envia({ conv:'c1', text:'Tarde' }); await respira(); b.reloj += 6 * 60000; b.red.hay = true; b.envios.vuelveLaRed(); await respira();
   assert.equal(b.mandados().length, 1); assert.equal(b.envios.de('c1')[1].estado, 'no_salio');
 });
+test('si al volver la red el pedido falla, se comprueba y no se pide otra vez solo', async () => {
+  const b = banco({ red:{ hay:false } }); b.envios.envia({ conv:'c1', text:'Hola' }); await respira(); b.red.hay = true;
+  b.contesta = () => ({ ok:false, status:502 }); b.envios.vuelveLaRed(); await respira();
+  assert.equal(b.envios.de('c1')[0].estado, 'comprobando'); assert.match(pieEnvio(b.envios.de('c1')[0], esc), /Comprobando/);
+  await b.pasa(3000); assert.equal(b.pedidos.at(-1).action, 'status'); b.envios.vuelveLaRed(); await respira(); assert.equal(b.mandados().length, 1);
+  const c = banco({ red:{ hay:false } }); c.envios.envia({ conv:'c1', text:'Hola' }); await respira(); c.red.hay = true;
+  c.contesta = () => ({ ok:false, status:503, code:'local_server_unavailable' }); c.envios.vuelveLaRed(); await respira(); assert.equal(c.envios.de('c1')[0].estado, 'no_salio');
+  c.envios.vuelveLaRed(); await respira(); assert.equal(c.mandados().length, 1, 'lo que no salió espera a la persona');
+});
+test('sin permiso para preguntar no se queda comprobando para siempre', async () => {
+  const b = banco({ contesta:c => c.action === 'send' ? { ok:true, status:'queued' } : { ok:false, status:403 } }); b.envios.envia({ conv:'c1', text:'Hola' }); await respira();
+  await b.pasa(121000); assert.equal(b.envios.de('c1')[0].estado, 'dudoso');
+});
 test('al recargar la página se pregunta por lo pendiente sin mandarlo, también lo que dejó la versión anterior', async () => {
   const guardado = new Map(), a = banco({ guardado }); a.envios.envia({ conv:'c1', text:'Hola' }); await respira();
   const b = banco({ guardado }); b.envios.adopta({ id:'viejo', conv:'c1', text:'De antes' }); b.envios.sigue(); await b.pasa(3000);
