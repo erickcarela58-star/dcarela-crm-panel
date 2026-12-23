@@ -22,8 +22,8 @@ test('cada botón del menú tiene quien lo atienda, y el cuadro conserva los suy
 test('el menú de un mensaje conserva sus opciones', () => {
   for (const op of ['citar', 'reaccionar', 'reenviar', 'seleccionar', 'destacar', 'fijar', 'info', 'copiar', 'editar', 'retirar']) assert.ok(html.includes('data-op="' + op + '"'), 'se perdió ' + op);
 });
-test('reaccionar vale en las dos líneas de WhatsApp, si el servidor lo admite, y nunca en una nota interna ni en Instagram', () => {
-  const arma = oficial => new Function('sel', 'm', "const CRM_WEB_RECUPERADO=true,ACCIONES_MENSAJE_WEB={reactions:true},REACCION_OFICIAL=" + oficial + ";" + canal + funcion('seReacciona') + '\nreturn seReacciona(m);');
+test('reaccionar vale en las dos líneas de WhatsApp aunque la línea no conteste en ese momento, y nunca en una nota interna ni en Instagram', () => {
+  const arma = oficial => new Function('sel', 'm', "const CRM_WEB_RECUPERADO=true,ACCIONES_MENSAJE_WEB={reactions:false},REACCION_OFICIAL=" + oficial + ";" + canal + funcion('seReacciona') + '\nreturn seReacciona(m);');
   const f = arma(true);
   assert.equal(f({ source: 'whatsapp_cloud' }, { wamid: 'wamid.A1' }), true);
   for (const x of [null, false]) assert.equal(arma(x)({ source: 'whatsapp_cloud' }, { wamid: 'wamid.A1' }), false, 'un servidor anterior no enseña el botón');

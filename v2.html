@@ -1908,9 +1908,6 @@ button.cita{width:100%;border-top:0;border-right:0;border-bottom:0;text-align:le
   background:rgba(178,26,26,.1);color:var(--bad);display:none}
 .error.on{display:block}
 .crm-solo-lector{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}
-.wa-revision{flex:0 0 auto;width:30px;height:30px;padding:0;border-radius:50%;background:var(--hover);color:var(--warn);font-size:18px;line-height:1;cursor:pointer}
-.wa-revision:hover{background:var(--line);color:var(--fg)}
-.wa-revision[hidden]{display:none!important}
 .crm-red{display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;height:24px}
 .crm-red .punto{margin:0}
 .wa-web-recuperado [data-sin-respaldo]:disabled{opacity:.48;cursor:not-allowed}
@@ -4055,6 +4052,7 @@ import { citaEnPalabras, llevaFechaDeSistema, variablesMasivas } from './plantil
 import { createColaView } from './cola-view.mjs?v=561';
 import { noEntregado, queHacer, motivoNoEntregado, pieNoEntregado, sinEntregarDe, marcaSinEntregar, ultimoSinEntregar, textoSinEntregar, porReenviar, venceAcuse, avisoDeCitaHtml, salidasHtml } from './no-entregado.mjs?v=565';
 import { creaBuscador, pintaResultados, chatsDe } from './busqueda-chats.mjs?v=565';
+import { creaEnvios, pieEnvio, globoDeEnvio, citaParaEnvio } from './envios-web.mjs?v=565';
 import { createConfigView } from './config-view.mjs?v=561';
 import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=554';
 import { createClienteContacto, nuevoPedido } from './cliente-contacto.mjs?v=554';
@@ -8412,7 +8410,6 @@ function abre(c){
     +     '<button id="recEnviar" class="enviar" title="Enviar audio" aria-label="Enviar audio">' + ICO_ENVIAR + '</button>'
     +   '</div>'
     +   '<textarea id="texto" rows="1" placeholder="Escribe un mensaje" aria-label="Mensaje"></textarea>'
-    +   (CRM_WEB_RECUPERADO && canalDe(c) === 'whatsapp_qr' ? '<button type="button" class="wa-revision" id="waRevision" title="Revisar envío sin confirmación" aria-label="Revisar envío sin confirmación" hidden>?</button>' : '')
     +   '<button type="button" class="adj mic" id="adjMic" title="Grabar audio" aria-label="Grabar audio">'
     +     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11.500" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></svg></button>'
     +   '<button class="enviar" id="btnEnviar" title="Enviar" aria-label="Enviar">' + ICO_ENVIAR + '</button>'
@@ -8483,9 +8480,9 @@ let MEDIOS_WEB = { ok:false, motivo:'Comprobando si se pueden enviar archivos…
 let ACCIONES_MENSAJE_WEB = { reactions:false, own_messages:false };
 const BOTONES_MEDIOS_WEB = ['adjImg','adjHd','adjDoc','adjMic','adjCamara','adjGif'];
 const endpointWeb = nombre => String(CFG.firebaseFunctionsBase||'').replace(/\/$/,'')+'/'+nombre;
-// Si la consulta falla o la línea está caída se repite unas pocas veces: sin eso los botones de reaccionar no volverían a salir hasta abrir otro chat.
-const REPITE_MEDIOS_MS = [5000, 20000, 90000, 240000];
-let mediosWebTurno = 0, mediosWebReloj = 0;
+// Si la consulta falla o la línea no contesta se sigue preguntando, cada vez más espaciado: lo que se sabía no se borra por un fallo pasajero.
+const REPITE_MEDIOS_MS = [5000, 20000, 60000];
+let mediosWebTurno = 0, mediosWebReloj = 0, LINEA_WEB = '';
 const chatEsWeb = () => !!sel && CRM_WEB_RECUPERADO && canalDe(sel) === 'whatsapp_qr' && !!auth.currentUser;
 async function reconectaMediosWeb(){ if (chatEsWeb()) await revisaMediosWeb(); }
 async function revisaMediosWeb(intento = 0){
@@ -8493,16 +8490,15 @@ async function revisaMediosWeb(intento = 0){
   const turno = ++mediosWebTurno, antes = JSON.stringify(ACCIONES_MENSAJE_WEB);
   const r = await llama({ action:'capabilities' }, { endpoint:endpointWeb('crmWebSend') });
   if (turno !== mediosWebTurno) return;
-  ACCIONES_MENSAJE_WEB = {
-    reactions: r.ok && r.message_actions?.reactions === true,
-    own_messages: r.ok && r.message_actions?.own_messages === true,
-  };
-  if (r.ok && r.media) MEDIOS_WEB = { ok:true, motivo: r.ready ? '' : r.reason === 'dispatcher'
-    ? 'El equipo que envía todavía no admite archivos. El texto sí sale.' : 'La línea WhatsApp Web no está conectada.' };
-  else MEDIOS_WEB = { ok:false, motivo: r.ok ? 'El envío de archivos por WhatsApp Web está apagado. El texto sí sale.'
-    : 'El envío de archivos por WhatsApp Web no está disponible ahora. El texto sí sale; vuelve a abrir el chat para comprobarlo.' };
-  if (!ACCIONES_MENSAJE_WEB.reactions && intento < REPITE_MEDIOS_MS.length)
-    mediosWebReloj = setTimeout(() => { if (chatEsWeb()) void revisaMediosWeb(intento + 1); }, REPITE_MEDIOS_MS[intento]);
+  if (r.ok) {
+    ACCIONES_MENSAJE_WEB = { reactions: r.message_actions?.reactions === true, own_messages: r.message_actions?.own_messages === true };
+    LINEA_WEB = r.line || (ACCIONES_MENSAJE_WEB.reactions ? 'ok' : 'sin_senal');
+    MEDIOS_WEB = r.media ? { ok:true, motivo: r.ready ? '' : r.reason === 'dispatcher'
+      ? 'El equipo que envía todavía no admite archivos. El texto sí sale.' : 'La línea WhatsApp Web no está conectada.' }
+      : { ok:false, motivo:'El envío de archivos por WhatsApp Web está apagado. El texto sí sale.' };
+  } else if (!LINEA_WEB) MEDIOS_WEB = { ok:false, motivo:'No se pudo comprobar si se pueden enviar archivos. Se vuelve a intentar solo; el texto sí sale.' };
+  if (!r.ok || LINEA_WEB !== 'ok' || !ACCIONES_MENSAJE_WEB.reactions)
+    mediosWebReloj = setTimeout(() => { if (chatEsWeb()) void revisaMediosWeb(intento + 1); }, REPITE_MEDIOS_MS[Math.min(intento, REPITE_MEDIOS_MS.length - 1)]);
   pintaBotonesMediosWeb();
   if (JSON.stringify(ACCIONES_MENSAJE_WEB) === antes) return;
   // Con el hilo ya pintado, los botones de reaccionar aparecen al saber que la línea los admite.
@@ -8521,90 +8517,60 @@ function pintaBotonesMediosWeb(){
   pintaAvisoLinea();
 }
 
+// Uno por cuenta: los textos se siguen aunque se cambie de chat. Quién puede y qué sale lo decide el servidor.
+let ENVIOS_WEB = null, enviosWebDe = '';
+function enviosWeb(){
+  const uid = auth.currentUser?.uid; if (!uid) return null;
+  if (ENVIOS_WEB && enviosWebDe === uid) return ENVIOS_WEB;
+  enviosWebDe = uid;
+  ENVIOS_WEB = creaEnvios({ almacen:sessionStorage, clave:'dcarela-wa-cola:' + uid, llama:cuerpo => llama(cuerpo, { endpoint:endpointWeb('crmWebSend') }),
+    sinServidor:noSalioDelTodo, enLinea:() => navigator.onLine !== false,
+    cambia:conv => { if (sel && String(sel._id || sel.id) === conv) pintaMensajes(); }, termina:terminaEnvioWeb });
+  return ENVIOS_WEB;
+}
+// Lo que se rechazó de una vez vuelve al cuadro si está libre. Lo demás se queda en su globo, con su botón.
+function terminaEnvioWeb(e){
+  if (e.estado === 'enviado') return;
+  const abierto = !!sel && String(sel._id || sel.id) === e.conv, caja = $('texto');
+  if (e.estado === 'dudoso') return avisa('Envío sin confirmar', abierto ? 'Mire el chat en su teléfono antes de repetirlo.' : 'Es de ' + nombreDe(buscaConv(e.conv)) + '. Mire ese chat en su teléfono antes de repetirlo.');
+  if (e.rechazado && abierto && caja && !caja.value.trim()) {
+    ENVIOS_WEB.quita(e.id); caja.value = e.text; ajustaCajaTexto();
+    return avisa('El mensaje no salió', e.motivo + ' El texto volvió al cuadro.');
+  }
+  avisa('Un mensaje no salió', (abierto ? '' : 'Es de ' + nombreDe(buscaConv(e.conv)) + '. ') + e.motivo + ' Puede enviarlo otra vez desde el chat.');
+}
+async function tocaEnvioWeb(accion, id){
+  const envios = enviosWeb(); if (!envios) return;
+  if (accion === 'repite') return void envios.repite(id);
+  if (accion === 'quita') return void envios.quita(id);
+  const e = await envios.comprueba(id);
+  if (e?.estado === 'dudoso' && await confirmaAqui('El CRM no puede saber si este mensaje salió. ¿Ya lo miró en WhatsApp? Se quita este aviso y el CRM no lo enviará de nuevo.')) envios.quita(id);
+}
+
+const VENCE_ARCHIVO_MS = 10 * 60000;
 function cableaEnvioManualWeb(c){
   const input=$('texto'),button=$('btnEnviar'),status=$('waManualEstado');
-  const reviewButton=$('waRevision');
   const uid=auth.currentUser?.uid,conversation=c._id||c.id;
   if(!input||!button||!status||!uid||!conversation)return;
   input.maxLength=4000;
   // WhatsApp Web envía solo lo que se pulsa: texto siempre y archivos si el servidor los admite.
-  const endpoint=String(CFG.firebaseFunctionsBase||'').replace(/\/$/,'')+'/crmWebSend';
-  const key='dcarela-wa-envio:'+uid+':'+conversation;
-  let pendiente='',textoPendiente='';
+  const key='dcarela-wa-envio:'+uid+':'+conversation,envios=enviosWeb();
+  // Lo que dejó pendiente la versión anterior se comprueba, no se manda.
   try{
-    const guardado=sessionStorage.getItem(key)||'';
-    const registro=guardado.startsWith('{')?JSON.parse(guardado):{id:guardado};
-    pendiente=registro.id||'';
-    textoPendiente=registro.text||'';
+    const viejo=sessionStorage.getItem(key)||'';
+    if(viejo){envios.adopta({conv:conversation,...(viejo.startsWith('{')?JSON.parse(viejo):{id:viejo})});sessionStorage.removeItem(key);}
   }catch{}
-  let revisando=false;
-  let envio=null;
-  const setPending=(id,text='')=>{
-    pendiente=id;
-    textoPendiente=id?text:'';
-    try{if(id)sessionStorage.setItem(key,JSON.stringify({id,text}));else sessionStorage.removeItem(key);}catch{}
-    button.disabled=Boolean(id);
-    if(reviewButton)reviewButton.hidden=true;
-  };
-  const show=(value,alerta=false)=>{
+  if(envios.de(conversation).length)pintaMensajes();
+  envios.sigue();
+  const show=value=>{
     if(!input.isConnected||status.textContent===value)return;
     status.textContent=value;
     button.title=value||'Enviar';
-    if(alerta)avisa('Envío por WhatsApp',value);
-  };
-  function acepta(res){
-    if(res.status==='submitted'){
-      if(envio){envio.wamid=res.wamid||null;envio.delivery_status='sent';pintaMensajes();}
-      setPending('');show('Enviado a WhatsApp.');return true;
-    }
-    if(res.status==='review'){
-      if(reviewButton)reviewButton.hidden=false;
-      if(envio){ENVIANDO=ENVIANDO.filter(o=>o!==envio);envio=null;pintaMensajes();}
-      show('Envío sin confirmación. Revisa el chat en WhatsApp Web antes de repetirlo.',true);return true;
-    }
-    if(res.status==='expired'||res.status==='canceled'){
-      restauraEnvio();setPending('');show(res.status==='expired'?'El envío venció en la cola.':'El envío se canceló porque cambió la conversación.',true);return true;
-    }
-    show(res.status==='sending'?'Enviando…':'En cola…');
-    return false;
-  }
-  async function confirma(){
-    if(revisando||!pendiente)return;
-    revisando=true;
-    try{
-      const id=pendiente;
-      for(let intento=0;intento<24&&input.isConnected&&id===pendiente;intento++){
-        if(intento)await new Promise(resolve=>setTimeout(resolve,intento<8?1250:3000));
-        if(!input.isConnected||id!==pendiente)return;
-        const res=await llama({action:'status',request_id:id},{endpoint});
-        if(res.ok&&acepta(res))return;
-        if(Number(res.status)===404){restauraEnvio();setPending('');show('El servidor no recibió el envío. El texto volvió al cuadro.',true);return;}
-      }
-      if(id===pendiente){if(reviewButton)reviewButton.hidden=false;show('Aún no hay confirmación. Pulsa ? para comprobar el envío.',true);}
-    }finally{revisando=false;}
-  }
-  if(pendiente){
-    button.disabled=true;
-    if(textoPendiente)envio=apuntaEnviando({conv:conversation,tipo:'text',body:textoPendiente,requestId:pendiente});
-    show('Verificando el último envío…');void confirma();
-  }
-  if(reviewButton)reviewButton.onclick=async()=>{
-    if(!pendiente)return;
-    reviewButton.disabled=true;
-    try{
-      const res=await llama({action:'status',request_id:pendiente},{endpoint});
-      if(res.ok){acepta(res);if(res.status!=='review')return;}
-      else if(Number(res.status)===404){restauraEnvio();setPending('');show('El servidor no recibió el envío. El texto volvió al cuadro.',true);return;}
-      else{show('No se pudo comprobar el envío. Inténtalo de nuevo.',true);return;}
-      if(await confirmaAqui('¿Confirmaste en WhatsApp que este mensaje sí salió? Solo entonces se desbloqueará el chat; el CRM no lo enviará de nuevo.')){
-        setPending('');show('Envío confirmado en WhatsApp. Ya puedes escribir otro mensaje.');
-      }
-    }finally{reviewButton.disabled=false;}
   };
 
   // Archivos que el servidor ya aceptó: se sigue su estado real hasta que salgan o conste que no.
   const claveArchivos=key+':archivos';
-  let seguidos=[],siguiendo=false,enviandoArchivos=false;
+  let seguidos=[],siguiendo=false,enviandoArchivos=false,otraTanda=false,textoEnCurso='';
   try{seguidos=JSON.parse(sessionStorage.getItem(claveArchivos)||'[]').map(id=>({id,status:'queued'}));}catch{}
   const enCurso=f=>f.status==='queued'||f.status==='sending';
   const guardaSeguidos=()=>{try{const ids=seguidos.filter(enCurso).map(f=>f.id);if(ids.length)sessionStorage.setItem(claveArchivos,JSON.stringify(ids));else sessionStorage.removeItem(claveArchivos);}catch{}};
@@ -8620,7 +8586,12 @@ function cableaEnvioManualWeb(c){
         const res=await llama({action:'status',request_id:fila.id},{endpoint:endpointWeb('crmWebSend')});
         if(res.ok){fila.status=res.status;fila.reason=res.reason;}
         else if(res.status===404)fila.status='review';
-        if(['expired','canceled'].includes(fila.status)&&fila.globo){ENVIANDO=ENVIANDO.filter(o=>o!==fila.globo);pintaMensajes();}
+        if(['expired','canceled'].includes(fila.status)){
+          if(fila.globo){ENVIANDO=ENVIANDO.filter(o=>o!==fila.globo);pintaMensajes();}
+          avisa('Un archivo no salió',(fila.status==='expired'?'WhatsApp Web no respondió a tiempo.':'Se canceló antes de salir.')+' Vuelva a adjuntarlo si todavía hace falta.');
+        }else if(fila.globo?.envio&&res.ok&&fila.globo.envio.sinLinea!==(res.linea===false)){
+          fila.globo.envio={...fila.globo.envio,estado:res.status==='sending'?'saliendo':'cola',sinLinea:res.linea===false};pintaMensajes();
+        }
         guardaSeguidos();
         show(resumenDeEnvios(seguidos));
       }
@@ -8631,7 +8602,8 @@ function cableaEnvioManualWeb(c){
     if(!MEDIOS_WEB.ok)return avisa('No se pueden enviar archivos',MEDIOS_WEB.motivo);
     if(navigator.onLine===false)return avisa('Sin conexión','Los archivos necesitan internet para subirse.');
     const chat=sel;
-    enviandoArchivos=true;button.disabled=true;
+    enviandoArchivos=true;otraTanda=false;
+    let libera;envios.detras(conversation,new Promise(s=>{libera=s;}));
     try{
       await recalculaCola();
       if(sel!==chat||!input.isConnected||!COLA.length)return;
@@ -8641,6 +8613,7 @@ function cableaEnvioManualWeb(c){
       if(roto)return avisa('Revisa el archivo',roto.error);
       let texto=input.value.trim();
       if(texto.length>4000)return avisa('El texto es muy largo','Por WhatsApp Web admite hasta 4000 caracteres.');
+      textoEnCurso=texto;
       const lista=COLA.slice(),indice=indiceConPie(lista),conPie=indice>=0?lista[indice]:null;
       lista.forEach(a=>{a.estado='espera';});pintaCola();
       let aceptados=0;
@@ -8663,6 +8636,8 @@ function cableaEnvioManualWeb(c){
           if(r.estado==='aceptado'&&sel===chat){
             apuntaEnviando({conv:conversation,tipo:a.tipo,body:pie,mime:a.mime,datos:a.tipo==='image'?a.datos:''});
             fila.globo=ENVIANDO.at(-1);
+            fila.globo.envio={id:r.id,estado:'cola',at:fila.globo.created_at,vence:VENCE_ARCHIVO_MS,sinLinea:r.linea===false};
+            pintaMensajes();
           }
           seguidos.push(fila);guardaSeguidos();
           if(pie&&input.value.trim()===pie){input.value='';ajustaCajaTexto();}
@@ -8680,47 +8655,41 @@ function cableaEnvioManualWeb(c){
         break;
       }
       // Un audio no lleva pie: el texto sale aparte, después de los archivos.
-      if(aceptados===lista.length&&texto&&!conPie&&sel===chat&&input.isConnected)await enviaTexto(texto);
+      if(aceptados===lista.length&&texto&&!conPie&&sel===chat&&input.isConnected)enviaTexto(texto);
     }catch(error){
       avisa('No se pudo completar el envío',error?.message||'Los archivos siguen en la cola.');
     }finally{
-      enviandoArchivos=false;
+      enviandoArchivos=false;textoEnCurso='';libera();
       COLA.forEach(a=>{if(a.estado==='espera'||a.estado==='enviando')a.estado='';});
-      if(button.isConnected)button.disabled=Boolean(pendiente);
       pintaCola();
       void sigueArchivos();
+      // Lo que se adjuntó y se mandó mientras subían los anteriores.
+      if(otraTanda&&sel===chat&&COLA.length&&!COLA.some(a=>a.error))void enviaArchivos();
     }
   }
   button.onclick=async()=>{
-    if(pendiente||enviandoArchivos)return;
     if(sucursalEnConsulta(NEGOCIO))return avisa('Plaza en preparación','Los envíos de esta sucursal todavía no están habilitados.');
-    if(COLA.length)return enviaArchivos();
-    const text=input.value.trim();
-    if(text)await enviaTexto(text);
-  };
-  async function enviaTexto(text){
-    if(pendiente)return;
-    const id=crypto.randomUUID();
-    setPending(id,text);show('Guardando respuesta…');
-    if(input.value.trim()===text){input.value='';ajustaCajaTexto();}
-    const cita=citando?.id?citando:null;
-    if(cita)cancelaCita();
-    envio=apuntaEnviando({conv:conversation,tipo:'text',body:text,requestId:id,cita});
-    const res=await llama({action:'send',request_id:id,conversation_id:conversation,text,...(cita?{reply_to:cita.id}:{})},{endpoint});
-    if(!res.ok){
-      if(noSalioDelTodo(res)){restauraEnvio();setPending('');show('El servidor no está disponible: el mensaje no salió. El texto volvió al cuadro.',true);}
-      else if(Number(res.status)>=400&&Number(res.status)<500){restauraEnvio();setPending('');show(res.error||'No se pudo guardar el mensaje.',true);}
-      else{show('Comprobando si se guardó la respuesta…');void confirma();}
-      return;
+    let text=input.value.trim();
+    if(enviandoArchivos){
+      if(COLA.some(a=>!a.estado&&!a.error)){otraTanda=true;return show('Esos archivos salen al terminar los anteriores.');}
+      // El pie de lo que está subiendo sigue en el cuadro: solo se manda lo que se añadió.
+      if(textoEnCurso&&text.startsWith(textoEnCurso))text=text.slice(textoEnCurso.length).trim();
+      if(!text)return show('Los archivos se están subiendo.');
+      return enviaTexto(text);
     }
-    if(!acepta(res))void confirma();
-  }
-  function restauraEnvio(){
-    if(!envio){if(input.isConnected&&!input.value&&textoPendiente)input.value=textoPendiente;return;}
-    if(input.isConnected&&!input.value)input.value=envio.body;
-    ENVIANDO=ENVIANDO.filter(o=>o!==envio);
-    envio=null;
-    pintaMensajes();
+    if(COLA.length)return enviaArchivos();
+    if(text)enviaTexto(text);
+  };
+  function enviaTexto(text){
+    if(text.length>4000)return avisa('El texto es muy largo','Por WhatsApp Web admite hasta 4000 caracteres.');
+    const queda=input.value.trim();
+    if(queda.endsWith(text)){input.value=queda.slice(0,queda.length-text.length).trimEnd();ajustaCajaTexto();}
+    const cita=citaParaEnvio(citando);
+    if(cita)cancelaCita();
+    show('Mensaje en cola.');
+    void envios.envia({conv:conversation,text,cita});
+    // Lo que se acaba de escribir se ve, aunque se estuviera leyendo más arriba.
+    const hilo=$('mensajes');if(hilo)hilo.scrollTop=hilo.scrollHeight;
   }
   if(seguidos.length)void sigueArchivos();
   pintaBotonesMediosWeb();
@@ -10478,7 +10447,7 @@ async function vaciaPendientes(){
   }
 }
 window.addEventListener('offline', pintaBannerRed);
-window.addEventListener('online', () => { pintaBannerRed(); setTimeout(vaciaPendientes, 1200); void reconectaMediosWeb(); });
+window.addEventListener('online', () => { pintaBannerRed(); setTimeout(vaciaPendientes, 1200); enviosWeb()?.vuelveLaRed(); void reconectaMediosWeb(); });
 setTimeout(() => { pintaBannerRed(); vaciaPendientes(); }, 4000);
 
 /* ---- Cámara del equipo: tomar una foto y ponerla en la cola de adjuntos (K19) ---- */
@@ -11976,6 +11945,8 @@ document.addEventListener('click', async ev => {
     if (rapida.dataset.gq === 'citar') respondeA(m); else abreReaccion(m, globo);
     return;
   }
+  const envioWeb = ev.target.closest('[data-envio]');
+  if (envioWeb) { ev.stopPropagation(); void tocaEnvioWeb(envioWeb.dataset.envio, envioWeb.dataset.envioId); return; }
   const sinLlegar = ev.target.closest('[data-otra-vez],[data-hacer-llegar]');
   if (sinLlegar) {
     ev.stopPropagation();
@@ -12238,28 +12209,33 @@ function cambiaMensajePropio(message_id, operation, value){
   return CRM_WEB_RECUPERADO ? solicitaCambioWeb(body, 'own_msg_status') : llama(body);
 }
 
-function solicitaReaccionWeb(message_id, emoji){
-  return solicitaCambioWeb({ action:'react', message_id, emoji }, 'reaction_status');
+// Una reacción espera en el servidor lo mismo que un texto: se sigue mirando hasta que salga o venza. Repetirla no la duplica.
+function solicitaReaccionWeb(message_id, emoji, avance){
+  return solicitaCambioWeb({ action:'react', message_id, emoji }, 'reaction_status', { esReaccion:true, avance });
 }
-
-async function solicitaCambioWeb(body, statusAction){
+async function solicitaCambioWeb(body, statusAction, { esReaccion = false, avance = () => {} } = {}){
   const endpoint = endpointWeb('crmWebSend');
   const request_id = crypto.randomUUID();
   const consulta = () => llama({ action:statusAction, request_id }, { endpoint });
+  const sinConfirmar = { ok:false, error: esReaccion ? 'WhatsApp no confirmó la reacción. Puede ponerla otra vez: no se duplica.' : 'Sin confirmación de WhatsApp. Revise el mensaje antes de repetir.' };
   let r = await llama({ ...body, request_id }, { endpoint });
   if (!r.ok) {
     if (Number(r.status) >= 400 && Number(r.status) < 500) return r;
     r = await consulta();
-    if (!r.ok) return { ok:false, error:'Sin confirmación de WhatsApp. Revise el mensaje antes de repetir.' };
+    if (!r.ok) return sinConfirmar;
   }
-  for (let intento=0; intento<20 && ['queued','sending'].includes(r.status); intento++){
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    r = await consulta();
-    if (!r.ok) return { ok:false, error:'Sin confirmación de WhatsApp. Revise el mensaje antes de repetir.' };
+  avance(r.status);
+  // Editar o eliminar vence en el servidor a los 45 segundos; una reacción, a los 5 minutos.
+  for (let intento=0; intento<(esReaccion ? 95 : 34) && ['queued','sending'].includes(r.status); intento++){
+    await new Promise(resolve => setTimeout(resolve, intento < 34 ? 1500 : 4500));
+    const nuevo = await consulta();
+    if (nuevo.ok) { r = nuevo; avance(r.status); }
+    else if (!esReaccion || Number(nuevo.status) === 404) return sinConfirmar;
   }
   if (r.status === 'done') return { ok:true };
-  if (r.status === 'canceled') return { ok:false, error:'La solicitud venció antes de llegar a WhatsApp.' };
-  return { ok:false, error:'Sin confirmación de WhatsApp. Revise el mensaje antes de repetir.' };
+  if (r.status === 'canceled') return r.reason === 'reemplazada' ? { ok:false, reemplazada:true }
+    : { ok:false, error: esReaccion ? 'WhatsApp Web no respondió a tiempo y la reacción no salió. Puede ponerla otra vez.' : 'La solicitud venció antes de llegar a WhatsApp.' };
+  return sinConfirmar;
 }
 
 const trazoMsg = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
@@ -12273,19 +12249,29 @@ async function miraReaccionOficial(){
   REACCION_OFICIAL = false;
   const r = await llamaInterna({ action:'reactOficial', message_id:'sonda-del-panel', emoji:'' });
   if (r.status === 404 && /mensaje/i.test(r.error || '')) { REACCION_OFICIAL = true; pintaMensajes(); }
-  else if (!r.status || /^local_server/.test(r.code || '')) REACCION_OFICIAL = null; // sin red no se sabe: se pregunta al abrir otro chat
+  // Sin red no se sabe: se vuelve a preguntar solo.
+  else if (!r.status || /^local_server/.test(r.code || '')) { REACCION_OFICIAL = null; setTimeout(() => void miraReaccionOficial(), 20000)?.unref?.(); }
 }
 // Por las dos líneas de WhatsApp y sobre algo que exista en WhatsApp: una nota del panel no tiene a qué reaccionar.
 function seReacciona(m){
   if (esOficial(sel)) return REACCION_OFICIAL === true && /^wamid\./.test(m?.wamid || '') && m.msg_type !== 'reaction';
-  return canalDe(sel) === 'whatsapp_qr' && !!m?.wamid && (!CRM_WEB_RECUPERADO || ACCIONES_MENSAJE_WEB.reactions);
+  return canalDe(sel) === 'whatsapp_qr' && !!m?.wamid && m.msg_type !== 'reaction';
+}
+// El botón está siempre. Si el servidor ya dijo que ahora no se puede, se explica al pulsarlo; si aún no contesta, se intenta.
+function porQueNoReacciona(){
+  if (!CRM_WEB_RECUPERADO || esOficial(sel) || ACCIONES_MENSAJE_WEB.reactions || !LINEA_WEB) return '';
+  return LINEA_WEB === 'pausa' ? 'La línea de WhatsApp Web está en pausa. Quite la pausa en Canales y vuelva a intentarlo.'
+    : 'WhatsApp Web no responde en este momento. Se sigue comprobando solo; vuelva a intentarlo en un minuto.';
 }
 // Lo que se acaba de pulsar se ve al instante; si WhatsApp lo rechaza se quita y se dice.
 const REACCIONES_PROPIAS = new Map();
 function abreReaccion(m, globo){
   document.querySelectorAll('.reac-tira').forEach(x => x.remove());
   if (!globo || !seReacciona(m)) return;
-  const puesta = reaccionesDelHilo(MSGS).porMensaje.get(String(m.wamid))?.get('Tú') || '';
+  const motivo = porQueNoReacciona();
+  if (motivo) { avisa('Ahora no se puede reaccionar', motivo); void reconectaMediosWeb(); return; }
+  const enEspera = REACCIONES_PROPIAS.get(String(m.wamid));
+  const puesta = enEspera ? enEspera.emoji : reaccionesDelHilo(MSGS).porMensaje.get(String(m.wamid))?.get('Tú') || '';
   const tira = document.createElement('div');
   tira.className = 'reac-tira'; tira.setAttribute('role', 'group'); tira.setAttribute('aria-label', 'Reaccionar');
   tira.innerHTML = REACCIONES.map(e => '<button type="button" data-emoji="' + esc(e) + '"' + (e === puesta ? ' class="puesta" title="Quitar la reacción"' : '') + '>' + e + '</button>').join('');
@@ -12300,14 +12286,29 @@ function abreReaccion(m, globo){
   tira.querySelector('button').focus({ preventScroll: true });
 }
 async function mandaReaccion(m, emoji){
-  const clave = String(m.wamid);
-  if (REACCIONES_PROPIAS.has(clave)) return;
-  REACCIONES_PROPIAS.set(clave, emoji); pintaMensajes();
+  const clave = String(m.wamid), previa = REACCIONES_PROPIAS.get(clave)?.pedida;
+  let pedida;
+  const mia = { emoji, espera:false, pedida:new Promise(listo => { pedida = listo; }) };
+  const vigente = () => REACCIONES_PROPIAS.get(clave) === mia;
+  REACCIONES_PROPIAS.set(clave, mia); pintaMensajes();
+  // Si cambia de idea, la nueva se pide después de la anterior: el servidor deja solo la última.
+  await previa;
+  if (!vigente()) return pedida();
+  const avance = estado => {
+    pedida();
+    const espera = estado === 'queued' && Date.now() - desde > 4000;
+    if (vigente() && mia.espera !== espera) { mia.espera = espera; pintaMensajes(); }
+  };
+  const desde = Date.now();
   const r = esOficial(sel) ? await llama({ action:'reactOficial', message_id: m.id, emoji, request_id: crypto.randomUUID() })
-    : CRM_WEB_RECUPERADO ? await solicitaReaccionWeb(m.id, emoji) : await llama({ action:'react', message_id: m.id, emoji });
+    : CRM_WEB_RECUPERADO ? await solicitaReaccionWeb(m.id, emoji, avance) : await llama({ action:'react', message_id: m.id, emoji });
+  pedida();
+  if (!vigente()) return;
   // Lo confirmado llega en el hilo; se deja un momento para que no parpadee.
-  setTimeout(() => { REACCIONES_PROPIAS.delete(clave); pintaMensajes(); }, r.ok ? 4000 : 0);
-  if (!r.ok) avisa('No se pudo reaccionar', r.error);
+  mia.espera = false;
+  if (r.ok) pintaMensajes();
+  setTimeout(() => { if (vigente()) { REACCIONES_PROPIAS.delete(clave); pintaMensajes(); } }, r.ok ? 4000 : 0);
+  if (!r.ok && !r.reemplazada) avisa('No se pudo reaccionar', r.error);
 }
 document.addEventListener('click', ev => { if (!ev.target.closest('.reac-tira,[data-gq="reaccionar"],[data-op="reaccionar"]')) document.querySelectorAll('.reac-tira').forEach(x => x.remove()); });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') document.querySelectorAll('.reac-tira').forEach(x => x.remove()); });
@@ -13705,12 +13706,18 @@ async function enviaOtraVez(m){
   if (estado.status === 'review') marca('dudoso');
   else if (['expired', 'canceled', 'failed'].includes(estado.status)) marca('');
   avisaEnvioWeb('Mensaje', estado.status ? estado : { status:'submitted' });
+  if (!['queued', 'sending'].includes(estado.status)) return;
+  // Sigue en cola: se mira hasta que salga o venza, para no dejar «Enviando…» puesto.
+  const fin = await sigueEnvioWeb(estado, 130, 5000);
+  if (fin.status === 'submitted') return;
+  marca(['expired', 'canceled'].includes(fin.status) ? '' : 'dudoso');
+  avisaEnvioWeb('Mensaje', ['queued', 'sending'].includes(fin.status) ? { status:'review' } : fin);
 }
-async function sigueEnvioWeb(r){
-  for (let intento = 0; intento < 8 && ['queued', 'sending'].includes(r.status); intento++) {
-    await new Promise(s => setTimeout(s, 1500));
+async function sigueEnvioWeb(r, veces = 8, cada = 1500){
+  for (let intento = 0; intento < veces && ['queued', 'sending'].includes(r.status); intento++) {
+    await new Promise(s => setTimeout(s, cada));
     const estado = await llama({ action:'status', request_id:r.request_id }, { endpoint:endpointWeb('crmWebSend') });
-    if (!estado.ok) return { ...r, status:'review' };
+    if (!estado.ok) { if (veces > 8) continue; return { ...r, status:'review' }; }
     r = { ...estado, request_id:r.request_id };
   }
   return r;
@@ -13756,7 +13763,9 @@ function globosEnviando(conv){
     (o.conMedio
       ? !!(m.media_id || m.media_url || esBajoDemanda(m))
       : String(m.body || '').trim() === String(o.body || '').trim()))));
-  return ENVIANDO.filter(o => o.conversation_id === conv);
+  const llego = id => MSGS.some(m => m.metadata?.crm_web_request_id === id);
+  return ENVIANDO.filter(o => o.conversation_id === conv)
+    .concat((ENVIOS_WEB?.de(conv) || []).filter(e => !llego(e.id) && !(e.wamid && MSGS.some(m => m.wamid === e.wamid))).map(globoDeEnvio));
 }
 
 // A que mensaje contesta este. WhatsApp manda la cita dentro del mensaje y el puente la guarda
@@ -13868,7 +13877,7 @@ function pintaMensajes(conservaLugar = false){
       ? ' title="Leído ' + esc(leidoA.toLocaleString('es-DO', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })) + '"' : '';
     const ticks = sale ? ({
       read: ' <b class="leido"' + leidoTitulo + '>✓✓</b>', delivered: ' ✓✓', sent: ' ✓',
-      failed: ' <b class="fallo" title="' + esc(motivoNoEntregado(m, ctx)) + '">⚠ No entregado</b>',
+      failed: m.envio ? ' <b class="fallo">⚠ No salió</b>' : ' <b class="fallo" title="' + esc(motivoNoEntregado(m, ctx)) + '">⚠ No entregado</b>',
       // Todavia en la cola del puente: ni un ✓, que seria decir que ya salio.
       enviando: ' <span title="En cola, saliendo">🕓</span>',
       review: ' <b class="fallo" title="WhatsApp no confirmó el envío. Revisa el chat en el teléfono antes de repetirlo.">?</b>',
@@ -13892,16 +13901,15 @@ function pintaMensajes(conservaLugar = false){
     const eliminado = infoEliminado(m);
     const avisoElim = eliminado ? avisoDeEliminado(eliminado) : '';
     const puestas = new Map(reacciones.porMensaje.get(String(m.wamid || '')));
-    if (m.wamid && REACCIONES_PROPIAS.has(String(m.wamid))) {
-      const mia = REACCIONES_PROPIAS.get(String(m.wamid));
-      if (mia) puestas.set('Tú', mia); else puestas.delete('Tú');
-    }
+    const mia = m.wamid ? REACCIONES_PROPIAS.get(String(m.wamid)) : null;
+    if (mia?.emoji) puestas.set('Tú', mia.emoji); else if (mia) puestas.delete('Tú');
     const gestos = [...puestas];
     const pieReacciones = gestos.length ? '<div class="mreacciones">'
-      + gestos.map(([quien, emoji]) => '<span title="' + esc(quien) + '">' + esc(emoji) + '</span>').join('') + '</div>' : '';
+      + gestos.map(([quien, emoji]) => quien === 'Tú' && mia?.espera ? '<span class="espera" title="Sale sola cuando WhatsApp Web responda">' + esc(emoji) + '<i>en cola</i></span>'
+        : '<span title="' + esc(quien) + '">' + esc(emoji) + '</span>').join('') + '</div>' : '';
     if (m === citaHistorial) separa('cita-inicio', m._suelto || 'Original de la cita · historial');
     salida.push({ clave: 'm:' + idMsg, html: '<div class="globo ' + (sale ? 'sale' : 'entra') + ' ' + (primero ? 'primero' : 'seguido')
-      + (marcado ? ' marcado' : '') + (eliminado ? ' eliminado' : '') + (fallo ? ' no-llego' : '') + '"'
+      + (marcado ? ' marcado' : '') + (eliminado ? ' eliminado' : '') + (fallo || ['no_salio', 'dudoso'].includes(m.envio?.estado) ? ' no-llego' : '') + '"'
       + ' data-msg="' + esc(idMsg) + '">'
       + '<input type="checkbox" class="msel" data-msel="' + esc(idMsg) + '"' + (marcado ? ' checked' : '') + '>'
       + '<button class="gaccion" aria-label="Opciones del mensaje">⌄</button>'
@@ -13909,7 +13917,7 @@ function pintaMensajes(conservaLugar = false){
         + (redSocial(sel) ? '' : '<button type="button" data-gq="citar" title="Responder" aria-label="Responder">' + ICO_RESPONDER + '</button>')
         + (seReacciona(m) ? '<button type="button" data-gq="reaccionar" title="Reaccionar" aria-label="Reaccionar">' + ICO_REACCION + '</button>' : '') + '</span>')
       + avisoElim + autor + (m === conAnuncio ? anuncio : '') + (m.metadata?.reenviado ? '<div class="reenviado">' + ICO_REENVIADO + 'Reenviado</div>' : '') + cita + cuerpoMensaje(m) + (eliminado ? '' : botonFotoEstado(m))
-      + '<span class="pie-globo">' + destacadoTag + editado + (conFecha ? esc(horaCorta(d)) : '') + ticks + '</span>' + (fallo && !eliminado ? pieNoEntregado(m, MSGS, ctx, esc, OTRA_VEZ.get(m._id)) : '') + pieReacciones
+      + '<span class="pie-globo">' + destacadoTag + editado + (conFecha ? esc(horaCorta(d)) : '') + ticks + '</span>' + (fallo && !eliminado ? pieNoEntregado(m, MSGS, ctx, esc, OTRA_VEZ.get(m._id)) : '') + (m.envio ? pieEnvio(m.envio, esc) : '') + pieReacciones
       + '</div>' });
     if (m === citaHistorial) separa('cita-fin', 'Fin del mensaje del historial');
     return salida;

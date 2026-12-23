@@ -146,11 +146,17 @@ test('si la consulta falla o la línea está caída, se vuelve a preguntar y los
   await m.vence(); assert.equal(m.reacciona(), false); await m.vence(); assert.equal(m.reacciona(), true);
   assert.equal(await m.vence(), false, 'con la respuesta buena se deja de preguntar'); assert.equal(m.pedidas.length, 3);
 });
-test('se pregunta pocas veces, no con otro canal abierto, y al reconectar se empieza de nuevo', async () => {
-  const m = medios([]); await m.revisa(); let n = 0; while (await m.vence()) assert.ok(++n < 10);
-  assert.equal(m.pedidas.length, 5); assert.ok(m.relojes.reduce((s, r) => s + r.ms, 0) > 5 * 60000, 'pasa del margen con que se da por caída la línea'); await m.reconecta(); assert.equal(m.pedidas.length, 6); assert.ok(m.relojes.at(-1).vivo);
+test('se pregunta espaciado y sin rendirse, no con otro canal abierto, y al reconectar se empieza de nuevo', async () => {
+  const m = medios([]); await m.revisa(); for (let n = 0; n < 9; n++) assert.ok(await m.vence());
+  assert.equal(m.pedidas.length, 10); assert.equal(m.relojes.at(-1).ms, 60000, 'una vez por minuto');
+  while (m.pedidas.length > 5) m.pedidas.pop(); await m.reconecta(); assert.equal(m.pedidas.length, 6); assert.ok(m.relojes.at(-1).vivo);
   m.ctx.sel = { _id:'c2', source:'instagram' }; await m.vence(); await m.reconecta(); assert.equal(m.pedidas.length, 6);
   m.ctx.sel = null; await m.reconecta(); assert.equal(m.pedidas.length, 6);
+});
+test('un fallo pasajero no borra lo que ya se sabía, y la pausa se vuelve a mirar', async () => {
+  const m = medios([SI, { ok:false, status:503 }, { ...SI, line:'pausa', message_actions:{ reactions:false } }, { ...SI, line:'ok' }]);
+  await m.revisa(); await m.revisa(); assert.equal(m.reacciona(), true); await m.vence(); assert.equal(m.reacciona(), false);
+  await m.vence(); assert.equal(m.reacciona(), true, 'vuelve solo'); assert.equal(await m.vence(), false);
 });
 test('una respuesta atrasada no pisa a la nueva', async () => {
   let suelta; const m = medios([new Promise(r => { suelta = r; }), SI]);
@@ -208,7 +214,7 @@ before(async () => {
     + '<body><div id="marco" style="position:fixed;left:0;top:0;width:375px;height:640px;overflow:hidden;display:flex;flex-direction:column"><div class="mensajes" id="mensajes" style="flex:1;overflow-y:auto">'
     + globo('a', 'entra', 'Sí') + globo('b', 'sale', 'Ok') + '<div style="height:700px;flex:none"></div>' + globo('c', 'entra', 'Vale') + globo('d', 'sale', 'Un mensaje ficticio bastante más largo para que el globo ocupe casi todo el ancho disponible.') + '</div></div><pre id="medidas" hidden></pre><script type="module">'
     + 'const sel = {}, MSGS = [], CRM_WEB_RECUPERADO = true, ACCIONES_MENSAJE_WEB = { reactions:true, own_messages:true }, REACCIONES = ' + html.match(/const REACCIONES = (\[[^\]]*\])/)[1] + ';'
-    + 'const $ = id => document.getElementById(id), esc = t => t, seReacciona = () => true, canalDe = () => "whatsapp_qr", infoEliminado = () => null, redSocial = () => null, reaccionesDelHilo = () => ({ porMensaje:new Map() });'
+    + 'const $ = id => document.getElementById(id), esc = t => t, seReacciona = () => true, porQueNoReacciona = () => "", REACCIONES_PROPIAS = new Map(), canalDe = () => "whatsapp_qr", infoEliminado = () => null, redSocial = () => null, reaccionesDelHilo = () => ({ porMensaje:new Map() });'
     + reaccion + 'function abreMenu(m, globo){' + menu + 'return menu;}'
     + anota(async function () {
       await document.fonts.ready;

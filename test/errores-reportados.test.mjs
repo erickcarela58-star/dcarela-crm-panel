@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
+import { citaParaEnvio, creaEnvios } from '../envios-web.mjs';
 
 const lee = nombre => readFileSync(new URL('../' + nombre, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const html = lee('index.html');
@@ -210,19 +211,20 @@ test('el aviso de reserva no dice «no salió» si el relevo perdió o no esper�
 
 /* ---- Envío manual con el servidor apagado -------------------------------- */
 async function envioManual(respuesta) {
-  const els = { texto: nodo({ value: 'Hola, con gusto' }), btnEnviar: nodo(), waManualEstado: nodo(), waRevision: null };
-  const pedidos = [], avisos = [], guardado = new Map();
+  const els = { texto: nodo({ value: 'Hola, con gusto' }), btnEnviar: nodo(), waManualEstado: nodo() };
+  const pedidos = [], avisos = [], guardado = new Map(), relojes = [];
   const ctx = contexto({
     $: id => els[id], auth: { currentUser: { uid: 'u1' } }, CFG: { firebaseFunctionsBase: 'https://example.test' }, ENVIANDO: [], COLA: [], citando: null,
     sessionStorage: { getItem: k => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v), removeItem: k => guardado.delete(k) },
     crypto: { randomUUID: () => 'envio-1' }, avisa: (t, d) => avisos.push(t + ': ' + d), pintaMensajes: () => {}, ajustaCajaTexto: () => {},
-    cancelaCita: () => {}, apuntaEnviando: o => o, pintaBotonesMediosWeb: () => {}, revisaMediosWeb: async () => {}, sucursalEnConsulta: () => false,
+    cancelaCita: () => {}, sel: { id: 'c1' }, navigator: { onLine: true }, endpointWeb: x => x, citaParaEnvio, nombreDe: () => '', buscaConv: () => ({}),
+    creaEnvios: o => creaEnvios({ ...o, nuevoId: () => 'envio-1', pausa: f => { relojes.push(f); return relojes.length; } }), pintaBotonesMediosWeb: () => {}, revisaMediosWeb: async () => {}, sucursalEnConsulta: () => false,
     NEGOCIO: 'dcarela', setTimeout: f => { f(); }, llama: async cuerpo => { pedidos.push(cuerpo.action); return respuesta(cuerpo); },
-  }, fn('noSalioDelTodo') + '\n' + fn('cableaEnvioManualWeb'));
+  }, fn('noSalioDelTodo') + '\n' + html.slice(html.indexOf('let ENVIOS_WEB = null'), html.indexOf('// La confirmación de una cita usa el mismo despacho durable')));
   ctx.cableaEnvioManualWeb({ id: 'c1' });
   await els.btnEnviar.onclick();
-  await new Promise(r => setImmediate(r));
-  return { els, pedidos, avisos, guardado };
+  for (let i = 0; i < 4; i++) { for (let j = 0; j < 9; j++) await new Promise(r => setImmediate(r)); relojes.splice(0).forEach(f => f()); }
+  return { els, pedidos, avisos, guardado, envios: ctx.enviosWeb().de('c1') };
 }
 
 test('con el servidor apagado el texto vuelve al cuadro enseguida y el chat no queda bloqueado', async () => {
@@ -236,13 +238,14 @@ test('con el servidor apagado el texto vuelve al cuadro enseguida y el chat no q
   }
 });
 
-test('si no se sabe si llegó, se sigue comprobando antes de devolver el texto', async () => {
+test('si no se sabe si llegó, se sigue comprobando y se puede escribir otra cosa', async () => {
   const r = await envioManual(c => c.action === 'send'
     ? { ok: false, status: 503, code: 'local_server_disconnected', outcomeUnknown: true, error: 'x' }
     : { ok: false, status: 503, error: 'x' });
   assert.ok(r.pedidos.filter(a => a === 'status').length > 1);
   assert.equal(r.els.texto.value, '');
-  assert.equal(r.els.btnEnviar.disabled, true);
+  assert.equal(r.els.btnEnviar.disabled, false);
+  assert.deepEqual([r.envios.length, r.envios[0].estado, r.pedidos.filter(a => a === 'send').length], [1, 'comprobando', 1]);
 });
 
 test('los avisos automáticos por WhatsApp Web no quedan «en revisión» si nunca salieron', async () => {
