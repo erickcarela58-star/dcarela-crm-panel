@@ -178,6 +178,8 @@
 /* En una columna estrecha la foto no se sale del globo. */
 /* Sin %: con % el globo se ensancha hasta el tamaño original de la foto y deja una franja vacía al lado. */
 .globo .mmedia{max-width:min(250px,60cqi)}
+/* El globo de una foto mide lo que la foto: con un pie largo se estiraba con el texto y quedaba un hueco en blanco al lado. */
+.globo:has(.mmedia){width:min-content;min-width:min(220px,60cqi)}
 /* Respuestas rápidas al escribir «:», «/» o «:/» */
 .atajos-rapidas{position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:41;max-height:min(340px,46vh);overflow:auto;padding:6px;border-radius:10px;background:var(--panel);box-shadow:var(--sombra),0 0 0 1px var(--line)}
 .atajos-rapidas button{display:block;width:100%;min-height:44px;padding:7px 10px;border-radius:6px;text-align:left;color:var(--fg)}
@@ -186,3 +188,46 @@
 .atajos-rapidas [aria-selected=true],.atajos-rapidas button:hover{background:var(--hover)}
 .atajos-rapidas .pie{margin-top:4px;border-top:1px solid var(--line);border-radius:0 0 6px 6px;font-size:13px;color:var(--mut)}
 .atajos-rapidas p{margin:0;padding:10px;font-size:13px;color:var(--mut)}
+
+/* --- Lo que no llegó: se dice en el globo, en la lista y en la cita, con lo que se puede hacer --- */
+.globo.no-llego{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bad) 55%,transparent)!important}
+.sinllegar{clear:both;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;padding-top:7px;border-top:1px solid color-mix(in srgb,var(--bad) 28%,transparent);white-space:normal;font-size:13px;line-height:1.35;color:var(--fg)}
+.sinllegar span{flex:1 1 180px}
+.sinllegar button{flex:none;min-height:34px;padding:0 13px;border-radius:999px;background:var(--ink);color:var(--on-ink);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.sinllegar button:disabled{opacity:.6;cursor:progress}
+.sinllegar.resuelto{color:var(--mut)}
+.chat .prev .marca-fallo{font-weight:600;color:var(--bad)}
+.chip.aviso-llego{background:color-mix(in srgb,var(--ok) 13%,transparent);color:var(--ok)}
+.chip.aviso-espera{background:var(--hover);color:var(--mut)}
+.agn>[class*=aviso-]{display:block;width:fit-content;margin-top:4px;white-space:nowrap}
+button.chip.aviso-fallo{border:0;cursor:pointer;font-family:inherit;text-decoration:underline;text-underline-offset:2px}
+.sinllegar-texto{max-height:120px;overflow:auto;margin:0 0 14px;padding:9px 12px;border-left:3px solid var(--line2);background:var(--hover);white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px}
+.agcanales.salidas{grid-template-columns:1fr;gap:9px;margin-bottom:14px}
+.agcanal.salida{min-height:64px;padding:12px 16px;text-decoration:none}
+.globo.no-llego .pie-globo{margin-bottom:5px}
+
+/* --- Buscar: primero quién coincide por nombre, debajo lo que dicen los mensajes. Cada parte con su propio desplazamiento --- */
+.lista.buscando .chats{flex:0 1 auto;max-height:46%}
+.resbusca{flex:1 1 0;min-height:0;overflow-y:auto;border-top:1px solid var(--line);transition:opacity .15s}
+.resbusca[hidden]{display:none}
+.resbusca[aria-busy=true]{opacity:.6}
+.resbusca button{border:0;background:transparent;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.resbusca .btn-linea{border:1px solid var(--line2)}
+.rescab{position:sticky;top:0;z-index:1;padding:9px 14px;background:var(--bg);border-bottom:1px solid var(--line);font-size:12.5px;color:var(--mut)}
+.resvacio{padding:14px;font-size:13px;color:var(--mut)}
+.resgrupo{border-bottom:1px solid var(--line);padding-bottom:5px}
+.resquien{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;font-size:14px;font-weight:600}
+.resgrupo>.resquien{padding:10px 14px 4px;font-weight:600;font-size:14px}
+.resquien>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.resquien i,.resmsg i{flex:none;font-style:normal;font-weight:400;font-size:12px;color:var(--mut)}
+.resquien em{margin-left:7px;font-style:normal;font-weight:500;font-size:12px;color:var(--mut)}
+.resfila{display:block;width:100%;padding:9px 14px}
+.resfila:not(.resmsg){border-bottom:1px solid var(--line)}
+.resfila:hover,.resgrupo>.resquien:hover{background:var(--hover)}
+.restexto{display:block;margin-top:2px;font-size:13px;line-height:1.4;color:var(--mut)}
+.resfila.resmsg{display:flex;align-items:baseline;gap:10px;padding:6px 14px}
+.resmsg .restexto{flex:1;min-width:0;margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;color:var(--fg)}
+.resmsg .restexto b{font-weight:500;color:var(--mut)}
+.resbusca mark{padding:0 1px;border-radius:3px;background:rgba(255,196,64,.45);color:inherit}
+.resbusca .resmas{display:block;padding:6px 14px 9px;font-size:13px;font-weight:600;color:var(--enlace)}
+@media (max-width:700px){.resfila.resmsg,.resbusca .resmas,.sinllegar button{min-height:44px}}

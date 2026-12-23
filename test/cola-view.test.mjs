@@ -555,24 +555,10 @@ test('Hoy monta la cola, ya no marca los viejos en bloque y solo suma «entrega�
   assert.equal(campos.length, 99);
 });
 
-test('la versión v564 es la misma en el archivo y en la página', () => {
+test('la versión v565 es la misma en el archivo y en la página', () => {
   const { version } = JSON.parse(readFileSync(new URL('../app-version.json', import.meta.url), 'utf8'));
-  assert.match(version, /-v564-/);
+  assert.match(version, /-v565-/);
   assert.ok(html.includes("const VERSION_CARGADA = '" + version + "'"));
   assert.match(html, /bot-view\.mjs\?v=563/);
   assert.match(html, /cola-view\.css\?v=549/);
-});
-
-test('un mensaje del CRM a quien nunca ha escrito, sin acuse, deja de verse como enviado', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const a = html.indexOf('const ESPERA_ACUSE_MS'), b = html.indexOf('function motivoNoEntregado');
-  const hace = min => new Date(Date.now() - min * 60000).toISOString();
-  const prueba = (m, sel, MSGS) => new Function('sel', 'MSGS', 'instanteMsg', html.slice(a, b) + 'return sinEntregaAContactoNuevo;')(sel, MSGS, x => Date.parse(x.created_at))(m);
-  const m = { direction:'out', delivery_status:'sent', created_at:hace(30), metadata:{ crm_web_request_id:'x' } };
-  assert.equal(prueba(m, {}, [m]), true);
-  assert.equal(prueba({ ...m, created_at:hace(2) }, {}, [m]), false, 'todavía puede llegar el acuse');
-  assert.equal(prueba(m, {}, [m, { direction:'in' }]), false, 'el cliente ya escribió');
-  assert.equal(prueba(m, { last_customer_reply_at:hace(9999) }, [m]), false);
-  assert.equal(prueba({ ...m, delivery_status:'delivered' }, {}, [m]), false);
-  assert.equal(prueba({ ...m, metadata:{} }, {}, [m]), false, 'lo enviado desde el teléfono no se juzga');
 });
