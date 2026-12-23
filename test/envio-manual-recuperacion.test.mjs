@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {citaParaEnvio,creaEnvios} from '../envios-web.mjs';
-import {creaPendientes,MOTIVOS_SERVIDOR} from '../reintentos-chat.mjs';
+import {creaPendientes,esAnterior,MOTIVOS_SERVIDOR} from '../reintentos-chat.mjs';
 
 const respira=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setImmediate(r));};
 for(const file of ['index.html','v2.html']){
@@ -27,7 +27,7 @@ for(const file of ['index.html','v2.html']){
       avisa:(title,message)=>notices.push(title+': '+(message||'')),pintaMensajes(){},pintaCola(){},recalculaCola:async()=>{},indiceConPie:l=>l.length?0:-1,
       pintaBotonesMediosWeb(){},revisaMediosWeb(){},nombreDe:()=>'Otro Cliente',buscaConv:()=>({}),confirmaAqui:async()=>confirma,resumenDeEnvios:()=>'',
       apuntaEnviando:g=>context.ENVIANDO.push({created_at:new Date().toISOString(),...g}),enviaAdjuntoWeb:medio,citaParaEnvio,
-      creaEnvios:o=>creaEnvios({...o,nuevoId:()=>'nuevo-'+(++n),pausa:(f,ms)=>{relojes.push({f,ms});return relojes.length;}}),creaPendientes:o=>creaPendientes({...o,pausa:()=>1,borra(){}}),MOTIVOS_SERVIDOR,
+      creaEnvios:o=>creaEnvios({...o,nuevoId:()=>'nuevo-'+(++n),pausa:(f,ms)=>{relojes.push({f,ms});return relojes.length;}}),creaPendientes:o=>creaPendientes({...o,pausa:()=>1,borra(){}}),esAnterior,MOTIVOS_SERVIDOR,
       // Hace de servidor anterior, que no conoce «pending» ni «retry».
       llama:async body=>{if(['pending','retry'].includes(body.action))return {ok:false,status:400};calls.push(body);return reply(body);},setTimeout:f=>f(),
     });

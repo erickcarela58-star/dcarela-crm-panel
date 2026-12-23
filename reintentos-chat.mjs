@@ -1,6 +1,6 @@
 // Lo que no salió y el servidor intenta otra vez solo. Quien decide y envía es el servidor (crm-web-reintentos.cjs): aquí se enseña lo que
 // tiene pendiente cada chat, lo haya escrito quien lo haya escrito y aunque se cerrara el navegador, con «Enviar ahora» y «Cancelar».
-const CADA_MS = 15000;
+const CADA_MS = 15000, OTRA_OPORTUNIDAD_MS = 10 * 60000;
 const TIPO = { image:'image', video:'video', audio:'audio', voice:'voice', document:'file' };
 const NOMBRE = { image:'Foto', video:'Video', audio:'Audio', voice:'Nota de voz', document:'Archivo' };
 const horaCorta = ms => new Date(ms).toLocaleTimeString('es-DO', { hour:'numeric', minute:'2-digit' });
@@ -47,31 +47,44 @@ export function pieReaccion(o, esc, opciones){
     : '<div class="enespera fallo"><span>' + cual + ' no salió.</span>' + boton('ya', id, 'Enviar otra vez') + boton('cancela', id, 'Quitar') + '</div>';
 }
 
+/** Lo contesta así quien todavía no conoce la pregunta: el servidor (400) o la entrada, que a lo que no conoce dice 503 «migration_in_progress». */
+export const esAnterior = r => Number(r?.status) === 400 || r?.code === 'migration_in_progress' || r?.error === 'migration_in_progress';
+
 /** `llama` pide al servidor; `abierto` dice qué chat se está viendo: solo ese se vuelve a preguntar, y solo mientras le quede algo. */
-export function creaPendientes({ llama, abierto, cambia = () => {}, pausa = setTimeout, borra = clearTimeout }){
-  const porChat = new Map(); let reloj = 0, noSabe = false, turno = 0;
+export function creaPendientes({ llama, abierto, cambia = () => {}, pausa = setTimeout, borra = clearTimeout, ahora = Date.now }){
+  const porChat = new Map(), turnos = new Map(); let reloj = 0, noAntesDe = 0;
   const vacio = { mensajes:[], reacciones:[] }, lista = conv => porChat.get(String(conv)) || vacio;
+  const tiene = (conv, id) => [...lista(conv).mensajes.map(e => e.id), ...lista(conv).reacciones.map(o => o.request_id)].includes(id);
+  /** true = la lista ya es la de ahora. Cada chat lleva su turno: lo que termina en uno no descarta lo que viene para otro. */
   async function carga(conv){
-    conv = String(conv); if (noSabe) return;
-    const mio = ++turno; let r;
+    conv = String(conv); if (ahora() < noAntesDe) return false;
+    const mio = (turnos.get(conv) || 0) + 1; turnos.set(conv, mio); let r;
     try { r = await llama({ action:'pending', conversation_id:conv }); } catch { r = { ok:false }; }
-    // Un servidor o una entrada anteriores no conocen esta pregunta: no se repite.
-    if (r?.status === 400) { noSabe = true; return; }
-    if (r?.ok && mio === turno) {
+    if (esAnterior(r)) { noAntesDe = ahora() + OTRA_OPORTUNIDAD_MS; return false; }
+    if (mio !== turnos.get(conv)) return false;
+    if (r?.ok) {
       const nuevo = { mensajes:(r.mensajes || []).filter(m => !RETIRADOS.has(m.reason)).map(m => envioDePendiente(m, conv)), reacciones:r.reacciones || [] };
       const antes = JSON.stringify(lista(conv));
       if (nuevo.mensajes.length || nuevo.reacciones.length) porChat.set(conv, nuevo); else porChat.delete(conv);
       if (antes !== JSON.stringify(lista(conv))) cambia(conv);
     }
-    if (mio === turno) programa(conv);
+    // Sin permiso o sin ese chat, insistir no cambia nada.
+    programa(conv, !r?.ok && ![401, 403, 404].includes(Number(r?.status)));
+    return !!r?.ok;
   }
-  function programa(conv){
+  function programa(conv, fallo){
+    if (String(abierto() || '') !== conv) return;
     borra(reloj); reloj = 0;
-    const l = lista(conv), espera = l.mensajes.some(e => e.estado !== 'no_salio') || l.reacciones.some(o => ['queued', 'sending'].includes(o.status));
-    if (espera && String(abierto() || '') === conv) reloj = pausa(() => { reloj = 0; if (String(abierto() || '') === conv) void carga(conv); }, CADA_MS);
+    const l = lista(conv), espera = fallo || l.mensajes.some(e => e.estado !== 'no_salio') || l.reacciones.some(o => ['queued', 'sending'].includes(o.status));
+    if (espera) reloj = pausa(() => { reloj = 0; if (String(abierto() || '') === conv) void carga(conv); }, CADA_MS);
+  }
+  /** `quita` retira lo que se veía desde este navegador, pero solo cuando la lista ya está al día: nunca se queda la persona sin ver su mensaje. */
+  async function releva(conv, quita){
+    for (let i = 0; i < 40 && !await carga(conv); i++) await new Promise(listo => pausa(listo, CADA_MS));
+    quita();
   }
   return {
-    carga,
+    carga, tiene, releva,
     mensajes: conv => lista(conv).mensajes,
     reaccion: (conv, mensaje) => lista(conv).reacciones.find(o => o.message_id === String(mensaje)) || null,
     /** 'now' | 'cancel' sobre la misma solicitud: el servidor nunca crea otra. */

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { citaParaEnvio, creaEnvios } from '../envios-web.mjs';
-import { creaPendientes, MOTIVOS_SERVIDOR } from '../reintentos-chat.mjs';
+import { creaPendientes, esAnterior, textoReintento, MOTIVOS_SERVIDOR } from '../reintentos-chat.mjs';
 
 const lee = nombre => readFileSync(new URL('../' + nombre, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const html = lee('index.html');
@@ -202,12 +202,15 @@ test('el relevo que no espera la respuesta de SERVICIOS se explica en español y
 });
 
 test('el aviso de reserva no dice «no salió» si el relevo perdió o no esperó la respuesta', () => {
-  const titulos = [];
-  const ctx = contexto({ avisa: t => titulos.push(t), traduceErrorMeta: e => e }, fn('envioDudoso') + '\n' + fn('informaAvisoDeReserva'));
+  const titulos = [], detalles = [];
+  const ctx = contexto({ avisa: (t, d) => { titulos.push(t); detalles.push(d); }, textoReintento, traduceErrorMeta: e => e }, fn('envioDudoso') + '\n' + fn('informaAvisoDeReserva'));
   for (const code of ['local_server_timeout', 'local_server_disconnected'])
     ctx.informaAvisoDeReserva({ ok: false, code, outcomeUnknown: true, error: 'x' });
   ctx.informaAvisoDeReserva({ ok: false, code: 'local_server_unavailable', outcomeUnknown: false, error: 'x' });
   assert.deepEqual(titulos, ['La cita se guardó; aviso sin confirmar', 'La cita se guardó; aviso sin confirmar', 'La cita se guardó; el aviso no salió']);
+  // Si el servidor lo va a intentar otra vez, se dice: así nadie lo escribe de nuevo a mano.
+  ctx.informaAvisoDeReserva({ ok: true, status: 'queued', reintento: { intento: 2, at: '2026-12-23T22:10:00.000Z', hasta: '2026-12-24T00:00:00.000Z' } });
+  assert.equal(titulos.at(-1), 'La cita se guardó; el aviso todavía no sale'); assert.match(detalles.at(-1), /Se reintenta solo.*intento 2.*No lo repita/);
 });
 
 /* ---- Envío manual con el servidor apagado -------------------------------- */
@@ -219,7 +222,7 @@ async function envioManual(respuesta) {
     sessionStorage: { getItem: k => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v), removeItem: k => guardado.delete(k) },
     crypto: { randomUUID: () => 'envio-1' }, avisa: (t, d) => avisos.push(t + ': ' + d), pintaMensajes: () => {}, ajustaCajaTexto: () => {},
     cancelaCita: () => {}, sel: { id: 'c1' }, navigator: { onLine: true }, endpointWeb: x => x, citaParaEnvio, nombreDe: () => '', buscaConv: () => ({}),
-    creaEnvios: o => creaEnvios({ ...o, nuevoId: () => 'envio-1', pausa: f => { relojes.push(f); return relojes.length; } }), creaPendientes, MOTIVOS_SERVIDOR, pintaBotonesMediosWeb: () => {}, revisaMediosWeb: async () => {}, sucursalEnConsulta: () => false,
+    creaEnvios: o => creaEnvios({ ...o, nuevoId: () => 'envio-1', pausa: f => { relojes.push(f); return relojes.length; } }), creaPendientes, esAnterior, MOTIVOS_SERVIDOR, pintaBotonesMediosWeb: () => {}, revisaMediosWeb: async () => {}, sucursalEnConsulta: () => false,
     NEGOCIO: 'dcarela', setTimeout: f => { f(); }, llama: async cuerpo => { if (cuerpo.action === 'pending') return { ok: false, status: 400 }; pedidos.push(cuerpo.action); return respuesta(cuerpo); },
   }, fn('noSalioDelTodo') + '\n' + html.slice(html.indexOf('let ENVIOS_WEB = null'), html.indexOf('// La confirmación de una cita usa el mismo despacho durable')));
   ctx.cableaEnvioManualWeb({ id: 'c1' });

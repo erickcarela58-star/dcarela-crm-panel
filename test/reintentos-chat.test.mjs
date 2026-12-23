@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { creaEnvios, globoDeEnvio, pieEnvio } from '../envios-web.mjs';
-import { creaPendientes, envioDePendiente, pieReaccion, textoReintento } from '../reintentos-chat.mjs';
+import { creaPendientes, envioDePendiente, esAnterior, pieReaccion, textoReintento } from '../reintentos-chat.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
 const respira = async () => { for (let i = 0; i < 12; i++) await new Promise(s => setImmediate(s)); };
@@ -46,8 +46,8 @@ test('la reacción que espera o que no salió se dice bajo su mensaje', () => {
 });
 
 function banco(contesta){
-  const b = { pedidos:[], relojes:[], abierto:'c1', cambios:0 };
-  b.p = creaPendientes({ llama:async c => { b.pedidos.push(c); return contesta(c, b); }, abierto:() => b.abierto, cambia:() => b.cambios++,
+  const b = { pedidos:[], relojes:[], abierto:'c1', cambios:0, hora:0 };
+  b.p = creaPendientes({ llama:async c => { b.pedidos.push(c); return contesta(c, b); }, abierto:() => b.abierto, ahora:() => b.hora, cambia:() => b.cambios++,
     pausa:f => { b.relojes.push(f); return b.relojes.length; }, borra:() => { b.relojes = []; } });
   b.pasa = async () => { b.relojes.splice(0).forEach(f => f()); await respira(); };
   return b;
@@ -59,8 +59,23 @@ test('se pregunta al abrir y solo mientras quede algo en el chat que se está vi
   mensajes = []; await b.pasa(); assert.equal(b.p.mensajes('c1').length, 0); assert.equal(b.relojes.length, 0);
   mensajes = [fila()]; await b.p.carga('c1'); b.abierto = 'c2'; await b.pasa(); assert.equal(b.pedidos.length, 4, 'al irse a otro chat no se pregunta más');
 });
-test('un servidor anterior no la conoce: se pregunta una vez y no más', async () => {
-  const b = banco(() => ({ ok:false, status:400 })); await b.p.carga('c1'); await b.p.carga('c1'); assert.equal(b.pedidos.length, 1);
+test('un servidor anterior no la conoce: se le deja en paz un rato, no para siempre', async () => {
+  const b = banco(() => ({ ok:false, status:400 })); await b.p.carga('c1'); await b.p.carga('c1'); assert.equal(b.pedidos.length, 1); assert.equal(b.relojes.length, 0);
+  b.hora += 11 * 60000; await b.p.carga('c1'); assert.equal(b.pedidos.length, 2, 'pudo actualizarse mientras tanto');
+});
+test('lo que termina en otro chat no apaga ni descarta lo del que se está viendo', async () => {
+  let suelta; const b = banco(c => c.conversation_id === 'A' ? { ok:true, mensajes:[], reacciones:[] } : { ok:true, mensajes:[fila()], reacciones:[] });
+  b.abierto = 'B'; await b.p.carga('B'); assert.equal(b.relojes.length, 1);
+  await b.p.carga('A'); assert.equal(b.relojes.length, 1, 'B se sigue mirando'); await b.pasa(); assert.equal(b.pedidos.at(-1).conversation_id, 'B');
+  const c = banco(x => x.conversation_id === 'A' ? { ok:true, mensajes:[], reacciones:[] } : new Promise(s => { suelta = s; }));
+  c.abierto = 'B'; const deB = c.p.carga('B'); await c.p.carga('A'); suelta({ ok:true, mensajes:[fila()], reacciones:[] }); await deB;
+  assert.equal(c.p.mensajes('B').length, 1, 'la respuesta de B, que venía en camino, vale'); assert.equal(c.relojes.length, 1);
+});
+test('si falla la primera pregunta se vuelve a intentar, y dice qué trae para no quitar un globo sin tener otro', async () => {
+  let r = { ok:false, status:503 }; const b = banco(() => r);
+  await b.p.carga('c1'); assert.equal(b.p.tiene('c1', 'r1'), false); assert.equal(b.relojes.length, 1);
+  r = { ok:true, mensajes:[fila()], reacciones:[{ request_id:'x1', message_id:'m1', status:'queued', reintento:R }] }; await b.pasa();
+  assert.equal(b.p.tiene('c1', 'r1'), true); assert.equal(b.p.tiene('c1', 'x1'), true);
 });
 test('un corte no borra lo que se veía, y lo cancelado o repetido no se enseña', async () => {
   let r = { ok:true, mensajes:[fila(), fila({ request_id:'r2', status:'canceled', reason:'cancelado' })], reacciones:[] }; const b = banco(() => r);
@@ -78,6 +93,12 @@ test('lo que se escribió aquí pasa a reintentarse sin mandarse otra vez, y si 
 });
 test('los botones del chat actúan sobre la misma solicitud; con un servidor anterior se escribe de nuevo', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), i = html.indexOf('async function tocaEnvioWeb'), f = html.slice(i, html.indexOf('\n}', i));
-  assert.match(f, /PENDIENTES_WEB\.opera\(id, seguir \? 'now' : 'cancel'\)/); assert.match(f, /r\.status\) === 400 && mio/);
+  assert.match(f, /PENDIENTES_WEB\.opera\(id, seguir \? 'now' : 'cancel'\)/); assert.match(f, /esAnterior\(r\) && mio/);
+  assert.equal(esAnterior({ ok:false, status:503, code:'migration_in_progress' }), true); assert.equal(esAnterior({ ok:false, status:503 }), false);
   assert.equal(html, readFileSync(new URL('../v2.html', import.meta.url), 'utf8'));
+});
+test('un globo de aquí se retira solo cuando la lista del servidor ya está al día', async () => {
+  let r = { ok:false, status:503 }, quitado = 0; const b = banco(() => r); void b.p.releva('c1', () => quitado++); await respira();
+  assert.equal(quitado, 0); r = { ok:true, mensajes:[fila()], reacciones:[] }; await b.pasa(); await b.pasa();
+  assert.equal(quitado, 1); assert.equal(b.p.tiene('c1', 'r1'), true);
 });

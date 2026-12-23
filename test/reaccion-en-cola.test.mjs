@@ -10,7 +10,7 @@ function mundo(contesta, { linea = 'ok', admite = true } = {}) {
   const x = { pedidos:[], avisos:[], pausas:[], hora:0, reconecta:0 }; let n = 0;
   const f = new Function('x', 'llama', 'crypto', 'setTimeout', 'Date', 'avisa', 'reconectaMediosWeb', 'LINEA_WEB', 'ACCIONES_MENSAJE_WEB',
     "const CRM_WEB_RECUPERADO = true, sel = {}, esOficial = () => false, canalDe = () => 'whatsapp_qr', endpointWeb = v => v, pintaMensajes = () => { x.pintadas = (x.pintadas || 0) + 1; }, REACCION_OFICIAL = null, MSGS = [], document = { querySelectorAll:() => [] };"
-    + corta('// Una reacción espera en el servidor', 'const trazoMsg') + corta('function seReacciona(m){', '// Lo que se acaba de pulsar') + 'const REACCIONES_PROPIAS = new Map(), PENDIENTES_WEB = { carga:async () => { x.cargas = (x.cargas || 0) + 1; } };'
+    + corta('// Una reacción espera en el servidor', 'const trazoMsg') + corta('function seReacciona(m){', '// Lo que se acaba de pulsar') + 'const REACCIONES_PROPIAS = new Map(), PENDIENTES_WEB = { carga:async () => true, releva:async (conv, quita) => { x.relevos = [...(x.relevos || []), quita]; } };'
     + corta('function abreReaccion(m, globo){', "document.addEventListener('click', ev => { if (!ev.target.closest('.reac-tira")
     + 'return { manda:mandaReaccion, abre:abreReaccion, se:seReacciona, puestas:REACCIONES_PROPIAS };')(x,
     async c => { x.pedidos.push(c); return contesta(c, x); }, { randomUUID:() => 'r' + (++n) }, (g, ms) => { x.pausas.push({ g, ms }); return 1; }, { now:() => x.hora },
@@ -56,5 +56,6 @@ test('el botón está siempre; en pausa se explica al pulsarlo y se vuelve a com
 test('si no salió y el servidor la reintenta, deja de seguirse aquí: la enseña la lista del servidor, sin aviso de fallo', async () => {
   const x = mundo(c => ({ ok:true, status:'queued', ...(c.action === 'react' ? {} : { reintento:{ intento:2, at:'2026-12-23T22:10:00.000Z', hasta:'2026-12-24T01:00:00.000Z' } }) }));
   void x.manda(M, '👍'); await respira(); await x.pasa(1500); await x.pasa(1500);
-  assert.equal(x.cargas, 1); assert.equal(x.puestas.size, 0); assert.equal(x.avisos.length, 0); assert.equal(x.pausas.length, 0, 'ya no pregunta');
+  assert.equal(x.relevos.length, 1); assert.equal(x.puestas.get('W1').espera, true, 'se sigue viendo «en cola» hasta que la lista la traiga');
+  x.relevos[0](); assert.equal(x.puestas.size, 0); assert.equal(x.avisos.length, 0); assert.equal(x.pausas.length, 0, 'ya no pregunta');
 });
