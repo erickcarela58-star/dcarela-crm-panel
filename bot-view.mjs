@@ -1,7 +1,7 @@
 // Empleado digital. «Trabajo» son sus propuestas (empleado-view); «Atención» es el bot: una tarjeta por
 // línea, quién espera a una persona y qué contestó.
 import { createEmpleado } from './empleado-view.mjs?v=562';
-import { createSesiones } from './sesiones-trabajo-view.mjs?v=563';
+import { createSesiones } from './sesiones-trabajo-view.mjs?v=565';
 const LINEAS = Object.freeze({
   oficial: { titulo:'WhatsApp oficial', vive:'Vive en Cloudflare: atiende aunque las PC estén apagadas.' },
   web: { titulo:'WhatsApp Web', vive:'Necesita la PC SERVICIOS y la PC ERICK encendidas.' },
@@ -93,11 +93,11 @@ export function pintaSeguimiento(seg, esc) {
     + (seg.pendientes.length ? '<ul>' + seg.pendientes.map(fila).join('') + '</ul>' : '<p class="bot-vacio">No hay ninguno programado.</p>') + '</section>';
 }
 
-export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abreChat, visible, alCambiar, irA }) {
+export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abreChat, visible, alCambiar, irA, abreEditor }) {
   let raiz = null, datos = null, seg = null, turno = 0, parte = 'sesiones', conTrabajo = true, conSesiones = true;
   const empleado = createEmpleado({ alCambiar, esc, llama, avisa, confirma, abreChat, visible: () => visible() && parte === 'trabajo', sinPermiso: () => { conTrabajo = false; muestra('atencion'); } });
   // Con un servidor que todavía no las tiene, la pestaña no sale y todo sigue como antes.
-  const sesiones = createSesiones({ alCambiar, esc, llama, avisa, confirma, abreChat, irA, visible: () => visible() && parte === 'sesiones', sinServidor: () => { conSesiones = false; if (parte === 'sesiones') muestra('trabajo'); } });
+  const sesiones = createSesiones({ alCambiar, abreEditor, esc, llama, avisa, confirma, abreChat, irA, visible: () => visible() && parte === 'sesiones', sinServidor: () => { conSesiones = false; if (parte === 'sesiones') muestra('trabajo'); } });
   function muestra(cual) {
     parte = !conTrabajo ? 'atencion' : cual === 'sesiones' && !conSesiones ? 'trabajo' : cual;
     raiz.querySelector('[data-emp-partes]').hidden = !conTrabajo;
