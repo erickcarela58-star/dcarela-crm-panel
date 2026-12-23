@@ -12,7 +12,8 @@
      guardar copias de si mismo, porque una version vieja en cache es justo lo que ya costo caro. -->
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./crm-diagnostics.css?v=513">
-<link rel="stylesheet" href="./bot-view.css?v=561">
+<link rel="stylesheet" href="./bot-view.css?v=563">
+<link rel="stylesheet" href="./sesiones-trabajo-view.css?v=563">
 <link rel="stylesheet" href="./cola-view.css?v=549">
 <link rel="apple-touch-icon" href="./icono-192.png">
 <meta name="theme-color" content="#4a86e8">
@@ -4062,7 +4063,7 @@ import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc,
 import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
 import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=553';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
-import { createBotView } from './bot-view.mjs?v=562';
+import { createBotView } from './bot-view.mjs?v=563';
 import { createColaView } from './cola-view.mjs?v=561';
 import { createConfigView } from './config-view.mjs?v=561';
 import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=554';
@@ -4079,7 +4080,7 @@ import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasP
 import { creaCanales } from './canales-view.mjs?v=529';
 import { creaPublicador, MAX_PIEZAS, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePersona } from './estados-publica.mjs?v=562';
 import { creaAtajos } from './atajos-respuesta.mjs?v=562';
-import { creaSesiones } from './sesiones-redes-view.mjs?v=562';
+import { creaSesiones } from './sesiones-redes-view.mjs?v=563';
 import { creaPlantillas, estadoMeta } from './plantillas-view.mjs?v=562';
 import { comoQuedo, pendientesDelBuzon } from './buzon-view.mjs?v=561';
 import { createAsistente } from './asistente-view.mjs?v=562';
@@ -5830,7 +5831,7 @@ function hueco(id, html){
 }
 const montaDiagnosticos = createDiagnosticsView({hueco, esc, llama});
 const tarjetaDeAnuncio = createAnuncioDelChat({ esc, llama, repinta: id => { if (sel && (sel.id || sel._id) === id) pintaMensajes(); } });
-const montaBot = createBotView({ alCambiar: ponSugerencias, hueco, esc, llama, avisa, confirma: confirmaAqui, visible: () => vistaActual === 'bot' && !document.hidden,
+const montaBot = createBotView({ irA: id => ve(id), alCambiar: ponSugerencias, hueco, esc, llama, avisa, confirma: confirmaAqui, visible: () => vistaActual === 'bot' && !document.hidden,
   esperan: () => CONVS.filter(c => c.human_handoff_required && !c.ignored_at)
     .map(c => ({ id: c.id || c._id, nombre: nombreDe(c), motivo: [c.human_handoff_reason, c.human_handoff_latest || c.last_inbound_preview].filter(Boolean).join(' · ').slice(0, 220), desde: c.human_handoff_requested_at || c.last_message_at }))
     .sort((a, b) => String(b.desde || '').localeCompare(String(a.desde || ''))),

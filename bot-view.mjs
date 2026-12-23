@@ -1,6 +1,7 @@
 // Empleado digital. «Trabajo» son sus propuestas (empleado-view); «Atención» es el bot: una tarjeta por
 // línea, quién espera a una persona y qué contestó.
 import { createEmpleado } from './empleado-view.mjs?v=562';
+import { createSesiones } from './sesiones-trabajo-view.mjs?v=563';
 const LINEAS = Object.freeze({
   oficial: { titulo:'WhatsApp oficial', vive:'Vive en Cloudflare: atiende aunque las PC estén apagadas.' },
   web: { titulo:'WhatsApp Web', vive:'Necesita la PC SERVICIOS y la PC ERICK encendidas.' },
@@ -92,16 +93,20 @@ export function pintaSeguimiento(seg, esc) {
     + (seg.pendientes.length ? '<ul>' + seg.pendientes.map(fila).join('') + '</ul>' : '<p class="bot-vacio">No hay ninguno programado.</p>') + '</section>';
 }
 
-export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abreChat, visible, alCambiar }) {
-  let raiz = null, datos = null, seg = null, turno = 0, parte = 'trabajo', conTrabajo = true;
+export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abreChat, visible, alCambiar, irA }) {
+  let raiz = null, datos = null, seg = null, turno = 0, parte = 'sesiones', conTrabajo = true, conSesiones = true;
   const empleado = createEmpleado({ alCambiar, esc, llama, avisa, confirma, abreChat, visible: () => visible() && parte === 'trabajo', sinPermiso: () => { conTrabajo = false; muestra('atencion'); } });
+  // Con un servidor que todavía no las tiene, la pestaña no sale y todo sigue como antes.
+  const sesiones = createSesiones({ alCambiar, esc, llama, avisa, confirma, abreChat, irA, visible: () => visible() && parte === 'sesiones', sinServidor: () => { conSesiones = false; if (parte === 'sesiones') muestra('trabajo'); } });
   function muestra(cual) {
-    parte = conTrabajo ? cual : 'atencion';
+    parte = !conTrabajo ? 'atencion' : cual === 'sesiones' && !conSesiones ? 'trabajo' : cual;
     raiz.querySelector('[data-emp-partes]').hidden = !conTrabajo;
     raiz.querySelectorAll('[data-emp-parte]').forEach(b => { const on = b.dataset.empParte === parte; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    raiz.querySelector('[data-emp-parte="sesiones"]').hidden = !conSesiones;
+    raiz.querySelector('[data-ses-cuerpo]').hidden = parte !== 'sesiones';
     raiz.querySelector('[data-emp-cuerpo]').hidden = parte !== 'trabajo';
     raiz.querySelector('[data-bot-cuerpo]').hidden = parte !== 'atencion';
-    void (parte === 'trabajo' ? empleado.carga() : carga());
+    void (parte === 'sesiones' ? sesiones : parte === 'trabajo' ? empleado : { carga }).carga();
   }
   const pinta = () => { raiz.querySelector('[data-bot-cuerpo]').innerHTML = pintaBot(datos, esperan(), esc) + pintaSeguimiento(seg, esc); };
   async function carga() {
@@ -135,8 +140,9 @@ export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abr
   return function montaBot() {
     if (!raiz) {
       raiz = hueco('bot', '<div class="hoja bot-hoja"><h1>Empleado digital</h1><div class="segmento emp-partes" data-emp-partes role="group" aria-label="Parte">'
-        + '<button type="button" data-emp-parte="trabajo">Trabajo</button><button type="button" data-emp-parte="atencion">Atención por WhatsApp</button></div>'
-        + '<div data-emp-cuerpo><p class="bajada"><span class="cargando"></span> Consultando…</p></div><div data-bot-cuerpo hidden><p class="bajada"><span class="cargando"></span> Consultando…</p></div></div>');
+        + '<button type="button" data-emp-parte="sesiones">Sesiones de trabajo</button><button type="button" data-emp-parte="trabajo">Propuestas y permisos</button><button type="button" data-emp-parte="atencion">Atención por WhatsApp</button></div>'
+        + '<div data-ses-cuerpo></div><div data-emp-cuerpo hidden><p class="bajada"><span class="cargando"></span> Consultando…</p></div><div data-bot-cuerpo hidden><p class="bajada"><span class="cargando"></span> Consultando…</p></div></div>');
+      sesiones.monta(raiz.querySelector('[data-ses-cuerpo]'));
       empleado.monta(raiz.querySelector('[data-emp-cuerpo]'));
       raiz.addEventListener('click', ev => {
         const boton = ev.target.closest('button');

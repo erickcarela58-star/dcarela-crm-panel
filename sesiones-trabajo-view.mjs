@@ -1,0 +1,259 @@
+// Sesiones de trabajo: a la izquierda, todo lo que está en marcha (asistente, Estados, carruseles, redes y Planificador);
+// a la derecha, lo que se abre: la conversación, el carrusel o la publicación, para seguirlo, detenerlo o decidirlo ahí mismo, uno tras otro. Aprobar pasa por las mismas confirmaciones de «Trabajo».
+import { confirmaPropuesta, pintaDeshacer, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=562';
+import { pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
+import { creaSesiones, pintaCarrusel } from './sesiones-redes-view.mjs?v=563';
+
+const LARGO = 600, CADA_VIVO_MS = 3000, CADA_MS = 30_000, SEGUNDO_MS = 1000, NOTA = '\n\nRegistro del sistema:';
+const ESTADOS = Object.freeze({ espera:['medio', 'Esperan por usted'], curso:['', 'En curso'], fallo:['mal', 'Con fallo'], programada:['', 'Programadas'], hecha:['ok', 'Terminadas'] });
+const DECIDIDA = Object.freeze({ descartada:'Descartada', vencida:'Se venció sin aprobar', aprobando:'Haciéndose…' });
+const IR = Object.freeze({ estados:'Abrir Estados', contenido:'Abrir el Planificador' });
+const NUEVA = 'Escriba qué necesita. Ej.: prepare las publicaciones de esta semana', SEGUIR = 'Siga esta conversación…';
+const svg = d => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const ICONO = Object.freeze({ asistente:svg('<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12z"/>'), estados:svg('<circle cx="12" cy="12" r="8.5" stroke-dasharray="14.5 3.3"/><circle cx="12" cy="12" r="3.5"/>'), carruseles:svg('<rect x="7" y="4" width="10" height="16" rx="2"/><path d="M3.5 7v10M20.5 7v10"/>'),
+  redes:svg('<circle cx="6" cy="12" r="2.5"/><circle cx="17.5" cy="6" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/><path d="m8.3 10.8 7-3.6M8.3 13.2l7 3.6"/>'), planificador:svg('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>'), claude:svg('<path d="m5 8 4 4-4 4M12 16h7"/>') });
+const FOTOS_POR_VEZ = 12, ENLACE = /^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+$/;
+const dolares = n => 'US$' + Number(n || 0).toFixed(2);
+const enRD = (v, o) => new Date(v).toLocaleString('es-DO', { timeZone:'America/Santo_Domingo', ...o });
+const diaRD = v => enRD(v, { year:'numeric', month:'2-digit', day:'2-digit' });
+// Hoy basta la hora; otro día, la fecha.
+export const cuando = (v, ahora = Date.now()) => !Number.isFinite(Date.parse(v || '')) ? '' : diaRD(v) === diaRD(ahora) ? enRD(v, { hour:'numeric', minute:'2-digit' }) : enRD(v, { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' });
+
+export const filtra = (datos, { estado = '', fuente = '' }) => datos.sesiones.filter(s => (!estado || s.estado === estado) && (!fuente || s.fuente === fuente));
+// Se cuenta con lo que dice el servidor, no con las filas que caben en la lista.
+const cuenta = (datos, estado, fuente) => datos.fuentes.filter(f => f.leida && (!fuente || f.clave === fuente)).reduce((n, f) => n + Object.entries(f.cuentas).reduce((s, [k, v]) => s + (!estado || k === estado ? v : 0), 0), 0);
+
+export function pintaFiltros(datos, filtro, esc) {
+  return [['', 'Todas'], ...Object.entries(ESTADOS).map(([k, [, nombre]]) => [k, nombre])].map(([k, nombre]) => '<button type="button" data-trb-estado="' + k + '" aria-pressed="' + (filtro.estado === k) + '"' + (filtro.estado === k ? ' class="on"' : '') + '>' + esc(nombre) + ' <b>' + cuenta(datos, k, filtro.fuente) + '</b></button>').join('');
+}
+export function pintaFilas(datos, filtro, elegida, esc, ahora, fotos = new Map()) {
+  const nombre = new Map(datos.fuentes.map(f => [f.clave, f.nombre])), filas = filtra(datos, filtro), faltan = cuenta(datos, filtro.estado, filtro.fuente) - filas.length;
+  if (!filas.length) return '<p class="bot-vacio">' + (datos.fuentes.some(f => !f.leida && (!filtro.fuente || f.clave === filtro.fuente)) ? 'No hay nada que enseñar de lo que se pudo leer.' : 'No hay sesiones aquí.') + '</p>';
+  return '<ul>' + filas.map(s => '<li><button type="button" data-trb-abre="' + esc(s.id) + '"' + (s.id === elegida ? ' aria-current="true"' : '') + '><i class="trb-foto ' + esc(s.estado) + '">' + (fotos.get(s.id) ? '<img src="' + esc(fotos.get(s.id)) + '" alt="">' : ICONO[s.fuente] || '') + '</i><b>' + esc(s.titulo) + '</b><time>' + (s.cuando ? s.estado === 'programada' ? 'sale ' : 'para ' : '') + esc(cuando(s.cuando || s.at, ahora)) + '</time>'
+    + '<span class="trb-dice ' + esc(s.estado) + '">' + esc(s.dice) + '</span><span class="trb-de">' + esc(nombre.get(s.fuente) || s.fuente) + (s.usd ? ' · ' + dolares(s.usd) : '') + '</span></button></li>').join('') + '</ul>'
+    + (faltan > 0 ? '<p class="emp-dato">Hay ' + faltan + ' más que no caben en esta lista.</p>' : '');
+}
+// Cada uno del equipo con lo último que hizo o lo que hace ahora. Lo que no se pudo leer se dice.
+export function pintaEquipo(datos, filtro, esc) {
+  return '<ul>' + datos.fuentes.map(f => {
+    const suyas = datos.sesiones.filter(s => s.fuente === f.clave), viva = f.clave === 'asistente' ? datos.trabajando && suyas.find(s => s.turno === datos.trabajando) : null, s = viva || suyas.reduce((a, x) => !a || Date.parse(x.at || 0) > Date.parse(a.at || 0) ? x : a, null), espera = f.leida ? f.cuentas.espera : 0;
+    const ahora = !f.leida ? 'Sin dato: no se pudo leer' : viva ? datos.haciendo?.texto || 'Trabajando' : s ? s.dice + ': ' + s.titulo : 'Nada en los últimos ' + datos.dias + ' días';
+    return '<li><button type="button" data-trb-fuente="' + esc(f.clave) + '" aria-pressed="' + (filtro.fuente === f.clave) + '"><i class="trb-foto' + (viva ? ' curso' : '') + '">' + (ICONO[f.clave] || '') + '</i><b>' + esc(f.nombre) + (espera ? ' <em aria-label="' + espera + ' por decidir">' + espera + '</em>' : '') + '</b><span class="' + (f.leida ? 'trb-ahora' : 'trb-ahora trb-sindato') + '">' + esc(ahora) + '</span>' + (f.modo ? '<small>' + esc(f.modo) + '</small>' : '') + '</button></li>';
+  }).join('') + '</ul>';
+}
+export function pintaTitular(datos, esc) {
+  const n = cuenta(datos, 'espera', ''), fallos = cuenta(datos, 'fallo', ''), curso = cuenta(datos, 'curso', ''), ciego = datos.fuentes.some(f => !f.leida);
+  return '<h2>' + (n ? n === 1 ? 'Una cosa espera por usted' : n + ' cosas esperan por usted' : ciego ? 'Nada espera por usted, de lo que se pudo leer' : 'Nada espera por usted') + '</h2><p>' + [curso ? curso + ' en curso' : '', fallos ? fallos + ' con fallo' : '', 'Claude este mes: ' + dolares(datos.usdMes) + ' de ' + dolares(datos.topeUsd)].filter(Boolean).join(' · ') + (datos.aviso ? '<span>' + esc(datos.aviso) + '</span>' : '') + '</p>';
+}
+function pintaDecidida(p, esc) {
+  const a = p.datos?.avance;
+  return '<div class="trb-hecha"><b>' + esc(p.titulo) + '</b><span>' + esc(DECIDIDA[p.estado] || (a ? a.enviados + ' de ' + a.total + ' enviados' : p.resultado) || 'Hecha') + '</span>'
+    + (a?.faltan ? '<button type="button" class="btn-linea" data-emp-detiene="' + esc(p.id) + '">Detener campaña</button>' : '') + pintaDeshacer(p, esc) + '</div>';
+}
+/* La conversación: encargo, trabajo a la vista, respuesta y, debajo de cada una, lo que dejó propuesto. */
+export function pintaCharla(d, esc, abiertos = new Map()) {
+  return (d.anteriores > 0 ? '<p class="asi-nota">Se enseñan las últimas ' + d.turnos.length + ' respuestas.</p>' : '') + d.turnos.map((t, i) => {
+    const suyas = d.propuestas.filter(p => p.turno === t.id), llave = t.id + (t.vivo ? ':vivo' : ''), ultimo = i === d.turnos.length - 1;
+    return '<p class="' + (t.encargo ? 'asi-yo' : 'asi-nota') + '">' + esc(t.encargo || 'Revisión del día') + '</p>'
+      + pintaProceso(t, t, { vivo:t.vivo, abierto:abiertos.get(llave) ?? t.vivo }, esc)
+      + (t.vivo ? '' : '<p class="asi-el">' + esc(String(t.informe || '').split(NOTA)[0].replace(/\*\*/g, '').trim() || 'Se interrumpió antes de contestar.') + '</p>'
+        + '<p class="asi-nota">' + esc([cuando(t.fin || t.inicio), dolares(t.usd)].filter(Boolean).join(' · ')) + (ultimo && !d.trabajando && t.estado !== 'listo' ? ' · <button type="button" class="emp-enlace" data-trb-reintenta>Intentar otra vez</button>' : '') + '</p>')
+      + suyas.map(p => p.estado === 'propuesta' ? pintaTarjeta(p, esc) : pintaDecidida(p, esc)).join('');
+  }).join('');
+}
+export function pintaFicha(s, fuente, esc, v = null) {
+  const pieza = s.fuente === 'planificador' && v?.ok, fecha = s.cuando ? '<p>' + (s.estado === 'programada' ? 'Sale' : 'Está para') + ' el ' + esc(enRD(s.cuando, { weekday:'long', day:'numeric', month:'long', hour:'numeric', minute:'2-digit' })) + '</p>' : '';
+  const car = s.fuente === 'carruseles' && v?.ok ? v.carrusel?.estado : '';
+  const media = s.fuente === 'carruseles' ? v?.ok ? pintaCarrusel(v, esc) : '' : pieza && v.imagen ? '<img class="trb-grande" src="' + esc(v.imagen) + '" alt="Imagen de la publicación">' : s.fuente === 'estados' && v?.fotos?.length ? '<div class="trb-tira">' + v.fotos.map(f => '<img src="' + esc(f) + '" alt="">').join('') + '</div>' : '';
+  const abriendo = s.foto && !v ? '<p class="bot-vacio"><span class="cargando"></span> Abriendo…</p>' : v && !v.ok ? '<p role="alert">No se pudo abrir. ' + esc(v.error || 'Sin respuesta del servidor.') + '</p>' : '';
+  return '<div class="trb-ficha' + (pieza && v.imagen ? ' trb-pieza' : '') + '">' + (pieza ? media : '') + '<div><p><i class="chip ' + (ESTADOS[s.estado]?.[0] || '') + '">' + esc(s.dice) + '</i></p>' + (s.detalle && !(s.fuente === 'carruseles' && v?.ok) ? '<p>' + esc(s.detalle) + '</p>' : '')
+    + (pieza && v.texto ? '<p class="trb-texto">' + esc(v.texto) + '</p>' : '') + fecha + (pieza ? '' : media) + abriendo
+    + (pieza && v.decide && !v.aprobable ? '<p class="emp-dato">Se revisa y se aprueba en el Planificador.</p>' : '') + (fuente?.modo && s.fuente !== 'claude' ? '<p class="emp-dato">' + esc(fuente.nombre + ': ' + fuente.modo) + '.</p>' : '')
+    + '<div class="trb-acc">' + (car === 'permiso' ? '<button type="button" class="btn-solido" data-sr="carrusel_aprueba">Aprobar</button>' : '') + (['permiso', 'listo'].includes(car) ? '<button type="button" class="btn-linea" data-sr="carrusel_rechaza">No usarlo</button>' : '') + (pieza && v.aprobable ? '<button type="button" class="btn-solido" data-trb-pieza="si">Aprobar</button><button type="button" class="btn-linea" data-trb-pieza="no">Rechazar</button>' : '')
+    + (IR[s.ir] ? '<button type="button" class="btn-linea" data-trb-ir="' + s.ir + '">' + IR[s.ir] + '</button>' : '') + (s.chat ? '<button type="button" class="btn-linea" data-emp-chat="' + esc(s.chat) + '">Abrir chat</button>' : '')
+    + (ENLACE.test(s.enlace || '') ? '<a class="btn-linea" href="' + esc(s.enlace) + '" target="_blank" rel="noopener">Abrir la sesión</a>' : '') + '</div></div></div>';
+}
+const BIENVENIDA = '<div class="trb-ficha"><h2>Sesión nueva</h2><p>Diga qué necesita y verá aquí cada paso. Lo que prepare para clientes o redes espera su aprobación.</p></div>';
+
+export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, visible, sinServidor, alCambiar = () => {} }) {
+  let raiz = null, datos = null, hilo = null, vista = null, carrusel = null, trayendo = false, elegida = '', filtro = { estado:'', fuente:'' }, pedido = 0, ocupado = false, reloj = 0, segundero = 0;
+  const fotos = new Map(), abiertos = new Map(), pintado = new Map(), borradores = new Map(), $ = sel => raiz.querySelector(sel);
+  const caja = () => $('[name=encargo]'), fila = () => datos?.sesiones.find(s => s.id === elegida), esCharla = () => !elegida || elegida.startsWith('asistente:');
+  // Solo se cambia la parte que trae algo nuevo, sin perder lo que se está corrigiendo ni el lugar de la lectura.
+  function pon(sel, html) {
+    if (pintado.get(sel) === html) return;
+    const n = $(sel), foco = n.contains(document.activeElement) ? document.activeElement : null, abajo = n.scrollHeight - n.scrollTop - n.clientHeight < 60, alto = n.scrollTop;
+    const textos = new Map([...n.querySelectorAll('[data-emp-id]')].map(t => [t.dataset.empId, t.querySelector('[data-emp-texto]')]).filter(([, t]) => t && (t.value !== t.defaultValue || t === foco)).map(([id, t]) => [id, { valor:t.value, foco:t === foco, de:t.selectionStart, a:t.selectionEnd }]));
+    const dato = foco && Object.entries(foco.dataset)[0], tarjeta = foco?.closest('[data-emp-id]')?.dataset.empId;
+    n.innerHTML = html; pintado.set(sel, html);
+    n.querySelectorAll('[data-emp-id]').forEach(t => { const v = textos.get(t.dataset.empId), c = t.querySelector('[data-emp-texto]'); if (v && c) { c.value = v.valor; if (v.foco) { c.focus({ preventScroll:true }); c.setSelectionRange(v.de, v.a); } } });
+    if (dato && !n.contains(document.activeElement)) [...(tarjeta ? n.querySelector('[data-emp-id="' + CSS.escape(tarjeta) + '"]') || n : n).querySelectorAll('button')].find(b => b.dataset[dato[0]] === dato[1])?.focus({ preventScroll:true });
+    n.scrollTop = abajo && sel === '.trb-charla' && elegida.startsWith('asistente:') ? n.scrollHeight : alto;
+  }
+  function pinta() {
+    if (!datos) return;
+    const f = fila(), charla = esCharla(), vivo = !!datos.trabajando, suyo = vivo && hilo?.turnos.some(t => t.id === datos.trabajando);
+    pon('.trb-filtros', pintaFiltros(datos, filtro, esc)); pon('.trb-filas', pintaFilas(datos, filtro, elegida, esc, undefined, new Map([...fotos].map(([k, x]) => [k, x.foto])))); pon('.trb-equipo', pintaEquipo(datos, filtro, esc));
+    pon('.trb-titular', pintaTitular(datos, esc));
+    const esperan = datos.sesiones.filter(s => s.estado === 'espera'), va = esperan.findIndex(s => s.id === elegida);
+    $('[data-trb-revisa]').hidden = !esperan.length || va >= 0;
+    pon('.trb-turno', va >= 0 && esperan.length > 1 ? '<span>' + (va + 1) + ' de ' + esperan.length + ' por decidir</span><button type="button" class="btn-linea" data-trb-abre="' + esc(esperan[(va + 1) % esperan.length].id) + '">Siguiente</button>' : '');
+    pon('.trb-titulo', esc(elegida ? f?.titulo || hilo?.turnos[0]?.encargo || 'Sesión' : 'Sesión nueva'));
+    pon('.trb-charla', !elegida ? BIENVENIDA : !charla ? f ? pintaFicha(f, datos.fuentes.find(x => x.clave === f.fuente), esc, f.fuente === 'carruseles' ? carrusel?.ficha() || vista : vista) : '<p class="bot-vacio">Esto ya no está en la lista.</p>' : hilo ? pintaCharla(hilo, esc, abiertos) : '<p class="bot-vacio"><span class="cargando"></span> Abriendo…</p>');
+    $('.trb-caja').hidden = !charla;
+    caja().placeholder = elegida ? SEGUIR : NUEVA;
+    $('[data-trb-manda]').hidden = !!suyo; $('[data-trb-para]').hidden = !suyo;
+    $('[data-trb-manda]').disabled = ocupado || vivo; $('[data-trb-para]').disabled = ocupado || datos.deteniendo;
+    $('[data-trb-para]').textContent = datos.deteniendo ? 'Deteniéndose…' : 'Detener';
+    pon('.trb-ocupada', vivo && !suyo ? 'Está con otra sesión. <button type="button" class="emp-enlace" data-trb-viva>Verla</button>' : '');
+    $('.trb').classList.toggle('trb-dentro', !!elegida || $('.trb').dataset.nueva === 'si');
+    hora();
+  }
+  function hora() {
+    const pone = () => raiz.querySelectorAll('[data-asi-desde]').forEach(t => { t.textContent = textoReloj(Number(t.dataset.asiDesde), Date.now()); });
+    pone();
+    const corre = !!raiz.querySelector('[data-asi-desde]');
+    if (corre && !segundero) segundero = setInterval(() => { if (visible()) pone(); }, SEGUNDO_MS);
+    if (!corre && segundero) { clearInterval(segundero); segundero = 0; }
+  }
+  const pide = cuerpo => llama({ action:'crmEmpleado', ...cuerpo });
+  function programa() { clearTimeout(reloj); reloj = setTimeout(() => { if (visible()) void carga(); else programa(); }, datos?.trabajando ? CADA_VIVO_MS : CADA_MS); }
+  function falla(r) {
+    pintado.delete('.trb-filas');
+    $('.trb-filas').innerHTML = '<div class="bot-vacio" role="alert"><p>No se pudieron leer las sesiones. ' + esc(r?.error || 'Sin respuesta del servidor.') + '</p><button type="button" class="btn-linea" data-trb-recarga>Reintentar</button></div>';
+  }
+  async function carga() {
+    if (ocupado) return programa();
+    const mio = ++pedido, abre = elegida.startsWith('asistente:') ? elegida : '', [r, d] = await Promise.all([pide({ operation:'sesiones' }), abre ? pide({ operation:'sesion', id:abre.slice(10) }) : null]);
+    if (mio !== pedido) return;
+    if (r?.ok) {
+      const primera = !datos; datos = r;
+      // Al entrar se abre lo que está en marcha; si no, en pantalla ancha, lo primero que espera.
+      const abrir = primera && (r.sesiones.find(s => r.trabajando && s.turno === r.trabajando) || matchMedia('(min-width:901px)').matches && r.sesiones.find(s => s.estado === 'espera'));
+      if (abrir) return void abreFila(abrir.id, false);
+    }
+    else if (!datos) { if ([400, 403, 404].includes(r?.status)) return sinServidor(r); falla(r); return programa(); }
+    void traeFotos(); void traeVista();
+    if (d?.ok) hilo = d;
+    else if (d && !hilo) { pinta(); $('.trb-charla').innerHTML = '<p class="bot-vacio" role="alert">No se pudo abrir. ' + esc(d.error || 'Sin respuesta del servidor.') + '</p>'; pintado.delete('.trb-charla'); return programa(); }
+    pinta(); programa();
+  }
+  // Las fotos de la lista llegan después, por tandas, y se guardan mientras la sesión no cambie.
+  async function traeFotos() {
+    if (trayendo) return;
+    trayendo = true;
+    try {
+      for (;;) {
+        const faltan = datos.sesiones.filter(s => s.foto && fotos.get(s.id)?.at !== s.at).slice(0, FOTOS_POR_VEZ);
+        if (!faltan.length || !visible()) return;
+        const r = await pide({ operation:'sesiones_fotos', ids:faltan.map(s => s.id) });
+        if (!r?.ok) return;
+        faltan.forEach(s => fotos.set(s.id, { at:s.at, foto:r.fotos[s.id] })); pinta();
+      }
+    } finally { trayendo = false; }
+  }
+  // Lo que se va a decidir. Se vuelve a pedir si cambió, para que nunca se apruebe algo distinto de lo que se ve.
+  async function traeVista() {
+    const f = fila(), marca = f && f.id + '|' + f.at + '|' + f.estado;
+    if (!f?.foto || vista?.marca === marca) return;
+    vista = { marca };
+    if (f.fuente === 'carruseles') {
+      const c = carrusel = creaSesiones({ llama, avisa, confirma, esc, cuadro:async () => null, repinta: () => { if (carrusel === c) { pintado.delete('.trb-charla'); pinta(); } } }), nodo = document.createElement('button');
+      nodo.dataset.sr = 'carrusel'; await c.carrusel(nodo, { id:f.id.slice(11) }, 'carrusel');
+      if (carrusel === c && !c.ficha()) { vista = { marca:'', ok:false, error:'' }; pinta(); }
+      return;
+    }
+    const r = await pide({ operation:'sesion_ficha', id:f.id });
+    if (vista?.marca !== marca) return;
+    vista = r?.ok ? { ...r, marca } : { ok:false, error:r?.error, marca:'' }; pinta();
+  }
+  // Decidido lo de ahora, pasa solo a lo siguiente que espera.
+  async function sigueCon(id) {
+    await carga();
+    if (elegida !== id || fila()?.estado === 'espera') return;
+    const otra = datos.sesiones.find(s => s.estado === 'espera');
+    if (otra) abreFila(otra.id, false);
+  }
+  async function decidePieza(b) {
+    const id = elegida, si = b.dataset.trbPieza === 'si', pieza = id.slice(13);
+    if (ocupado || vista?.id !== id) return;
+    ocupado = true; pedido++; raiz.querySelectorAll('.trb-acc button').forEach(x => { x.disabled = true; });
+    let r = null; try { r = await llama({ action:si ? 'contenidoAprueba' : 'contenidoRechaza', ids:[pieza] }); } catch { /* se dice abajo */ }
+    ocupado = false; pintado.delete('.trb-charla');
+    if (r?.ok && r.hechas?.includes(pieza)) avisa(si ? 'Aprobada' : 'Rechazada', si ? 'Quedó aprobada en el Planificador.' : 'Quedó fuera de las publicaciones programadas.');
+    else avisa('Sin confirmar', r?.error || r?.omitidas?.find(x => x.id === pieza)?.motivo || 'Revise el estado antes de volver a intentarlo.');
+    vista = null; await sigueCon(id);
+  }
+  async function decideCarrusel(b) {
+    const id = elegida, c = carrusel, antes = c?.ficha()?.carrusel?.estado;
+    if (!c) return;
+    await c.carrusel(b, { id:id.slice(11) }, b.dataset.sr);
+    if (carrusel === c && c.ficha()?.carrusel?.estado !== antes) await sigueCon(id);
+  }
+  function abreFila(id, enfoca = true) {
+    borradores.set(elegida, caja().value);
+    elegida = id; hilo = null; vista = null; carrusel = null; $('.trb').dataset.nueva = id ? '' : 'si'; caja().value = borradores.get(id) || '';
+    pinta(); $('.trb-charla').scrollTop = 0; if (enfoca && !id) caja().focus();
+    void carga().then(() => { const c = $('.trb-charla'); if (elegida === id && id.startsWith('asistente:')) c.scrollTop = c.scrollHeight; });
+  }
+  async function haz(cuerpo, hecho) {
+    if (ocupado) return null;
+    ocupado = true; pedido++; raiz.querySelectorAll('.trb-hilo button').forEach(b => { b.disabled = true; });
+    const r = await pide(cuerpo);
+    ocupado = false; $('.trb-vuelve').disabled = false;
+    pintado.delete('.trb-charla'); pintado.delete('.trb-ocupada');
+    if (r?.ok) { if (Array.isArray(r.sesiones)) datos = r; else alCambiar(r); if (hecho) avisa('Listo', hecho); }
+    else avisa('No se pudo completar', r?.error || 'Sin respuesta del servidor.');
+    return r;
+  }
+  async function manda(encargo) {
+    const sigue = elegida ? hilo?.turnos.at(-1)?.id : '';
+    if (elegida && !sigue) return;
+    const r = await haz({ operation:'trabaja', encargo, vista:'sesiones', ...(sigue ? { sigue } : {}) });
+    if (r?.ok) { const suya = r.sesiones?.find(s => s.turno === r.trabajando); caja().value = ''; borradores.delete(elegida); if (suya && suya.id !== elegida) { elegida = suya.id; hilo = null; } }
+    await carga(); const c = $('.trb-charla'); c.scrollTop = c.scrollHeight;
+  }
+  async function decide(b) {
+    const antes = elegida;
+    const t = b.closest('[data-emp-id]'), p = hilo.propuestas.find(x => x.id === t.dataset.empId), aprobar = b.dataset.empDecide === 'si', texto = t.querySelector('[data-emp-texto]')?.value.trim();
+    if (aprobar && !await confirmaPropuesta(p, texto, hilo, { avisa, confirma })) return;
+    await haz({ operation:'decide', id:p.id, aprobar, ...(aprobar && p.tipo === 'mensaje' ? { texto } : {}) }, aprobar ? quePasa(p) + ': hecho.' : 'Propuesta descartada.');
+    await sigueCon(antes);
+  }
+  function pulsa(b) {
+    const d = b.dataset;
+    if (d.trbEstado !== undefined) { filtro = { ...filtro, estado:d.trbEstado }; return pinta(); }
+    if (d.trbFuente) { filtro = { ...filtro, fuente:filtro.fuente === d.trbFuente ? '' : d.trbFuente }; return pinta(); }
+    if (d.trbAbre) return abreFila(d.trbAbre);
+    if ('trbNueva' in d) return abreFila('');
+    if ('trbVuelve' in d) { borradores.set(elegida, caja().value); elegida = ''; hilo = null; $('.trb').dataset.nueva = ''; caja().value = borradores.get('') || ''; return pinta(); }
+    if ('trbViva' in d) return abreFila(datos.sesiones.find(s => s.turno === datos.trabajando)?.id || '');
+    if ('trbPara' in d) return void haz({ operation:'para', id:datos.trabajando }).then(carga);
+    if ('trbReintenta' in d) return void manda(hilo.turnos.at(-1).encargo);
+    if ('trbRecarga' in d) return void carga();
+    if (d.trbIr) return irA(d.trbIr);
+    if ('trbRevisa' in d) return abreFila(datos.sesiones.find(s => s.estado === 'espera').id);
+    if (d.trbPieza) return void decidePieza(b);
+    if (d.sr) return void decideCarrusel(b);
+    if (d.asiAbre) { const t = hilo.turnos.find(x => x.id === d.asiAbre); abiertos.set(t.id + (t.vivo ? ':vivo' : ''), b.getAttribute('aria-expanded') !== 'true'); return pinta(); }
+    if (d.empChat) return abreChat(d.empChat);
+    if ('empFlyer' in d) return void traeFlyer(b, { llama, avisa });
+    if (d.empDecide) return void decide(b);
+    if (d.empDetiene) return void haz({ operation:'detiene', id:d.empDetiene }, 'Campaña detenida.').then(carga);
+    if (d.empDeshace) return void haz({ operation:'deshace', id:d.empDeshace }, 'Esos chats volvieron a como estaban.').then(carga);
+  }
+  return {
+    carga,
+    monta(nodo) {
+      raiz = nodo;
+      raiz.innerHTML = '<div class="trb"><div class="trb-cab"><div class="trb-titular"></div><button type="button" class="btn-solido" data-trb-revisa hidden>Revisar ahora</button><button type="button" class="btn-linea" data-trb-nueva>Sesión nueva</button></div><div class="trb-equipo" role="group" aria-label="Quién trabaja"></div><div class="trb-filtros" role="group" aria-label="Estado"></div>'
+        + '<div class="trb-partes"><div class="trb-lista"><div class="trb-filas"><p class="bot-vacio"><span class="cargando"></span> Consultando…</p></div></div>'
+        + '<section class="trb-hilo" aria-label="Sesión abierta"><header><button type="button" class="btn-linea trb-vuelve" data-trb-vuelve>Volver</button><h2 class="trb-titulo"></h2><div class="trb-turno"></div></header><div class="trb-charla"></div>'
+        + '<form class="trb-caja"><p class="trb-ocupada"></p><textarea name="encargo" rows="2" maxlength="' + LARGO + '" aria-label="Qué necesita"></textarea><button class="btn-solido" data-trb-manda>Enviar</button><button type="button" class="btn-linea" data-trb-para hidden>Detener</button></form></section></div></div>';
+      raiz.addEventListener('click', ev => { const b = ev.target.closest('button'); if (b && datos || b && 'trbRecarga' in b.dataset) pulsa(b); });
+      raiz.addEventListener('submit', ev => { ev.preventDefault(); const t = caja().value.trim(); if (!t) return caja().focus(); if (datos && !datos.trabajando) void manda(t); });
+      // Enter manda; con mayúsculas, o en el teléfono, hace otra línea.
+      caja().addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && matchMedia('(pointer:fine)').matches) { ev.preventDefault(); $('.trb-caja').requestSubmit(); } });
+    },
+  };
+}

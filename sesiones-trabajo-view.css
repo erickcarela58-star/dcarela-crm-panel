@@ -1,0 +1,88 @@
+/* Sesiones de trabajo (sesiones-trabajo-view.mjs): lista y conversación, con las superficies y colores del panel. */
+.trb-cab{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.trb-cab .btn-solido,.trb-cab .btn-linea{flex:none;min-height:44px;white-space:nowrap}
+.trb-titular{flex:1;min-width:0}
+.trb-titular h2{margin:0;font-size:26px;font-weight:600;line-height:1.2;letter-spacing:-.02em;text-wrap:balance}
+.trb-titular p{margin:6px 0 0;color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+.trb-titular p span{display:block;margin-top:4px;color:var(--warn)}
+.trb-equipo{margin:0 0 18px;overflow-x:auto;scrollbar-width:none}
+.trb-equipo ul{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(200px,1fr);gap:10px;margin:0;padding:0;list-style:none}
+.trb-equipo button{display:grid;grid-template-columns:36px minmax(0,1fr);grid-template-rows:auto auto auto;align-content:start;gap:2px 10px;width:100%;height:100%;padding:12px;border:0;border-radius:var(--r2);background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);color:var(--fg);font:inherit;font-size:12.5px;line-height:1.35;text-align:left;cursor:pointer}
+.trb-equipo button:hover{background:var(--hover)}
+.trb-equipo button[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--ink)}
+.trb-equipo .trb-foto{grid-row:1/4;width:36px;height:36px}
+.trb-equipo b{font-size:13.5px;font-weight:600}
+.trb-equipo em{display:inline-block;min-width:18px;margin-left:4px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:var(--ink);color:var(--on-ink);font-size:11px;font-style:normal;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
+.trb-ahora{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.trb-equipo small{color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trb-sindato{color:var(--bad)}
+.trb-foto{position:relative;display:grid;place-items:center;width:48px;height:48px;border-radius:10px;background:var(--hover);color:var(--mut);font-style:normal}
+.trb-foto img{width:100%;height:100%;border-radius:inherit;object-fit:cover}
+.trb-filtros{display:flex;gap:6px;margin-bottom:14px;overflow-x:auto;scrollbar-width:none}
+.trb-filtros button{flex:none;min-height:36px;padding:0 14px;border:0;border-radius:999px;background:transparent;box-shadow:inset 0 0 0 1px var(--line2);color:var(--mut);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.trb-filtros button:hover{background:var(--hover);color:var(--fg)}
+.trb-filtros button.on{background:var(--ink);color:var(--on-ink);box-shadow:none}
+.trb-filtros b{margin-left:4px;font-weight:600;font-variant-numeric:tabular-nums}
+.trb-partes{display:grid;grid-template-columns:minmax(280px,380px) minmax(0,1fr);gap:18px;height:clamp(440px,calc(100dvh - 350px),900px)}
+.trb-lista,.trb-hilo{min-height:0;border:1px solid var(--line);border-radius:var(--r3);background:var(--panel);overflow:hidden}
+.trb-lista{display:flex;flex-direction:column}
+.trb-filas{flex:1;min-height:0;padding:8px;overflow-y:auto}
+.trb-filas>.bot-vacio,.trb-filas>.emp-dato{margin:12px}
+.trb-lista ul{margin:0;padding:0;list-style:none}
+.trb-filas li button{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:1px 12px;align-items:start;width:100%;padding:10px;border:0;border-radius:var(--r2);background:none;color:var(--fg);font:inherit;font-size:13px;line-height:1.4;text-align:left;cursor:pointer}
+.trb-filas li button:hover{background:var(--hover)}
+.trb-filas li button[aria-current]{background:var(--accent-suave,var(--hover))}
+.trb-filas li .trb-foto{grid-row:1/4}
+.trb-filas li b{font-size:14px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.trb-filas li time{color:var(--mut);font-size:12px;line-height:20px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.trb-filas li span{grid-column:2/-1}
+.trb-dice.espera{color:var(--warn)}.trb-dice.fallo{color:var(--bad)}
+.trb-de{color:var(--mut);font-size:12px}
+@media (prefers-reduced-motion:no-preference){.trb-foto.curso svg{animation:asiLate 1.6s ease-in-out infinite}}
+.trb-hilo{display:flex;flex-direction:column}
+.trb-hilo>header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}
+.trb-titulo{flex:1;min-width:0;margin:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trb-vuelve{display:none;flex:none;align-items:center;justify-content:center}
+.trb-charla{position:relative;flex:1;min-height:0;padding:20px;overflow-y:auto}
+.trb-charla .asi-yo,.trb-charla .asi-el{max-width:min(88%,680px)}
+.trb-charla .asi-linea{position:static}
+.trb-charla .emp-tarjeta{max-width:680px;margin:0 0 14px}
+.trb-hecha{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;max-width:680px;margin:0 0 12px;padding:10px 14px;border-radius:var(--r2);box-shadow:inset 0 0 0 1px var(--line);font-size:13px}
+.trb-hecha b{font-weight:600}.trb-hecha span{grid-column:1;color:var(--mut)}.trb-hecha button{grid-column:2;grid-row:1/3;align-self:center}
+.trb-turno{display:flex;align-items:center;gap:10px;flex:none;color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+.trb-turno:empty{display:none}
+.trb-ficha{max-width:720px;font-size:14px;line-height:1.5}
+.trb-ficha h2{margin:0 0 10px;font-size:20px;font-weight:600;letter-spacing:-.015em;overflow-wrap:anywhere}
+.trb-ficha p{margin:0 0 10px}
+.trb-pieza{display:grid;grid-template-columns:auto minmax(240px,1fr);gap:24px;max-width:920px}
+.trb-grande{display:block;max-width:100%;max-height:calc(100dvh - 460px);min-height:320px;border-radius:var(--r2);object-fit:contain}
+.trb-texto{white-space:pre-line;overflow-wrap:anywhere}
+.trb-tira{display:flex;gap:8px;margin:0 0 14px;overflow-x:auto}.trb-tira img{height:180px;border-radius:var(--r)}
+.trb-ficha .sr-car{padding:0;background:none}.trb-ficha .sr-car p{margin:0}
+/* Decidir queda siempre a la vista; en la ficha del carrusel no se repite. */
+.trb-ficha .trb-acc{position:sticky;bottom:-20px;margin:18px 0 -20px;padding:12px 0;background:var(--panel)}
+.trb-ficha .sr-car [data-sr="carrusel_aprueba"],.trb-ficha .sr-car [data-sr="carrusel_rechaza"]{display:none}.trb-ficha .sr-tira img{height:min(420px,34dvh)}
+.trb-ficha .sr-acc button,.trb-acc .btn-linea,.trb-acc .btn-solido{min-height:44px}
+.trb-ficha .sr-mus{margin:0;padding:0;display:grid;gap:8px;list-style:none}
+.trb-acc a{display:inline-flex;align-items:center;text-decoration:none}
+.trb-acc{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.trb-caja{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:end;padding:14px 20px;border-top:1px solid var(--line)}
+.trb-caja[hidden]{display:none}
+.trb-caja textarea{width:100%;box-sizing:border-box;min-height:48px;max-height:160px;padding:12px 14px;border:0;border-radius:var(--r2);background:var(--field-bg,var(--bg));box-shadow:inset 0 0 0 1px var(--field-ln,var(--line2));color:var(--fg);font:inherit;font-size:14px;resize:none;field-sizing:content}
+.trb-caja button:not(.emp-enlace){min-height:44px}
+.trb-ocupada{grid-column:1/-1;margin:0;color:var(--mut);font-size:13px}
+.trb-ocupada:empty{display:none}
+@media (max-width:900px){
+  .trb-partes{display:block;height:auto}
+  .trb-lista{overflow:visible}.trb-filas{max-height:none;overflow:visible}
+  .trb-hilo{display:none;height:calc(100dvh - 210px);min-height:420px}
+  .trb-dentro .trb-hilo{display:flex}
+  .trb-dentro .trb-lista,.trb-dentro .trb-filtros,.trb-dentro .trb-cab,.trb-dentro .trb-equipo{display:none}
+  .trb-cab{flex-wrap:wrap}.trb-titular{flex-basis:100%}.trb-titular h2{font-size:23px}.trb-cab button{flex:1}
+  .trb-equipo{margin-inline:-14px;padding-inline:14px}.trb-equipo ul{grid-auto-columns:minmax(210px,72vw)}
+  .trb-pieza{display:block}.trb-grande{max-height:44dvh;min-height:0;margin:0 auto 14px}.trb-ficha .trb-acc{bottom:-14px;margin-bottom:-14px}.trb-turno span{display:none}.trb-ficha .sr-tira img{height:300px}
+  .trb-vuelve{display:inline-flex}
+  .trb-filtros button{min-height:44px}
+  .trb-caja textarea{font-size:16px}
+  .trb-hilo>header,.trb-caja{padding:12px 14px}.trb-charla{padding:14px}
+}
