@@ -1,4 +1,5 @@
 // Trabajo del empleado digital: informe del turno, encargos, autonomía y tarjetas que un administrador aprueba.
+import { burbuja } from './plantillas-view.mjs?v=562';
 const TIPOS = Object.freeze({
   mensaje: { grupo:'Mensajes a clientes', aprobar:'Enviar', solo:'Le escribirá a clientes de uno en uno, en horario laboral.' },
   campana: { grupo:'Campañas', aprobar:'Iniciar campaña', solo:'Enviará un mismo mensaje a un grupo, de uno en uno y en horario laboral.' },
@@ -9,6 +10,7 @@ const TIPOS = Object.freeze({
   redes: { grupo:'Publicaciones en redes', aprobar:'Publicar', siempre:'Prepara publicaciones para Instagram y Facebook con fotos suyas. Le pide permiso siempre.' },
   pieza: { grupo:'Piezas del Planificador', aprobar:'', siempre:'Aprueba, rechaza, cambia o publica lo que ya está en el Planificador. Le pide permiso siempre.' },
   colaboracion: { grupo:'Colaboraciones', aprobar:'Crear flyer', siempre:'Prepara flyers en colaboración con sus otras cuentas de Instagram. Le pide permiso siempre.' },
+  plantilla: { grupo:'Plantillas de WhatsApp', aprobar:'Enviar a Meta', siempre:'Prepara plantillas nuevas para el WhatsApp oficial. Le pide permiso antes de mandarlas a Meta.' },
   segmento: { grupo:'Segmentos', aprobar:'Poner etiqueta', solo:'Pondrá etiquetas a grupos de clientes.' },
   cierre: { grupo:'Ordenar chats', aprobar:'Cerrar chat', siempre:'Cierra o pone en espera los chats que ya no necesitan respuesta. Le pide permiso siempre.' },
   atendidos: { grupo:'Chats que ya atendió', aprobar:'Marcar atendidos', siempre:'Marca como atendidos los chats que usted diga que ya atendió. Vuelven solos si el cliente escribe.' },
@@ -75,6 +77,7 @@ function detalle(p, esc) {
   if (p.tipo === 'redes') return pintaRedes(d, esc);
   if (p.tipo === 'pieza') return pintaPieza(d, esc);
   if (p.tipo === 'colaboracion') return '<p class="emp-dato">Con ' + esc(seguidos((d.cuentas || []).map(c => '@' + String(c).replace(/^@/, '')))) + '</p><p class="emp-dato">Queda en el Planificador para que usted lo apruebe. No se publica.</p>';
+  if (p.tipo === 'plantilla') return burbuja(d, esc) + '<p class="emp-dato">Meta la revisa. No le llega a ningún cliente.</p>';
   if (p.tipo === 'segmento') return '<p class="emp-dato">' + cuantos(d.personas) + ' con la etiqueta «' + esc(d.etiqueta) + '»</p>';
   if (p.tipo === 'atendidos') return pintaAtendidos(d, esc);
   if (p.tipo === 'cierre') return '<p class="emp-texto">' + esc(d.nota) + '</p><p class="emp-dato">' + (d.como === 'espera' && dia(d.regreso_at) ? 'Vuelve el ' + esc(dia(d.regreso_at)) + ', o antes si el cliente escribe · ' : 'Vuelve solo si el cliente escribe · ') + '<button type="button" class="emp-enlace" data-emp-chat="' + esc(d.conversacion) + '">Abrir chat</button></p>';

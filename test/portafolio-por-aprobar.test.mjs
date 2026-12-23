@@ -2,7 +2,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { esPasoConfirmado, desconocePasos } from '../sesion-pasos-view.mjs';
 
 const lee = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const html = lee('index.html');
@@ -13,10 +12,10 @@ const mini = 'data:image/jpeg;base64,AAAA', id = n => 'pf-' + String(n).repeat(2
 // Un cuadro con lo que marcó la persona: solo existen las preguntas que se pintaron.
 function cuadro(cuerpo, marcado = {}){
   const caja = n => ({ checked: !!marcado[n], fila: { hidden: false }, hidden: false, closest(){ return this.fila; } }), k = {};
-  for (const n of ['permite', 'tutor', 'publica', 'preguntas']) if (cuerpo.includes('data-' + n)) k[n] = caja(n);
+  for (const n of ['permite', 'tutor']) if (cuerpo.includes('data-' + n)) k[n] = caja(n);
   return { k, querySelector: s => s.startsWith('[data-') ? k[s.slice(6, -1)] || null : cuerpo.includes('name="pmMenor"') && marcado.menor ? { value: marcado.menor } : null };
 }
-const permisos = corta('function preguntasPermiso(', '// El permiso confirmado al publicar');
+const permisos = corta('function preguntasPermiso(', '// Una sesión con fecha ya pasada');
 
 function monta(respuestas, marcas = []){
   const pedidos = [], avisos = [], galeria = [], cuadros = [];
@@ -87,38 +86,10 @@ test('cada respuesta del permiso cuenta solo si se dio', () => {
   const m = cuadro(preguntasPermiso(['menor']), { menor: 'no', tutor: true }); leePermiso(m, ['menor']); assert.equal(m.k.tutor.fila.hidden, true); assert.equal(m.k.tutor.checked, false);
 });
 
-test('«Estado y redes» no cambia un «no» de la ficha y pregunta lo que falte del menor', () => {
-  const { permisoDeSesion, leePermisoDeFoto, preguntasPermiso } = new Function(permisos + corta('function leePermisoDeFoto(', 'async function publicaFotosDelChat(') + 'return { permisoDeSesion, leePermisoDeFoto, preguntasPermiso };')();
-  const lee = (entrega, marcado) => { const f = permisoDeSesion(entrega); return leePermisoDeFoto(cuadro('data-publica' + (f.falta.length ? 'data-preguntas' + preguntasPermiso(f.falta) : ''), marcado), f); };
-  const p = (publicar, menor = null, tutor = null) => ({ permiso: { publicar, menor, tutor } }), si = { publica: true };
-  assert.equal(lee(p(true, false), {}), null, 'hay que marcar el permiso de estas fotos');
-  assert.deepEqual(lee(p(true, false), si), { anota: false }); assert.deepEqual(lee(p(true, true, true), si), { anota: false });
-  for (const e of [undefined, p(null), p(true), p(true, false, false)]) {
-    assert.equal(lee(e, si), null, 'falta decir si sale un menor');
-    assert.deepEqual(lee(e, { ...si, menor: 'no' }), { menor: false, anota: true });
-  }
-  assert.equal(lee(p(true, true, false), si), null); assert.deepEqual(lee(p(true, true, false), { ...si, tutor: true }), { menor: true, tutor: true, anota: true });
-  // Un «no» de esta sesión o de otra: vale para estas fotos y nunca se guarda como «sí».
-  for (const e of [p(false, false, false), { ...p(null), anteriores: [p(false)] }, { ...p(true, false), anteriores: [p(false)] }]) {
-    assert.equal(permisoDeSesion(e).no, true); assert.equal(lee(e, { ...si, menor: 'no' }).anota, false);
-  }
-});
-
-test('lo confirmado en «Estado y redes» queda en la ficha solo con lo contestado', async () => {
-  const arma = respuesta => {
-    const pedidos = [], avisos = [], puestos = [];
-    const f = new Function('llama', 'avisa', 'ponSesion', 'repintaSesion', 'esPasoConfirmado', 'desconocePasos', corta('async function anotaPermiso(', '\nfunction pidePermiso(c){') + 'return anotaPermiso;')(
-      async b => { pedidos.push(b); return respuesta; }, (...a) => avisos.push(a), (c, r) => puestos.push(r), () => {}, esPasoConfirmado, desconocePasos);
-    return { f, pedidos, avisos, puestos };
-  };
-  const bien = arma({ ok: true, entrega: { permiso: { publicar: true } } });
-  await bien.f({ id: 'c1' }, { menor: true, tutor: true, anota: true }); await bien.f({ id: 'c1' }, { menor: false, anota: true });
-  assert.deepEqual(bien.pedidos.map(b => b.valor), [{ publicar: true, menor: true, tutor: true }, { publicar: true, menor: false }]);
-  assert.equal(bien.pedidos[0].paso, 'permiso'); assert.equal(bien.puestos.length, 2); assert.equal(bien.avisos.length, 0);
-  const sin = arma({ ok: false, status: 409, error: 'Marque primero la sesión como realizada.' });
-  await sin.f({ id: 'c1' }, { menor: false });
-  assert.match(sin.avisos[0].join(' '), /no quedó en la ficha.*Marque primero/i);
-  assert.match(html, /if \(r\.anota\) void anotaPermiso\(chat, r\)/);
+test('la ficha guarda el permiso solo con lo contestado', async () => {
+  const pide = marcado => new Function('cuadroAqui', 'esc', 'nombreDe', permisos + 'return pidePermiso;')(async (t, c, si, lee) => { assert.doesNotMatch(c, /checked/); return lee(cuadro(c, marcado)); }, esc, () => 'Ana')({ id: 'c1' });
+  assert.equal(await pide({}), null); assert.deepEqual(await pide({ menor: 'no' }), { publicar: true, menor: false });
+  assert.equal(await pide({ menor: 'si' }), null); assert.deepEqual(await pide({ menor: 'si', tutor: true }), { publicar: true, menor: true, tutor: true });
 });
 
 test('las dos páginas siguen iguales', () => assert.equal(lee('v2.html'), html));

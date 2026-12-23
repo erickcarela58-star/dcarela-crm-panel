@@ -13,7 +13,7 @@ const COMO = { pendiente: 'en cola', procesando: 'preparando', enviando: 'public
 // Lo que se lee debajo de un Estado ya publicado.
 /* ---- Fotos del chat que se pueden publicar ---- */
 // Solo las que enviamos nosotros. La línea 5644 no distingue al bot, así que también se miran el nombre y el texto: un combo, un flyer o un recibo no es una foto de sesión.
-// La última palabra es de la persona, que ve la foto y marca el permiso antes de seguir.
+// Aquí nadie marca casillas: solo frena que el propio cliente haya dicho que no.
 const NO_ES_SESION = /combo|flyer|cat[aá]logo|cotizaci|factura|recibo|comprobante|te comparto|RD\s*\$/i;
 export function esFotoPublicable(m, tipo) {
   if (!m?.id || tipo !== 'image' || m.direction !== 'out' || m.sender === 'bot') return false;
@@ -23,13 +23,9 @@ export function esFotoPublicable(m, tipo) {
 }
 // La misma medida que pide la Fototeca para un original.
 export const enAltaCalidad = (ancho, alto) => Math.max(ancho, alto) >= 1600 && Math.min(ancho, alto) >= 1000;
-// La última respuesta que dio este cliente: una entrega nueva nace sin preguntar y no borra el «no» de la anterior.
-export const permisoAnotado = entrega => [entrega, ...(entrega?.anteriores || [])].map(e => e?.permiso).find(p => typeof p?.publicar === 'boolean') || null;
-export function avisoDePermiso(p) {
-  if (!p) return '';
-  if (p.publicar === false) return 'En su ficha está anotado que el cliente no permitió publicar sus fotos.';
-  return p.menor && !p.tutor ? 'En su ficha está anotado que sale un menor y falta el permiso de su padre, madre o tutor.' : '';
-}
+// Un «no» de cualquier sesión del cliente manda, aunque en otra conste un «sí» o la nueva aún no lo haya preguntado.
+export const avisoDePermiso = entrega => [entrega, ...(entrega?.anteriores || [])].some(e => e?.permiso?.publicar === false)
+  ? 'En su ficha está anotado que el cliente no permitió publicar sus fotos.' : '';
 
 export const textoDeRedes = redes => (redes || []).map(r => {
   const x = REDES.find(y => y.id === r.red);

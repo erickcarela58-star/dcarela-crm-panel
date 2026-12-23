@@ -1,8 +1,8 @@
-// «Estado y redes» en las fotos del chat: solo las nuestras, en buena calidad y con permiso marcado. Datos ficticios.
+// «Estado y redes» en las fotos del chat: solo las nuestras, en buena calidad y sin un «no» del cliente. Datos ficticios.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { esFotoPublicable, enAltaCalidad, avisoDePermiso, permisoAnotado } from '../estados-publica.mjs';
+import { esFotoPublicable, enAltaCalidad, avisoDePermiso } from '../estados-publica.mjs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const foto = extra => ({ id: 'm1', direction: 'out', msg_type: 'image', media_id: 'x', sender: 'agent', ...extra });
@@ -26,23 +26,30 @@ test('la misma medida de alta calidad que la Fototeca', () => {
   assert.equal(enAltaCalidad(1280, 960), false); assert.equal(enAltaCalidad(1600, 900), false); assert.equal(enAltaCalidad(0, 0), false);
 });
 
-test('avisa si la ficha dice que no hay permiso', () => {
-  assert.equal(avisoDePermiso(null), ''); assert.equal(avisoDePermiso({ publicar: true, menor: false }), '');
-  assert.match(avisoDePermiso({ publicar: false }), /no permitió/i);
-  assert.match(avisoDePermiso({ publicar: true, menor: true, tutor: false }), /menor/i);
-  assert.equal(avisoDePermiso({ publicar: true, menor: true, tutor: true }), '');
+const p = publicar => ({ permiso: { publicar, menor: null, tutor: null } });
+test('un «no» de cualquier sesión frena, aunque en otra conste un «sí»', () => {
+  for (const e of [p(false), { ...p(null), anteriores: [p(null), p(false)] }, { ...p(true), anteriores: [p(false)] }, { ...p(false), anteriores: [p(true)] }]) assert.match(avisoDePermiso(e), /no permitió/i);
+  for (const e of [null, undefined, {}, p(null), p(true), { ...p(null), anteriores: [p(true), {}] }]) assert.equal(avisoDePermiso(e), '');
 });
 
-test('un «no» de una sesión anterior sigue avisando aunque la entrega nueva aún no lo haya preguntado', () => {
-  const sinPreguntar = { publicar: null, menor: null, tutor: null, at: null }, no = { publicar: false, menor: false, tutor: false, at: '2026-11-01T15:00:00.000Z' };
-  assert.match(avisoDePermiso(permisoAnotado({ permiso: sinPreguntar, anteriores: [{ permiso: sinPreguntar }, { permiso: no }] })), /no permitió/i);
-  assert.equal(avisoDePermiso(permisoAnotado({ permiso: { ...no, publicar: true }, anteriores: [{ permiso: no }] })), '', 'manda la última respuesta');
-  for (const e of [null, undefined, {}, { permiso: sinPreguntar }]) assert.equal(permisoAnotado(e), null);
+const cuerpo = html.slice(html.indexOf('async function publicaFotosDelChat('), html.indexOf('// Los mensajes elegidos, en el orden del hilo'));
+async function publica(entrega){
+  const pasos = [];
+  const f = new Function('sel', 'fotoDelChat', 'MAX_PIEZAS', 'avisoDePermiso', 'avisa', 'esBajoDemanda', 'adjuntoDe', 'fetch', 'createImageBitmap', 'enAltaCalidad', 'modoSeleccion', 've', 'PUBLICADOR', cuerpo + 'return publicaFotosDelChat;')(
+    { entrega }, () => true, 50, avisoDePermiso, (...a) => pasos.push(a.join(': ')), () => false, m => ({ url: m.url }), async url => { pasos.push('baja'); if (url === 'rota') throw new Error('x'); return { blob: async () => url }; },
+    async () => ({ width: 1600, height: 1067, close(){} }), enAltaCalidad, false, v => pasos.push(v), { foto: b => pasos.push('publicador ' + b.length) });
+  await f([{ url: 'a' }, { url: 'rota' }, { url: 'b' }]);
+  return pasos;
+}
+test('con un «no» se dice y no se baja ni se prepara nada; sin él va la tanda entera sin casillas', async () => {
+  const no = await publica({ ...p(true), anteriores: [p(false)] });
+  assert.equal(no.length, 1); assert.match(no[0], /No se puede publicar.*no permitió/);
+  assert.deepEqual((await publica(p(null))).slice(-3), ['1 foto no va: No se abrieron o son pequeñas.', 'estados', 'publicador 2']);
+  assert.doesNotMatch(cuerpo, /cuadroAqui|checkbox/);
 });
 
-test('la página ofrece el botón en la foto y en la selección, y «Programar» sigue oculto', () => {
+test('la página ofrece el botón en la foto y en la selección, y toma la tanda completa', () => {
   assert.match(html, /data-gop="estado"/);
   assert.match(html, /data-bs="estado"/);
-  assert.match(html, /const PROGRAMAR_FOTOS = CFG\.programarPublicacion === true/);
-  assert.doesNotMatch(readFileSync(new URL('../crm-config.js', import.meta.url), 'utf8'), /programarPublicacion/);
+  assert.match(html, /publicaFotosDelChat\(tandaDeFotos\(m\), opArchivo\)/);
 });
