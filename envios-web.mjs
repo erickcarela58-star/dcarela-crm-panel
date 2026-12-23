@@ -55,7 +55,8 @@ export function creaEnvios({ almacen, clave, llama, sinServidor = () => false, e
     const e = busca(id); if (!e) return;
     if (!enLinea()) return pon(id, { ...e, estado:'cola', sinRed:true });
     // Desde aquí ya se pidió de verdad: volver la red no lo pide otra vez.
-    pon(id, { ...e, estado:'pidiendo', sinRed:false }); pidiendo.add(id);
+    // Los cinco minutos del servidor cuentan desde que lo recibe: la hora que se enseña, también.
+    pon(id, { ...e, estado:'pidiendo', sinRed:false, ...(e.sinRed ? { at:new Date(ahora()).toISOString() } : {}) }); pidiendo.add(id);
     let r;
     try { r = await llama({ action:'send', request_id:id, conversation_id:e.conv, text:e.text, ...(e.cita?.id ? { reply_to:e.cita.id } : {}) }); }
     catch (error) { r = { ok:false, red:true, error:error?.message }; }

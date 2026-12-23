@@ -85,6 +85,11 @@ test('si al volver la red el pedido falla, se comprueba y no se pide otra vez so
   c.contesta = () => ({ ok:false, status:503, code:'local_server_unavailable' }); c.envios.vuelveLaRed(); await respira(); assert.equal(c.envios.de('c1')[0].estado, 'no_salio');
   c.envios.vuelveLaRed(); await respira(); assert.equal(c.mandados().length, 1, 'lo que no salió espera a la persona');
 });
+test('lo escrito sin internet dice la hora límite desde que el servidor lo recibe, y el panel no lo da por vencido solo', async () => {
+  const b = banco({ red:{ hay:false }, contesta:() => ({ ok:true, status:'queued', linea:false }) }); b.envios.envia({ conv:'c1', text:'Hola' }); await respira();
+  const antes = Date.parse(b.envios.de('c1')[0].at); await b.pasa(4 * 60000); b.red.hay = true; b.envios.vuelveLaRed(); await respira();
+  assert.ok(Date.parse(b.envios.de('c1')[0].at) - antes >= 4 * 60000); await b.pasa(4 * 60000); assert.equal(b.envios.de('c1')[0].estado, 'cola');
+});
 test('sin permiso para preguntar no se queda comprobando para siempre', async () => {
   const b = banco({ contesta:c => c.action === 'send' ? { ok:true, status:'queued' } : { ok:false, status:403 } }); b.envios.envia({ conv:'c1', text:'Hola' }); await respira();
   await b.pasa(121000); assert.equal(b.envios.de('c1')[0].estado, 'dudoso');
