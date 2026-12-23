@@ -2,7 +2,7 @@
 // a la derecha, lo que se abre: la conversación, el carrusel o la publicación, para seguirlo, detenerlo o decidirlo ahí mismo, uno tras otro. Aprobar pasa por las mismas confirmaciones de «Trabajo».
 import { confirmaPropuesta, pintaDeshacer, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=562';
 import { pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
-import { creaSesiones, pintaCarrusel } from './sesiones-redes-view.mjs?v=563';
+import { creaSesiones, pintaCarrusel } from './sesiones-redes-view.mjs?v=565';
 
 const LARGO = 600, CADA_VIVO_MS = 3000, CADA_MS = 30_000, SEGUNDO_MS = 1000, NOTA = '\n\nRegistro del sistema:';
 const ESTADOS = Object.freeze({ espera:['medio', 'Esperan por usted'], curso:['', 'En curso'], fallo:['mal', 'Con fallo'], programada:['', 'Programadas'], hecha:['ok', 'Terminadas'] });
@@ -61,23 +61,35 @@ export function pintaCharla(d, esc, abiertos = new Map()) {
       + suyas.map(p => p.estado === 'propuesta' ? pintaTarjeta(p, esc) : pintaDecidida(p, esc)).join('');
   }).join('');
 }
-export function pintaFicha(s, fuente, esc, v = null) {
+// Cambiar ahí mismo el texto y la salida de una publicación, o el texto y las fotos de un carrusel.
+export function pintaEdicion(s, v, esc) {
+  const c = v.carrusel, texto = c ? c.leyenda : v.texto;
+  return '<form class="trb-ficha trb-edita" data-trb-edita-form><label>Texto<textarea name="texto" rows="6" maxlength="2000" required>' + esc(texto) + '</textarea></label>'
+    + (c ? c.fotos?.length > c.minimo ? '<fieldset><legend>Fotos del carrusel</legend><p class="emp-dato">Toque la que quiera quitar. Deben quedar ' + Number(c.minimo) + ' o más.</p><div class="trb-quita">' + c.fotos.map((f, i) => '<label><input type="checkbox" name="va" value="' + (i + 1) + '"' + (c.quitadas.includes(i + 1) ? '' : ' checked') + '>' + (f ? '<img src="' + esc(f) + '" alt="Foto ' + (i + 1) + '">' : '<b>Foto ' + (i + 1) + '</b>') + '<span>Fuera</span></label>').join('') + '</div></fieldset>' : ''
+      : '<div class="trb-dia"><label>Día<input type="date" name="fecha" required value="' + esc(v.fecha) + '"></label><label>Hora<input type="time" name="hora" required value="' + esc(v.hora) + '"></label></div>')
+    + '<div class="trb-acc"><button class="btn-solido">Guardar cambios</button><button type="button" class="btn-linea" data-trb-edita="no">Cancelar</button></div></form>';
+}
+export function pintaFicha(s, fuente, esc, v = null, conEditor = true) {
   const pieza = s.fuente === 'planificador' && v?.ok, fecha = s.cuando ? '<p>' + (s.estado === 'programada' ? 'Sale' : 'Está para') + ' el ' + esc(enRD(s.cuando, { weekday:'long', day:'numeric', month:'long', hour:'numeric', minute:'2-digit' })) + '</p>' : '';
-  const car = s.fuente === 'carruseles' && v?.ok ? v.carrusel?.estado : '';
+  const car = s.fuente === 'carruseles' && v?.ok ? v.carrusel?.estado : '', cambia = v?.edicion?.haciendo ? false : pieza ? v.decide && !!v.fecha : !!car && v.carrusel.editable;
   const media = s.fuente === 'carruseles' ? v?.ok ? pintaCarrusel(v, esc) : '' : pieza && v.imagen ? '<img class="trb-grande" src="' + esc(v.imagen) + '" alt="Imagen de la publicación">' : s.fuente === 'estados' && v?.fotos?.length ? '<div class="trb-tira">' + v.fotos.map(f => '<img src="' + esc(f) + '" alt="">').join('') + '</div>' : '';
   const abriendo = s.foto && !v ? '<p class="bot-vacio"><span class="cargando"></span> Abriendo…</p>' : v && !v.ok ? '<p role="alert">No se pudo abrir. ' + esc(v.error || 'Sin respuesta del servidor.') + '</p>' : '';
+  const ir = IR[s.ir] ? '<button type="button" class="btn-linea" data-trb-ir="' + s.ir + '">' + IR[s.ir] + '</button>' : '';
   return '<div class="trb-ficha' + (pieza && v.imagen ? ' trb-pieza' : '') + '">' + (pieza ? media : '') + '<div><p><i class="chip ' + (ESTADOS[s.estado]?.[0] || '') + '">' + esc(s.dice) + '</i></p>' + (s.detalle && !(s.fuente === 'carruseles' && v?.ok) ? '<p>' + esc(s.detalle) + '</p>' : '')
     + (pieza && v.texto ? '<p class="trb-texto">' + esc(v.texto) + '</p>' : '') + fecha + (pieza ? '' : media) + abriendo
     + (pieza && v.decide && !v.aprobable ? '<p class="emp-dato">Se revisa y se aprueba en el Planificador.</p>' : '') + (fuente?.modo && s.fuente !== 'claude' ? '<p class="emp-dato">' + esc(fuente.nombre + ': ' + fuente.modo) + '.</p>' : '')
-    + '<div class="trb-acc">' + (car === 'permiso' ? '<button type="button" class="btn-solido" data-sr="carrusel_aprueba">Aprobar</button>' : '') + (['permiso', 'listo'].includes(car) ? '<button type="button" class="btn-linea" data-sr="carrusel_rechaza">No usarlo</button>' : '') + (pieza && v.aprobable ? '<button type="button" class="btn-solido" data-trb-pieza="si">Aprobar</button><button type="button" class="btn-linea" data-trb-pieza="no">Rechazar</button>' : '')
-    + (IR[s.ir] ? '<button type="button" class="btn-linea" data-trb-ir="' + s.ir + '">' + IR[s.ir] + '</button>' : '') + (s.chat ? '<button type="button" class="btn-linea" data-emp-chat="' + esc(s.chat) + '">Abrir chat</button>' : '')
+    + (v?.edicion?.haciendo ? '<p role="status"><span class="cargando"></span> Guardando el diseño nuevo…</p>' : v?.edicion?.error ? '<p role="alert">El último diseño no se guardó: ' + esc(v.edicion.error) + '</p>' : '')
+    + (cambia || pieza ? '<div class="trb-herr">' + (cambia ? '<button type="button" class="btn-linea" data-trb-edita="si">' + (car ? 'Editar texto y fotos' : 'Editar texto y hora') + '</button>' : '') + (pieza && v.editor && conEditor && !v.edicion?.haciendo ? '<button type="button" class="btn-linea" data-trb-disena>Abrir en el editor de flyers</button>' : '') + (pieza ? ir : '') + '</div>' : '')
+    + '<div class="trb-acc">' + (car === 'permiso' ? '<button type="button" class="btn-solido" data-sr="carrusel_aprueba">Aprobar</button>' : '') + (['permiso', 'listo'].includes(car) ? '<button type="button" class="btn-linea" data-sr="carrusel_rechaza">No usarlo</button>' : '') + (pieza && v.aprobable && !v.edicion?.haciendo ? '<button type="button" class="btn-solido" data-trb-pieza="si">Aprobar</button><button type="button" class="btn-linea" data-trb-pieza="no">Rechazar</button>' : '')
+    + (pieza ? '' : ir) + (s.chat ? '<button type="button" class="btn-linea" data-emp-chat="' + esc(s.chat) + '">Abrir chat</button>' : '')
     + (ENLACE.test(s.enlace || '') ? '<a class="btn-linea" href="' + esc(s.enlace) + '" target="_blank" rel="noopener">Abrir la sesión</a>' : '') + '</div></div></div>';
 }
 const BIENVENIDA = '<div class="trb-ficha"><h2>Sesión nueva</h2><p>Diga qué necesita y verá aquí cada paso. Lo que prepare para clientes o redes espera su aprobación.</p></div>';
 
-export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, visible, sinServidor, alCambiar = () => {} }) {
-  let raiz = null, datos = null, hilo = null, vista = null, carrusel = null, trayendo = false, elegida = '', filtro = { estado:'', fuente:'' }, pedido = 0, ocupado = false, reloj = 0, segundero = 0;
+export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, visible, sinServidor, alCambiar = () => {}, abreEditor = null }) {
+  let raiz = null, datos = null, hilo = null, vista = null, carrusel = null, trayendo = false, elegida = '', filtro = { estado:'', fuente:'' }, pedido = 0, ocupado = false, editando = false, guardando = '', reloj = 0, segundero = 0;
   const fotos = new Map(), abiertos = new Map(), pintado = new Map(), borradores = new Map(), $ = sel => raiz.querySelector(sel);
+  const vistaDe = f => f.fuente === 'carruseles' ? carrusel?.ficha() || vista : vista;
   const caja = () => $('[name=encargo]'), fila = () => datos?.sesiones.find(s => s.id === elegida), esCharla = () => !elegida || elegida.startsWith('asistente:');
   // Solo se cambia la parte que trae algo nuevo, sin perder lo que se está corrigiendo ni el lugar de la lectura.
   function pon(sel, html) {
@@ -99,7 +111,7 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     $('[data-trb-revisa]').hidden = !esperan.length || va >= 0;
     pon('.trb-turno', va >= 0 && esperan.length > 1 ? '<span>' + (va + 1) + ' de ' + esperan.length + ' por decidir</span><button type="button" class="btn-linea" data-trb-abre="' + esc(esperan[(va + 1) % esperan.length].id) + '">Siguiente</button>' : '');
     pon('.trb-titulo', esc(elegida ? f?.titulo || hilo?.turnos[0]?.encargo || 'Sesión' : 'Sesión nueva'));
-    pon('.trb-charla', !elegida ? BIENVENIDA : !charla ? f ? pintaFicha(f, datos.fuentes.find(x => x.clave === f.fuente), esc, f.fuente === 'carruseles' ? carrusel?.ficha() || vista : vista) : '<p class="bot-vacio">Esto ya no está en la lista.</p>' : hilo ? pintaCharla(hilo, esc, abiertos) : '<p class="bot-vacio"><span class="cargando"></span> Abriendo…</p>');
+    pon('.trb-charla', !elegida ? BIENVENIDA : !charla ? f ? editando ? pintaEdicion(f, vistaDe(f), esc) : pintaFicha(f, datos.fuentes.find(x => x.clave === f.fuente), esc, vistaDe(f), !!abreEditor) : '<p class="bot-vacio">Esto ya no está en la lista.</p>' : hilo ? pintaCharla(hilo, esc, abiertos) : '<p class="bot-vacio"><span class="cargando"></span> Abriendo…</p>');
     $('.trb-caja').hidden = !charla;
     caja().placeholder = elegida ? SEGUIR : NUEVA;
     $('[data-trb-manda]').hidden = !!suyo; $('[data-trb-para]').hidden = !suyo;
@@ -117,7 +129,7 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     if (!corre && segundero) { clearInterval(segundero); segundero = 0; }
   }
   const pide = cuerpo => llama({ action:'crmEmpleado', ...cuerpo });
-  function programa() { clearTimeout(reloj); reloj = setTimeout(() => { if (visible()) void carga(); else programa(); }, datos?.trabajando ? CADA_VIVO_MS : CADA_MS); }
+  function programa() { clearTimeout(reloj); reloj = setTimeout(() => { if (visible()) void carga(); else programa(); }, datos?.trabajando || guardando ? CADA_VIVO_MS : CADA_MS); }
   function falla(r) {
     pintado.delete('.trb-filas');
     $('.trb-filas').innerHTML = '<div class="bot-vacio" role="alert"><p>No se pudieron leer las sesiones. ' + esc(r?.error || 'Sin respuesta del servidor.') + '</p><button type="button" class="btn-linea" data-trb-recarga>Reintentar</button></div>';
@@ -133,6 +145,7 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
       if (abrir) return void abreFila(abrir.id, false);
     }
     else if (!datos) { if ([400, 403, 404].includes(r?.status)) return sinServidor(r); falla(r); return programa(); }
+    if (guardando) await sigueGuardado();
     void traeFotos(); void traeVista();
     if (d?.ok) hilo = d;
     else if (d && !hilo) { pinta(); $('.trb-charla').innerHTML = '<p class="bot-vacio" role="alert">No se pudo abrir. ' + esc(d.error || 'Sin respuesta del servidor.') + '</p>'; pintado.delete('.trb-charla'); return programa(); }
@@ -152,10 +165,50 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
       }
     } finally { trayendo = false; }
   }
+  // El diseño nuevo puede terminar después de volver del editor: entonces se abre en lugar del anterior.
+  async function sigueGuardado() {
+    const id = guardando, r = await pide({ operation:'sesion_ficha', id }), e = r?.edicion;
+    if (guardando !== id || !r?.ok || e?.haciendo) return;
+    guardando = '';
+    if (e?.nueva) return alGuardar(id, e);
+    if (elegida === id) vista = null;
+    avisa('No se guardó el diseño', e?.error || 'La publicación quedó como estaba.');
+  }
+  function alGuardar(id, r) {
+    if (r.sigue) { guardando = id; avisa('Guardando', 'El diseño nuevo aparecerá aquí en un momento.'); if (elegida === id) { vista = null; pintado.delete('.trb-charla'); } return void carga(); }
+    avisa('Diseño guardado', r.aviso || 'Quedó en propuesta: falta aprobarlo.');
+    if (elegida === id || !elegida) abreFila(r.nueva, false); else void carga();
+  }
+  async function guardaEdicion(form) {
+    const id = elegida, f = fila(), v = f && vistaDe(f), texto = form.elements.texto.value.trim();
+    if (ocupado || !v) return;
+    const pasos = [];
+    if (f.fuente === 'carruseles') {
+      const c = v.carrusel, casillas = [...form.querySelectorAll('[name=va]')], quita = casillas.filter(x => !x.checked).map(x => Number(x.value));
+      if (casillas.length && casillas.length - quita.length < c.minimo) return avisa('Faltan fotos', 'Deben quedar ' + c.minimo + ' o más.');
+      if (texto !== c.leyenda) pasos.push({ leyenda:texto });
+      if (casillas.length && quita.join() !== c.quitadas.join()) pasos.push({ quita });
+    } else {
+      const fecha = form.elements.fecha.value, hora = form.elements.hora.value, cambia = { ...(texto !== v.texto ? { texto } : {}), ...(fecha !== v.fecha ? { fecha } : {}), ...(hora !== v.hora ? { hora } : {}) };
+      if (Object.keys(cambia).length) pasos.push(cambia);
+    }
+    if (!pasos.length) { editando = false; return pinta(); }
+    ocupado = true; pedido++; const b = form.querySelector('.btn-solido'); form.querySelectorAll('button').forEach(x => { x.disabled = true; }); b.textContent = pasos.some(p => p.quita) ? 'Rehaciendo…' : 'Guardando…';
+    let r = null;
+    for (const p of pasos) {
+      try { r = await llama(f.fuente === 'carruseles' ? { action:'sesionesRedes', operation:'carrusel_edita', id:id.slice(11), ...p } : { action:'contenidoEdita', id:id.slice(13), ...p }); } catch { r = null; }
+      if (!r?.ok) break;
+      if (r.carrusel && elegida === id) carrusel?.pon(r);
+    }
+    ocupado = false;
+    if (!r?.ok) { form.querySelectorAll('button').forEach(x => { x.disabled = false; }); b.textContent = 'Guardar cambios'; return avisa('No se guardó', r?.error || 'Sin respuesta del servidor.'); }
+    if (elegida === id) { editando = false; if (f.fuente !== 'carruseles') vista = null; }
+    pintado.delete('.trb-charla'); avisa('Guardado', 'Falta aprobarlo.'); await carga();
+  }
   // Lo que se va a decidir. Se vuelve a pedir si cambió, para que nunca se apruebe algo distinto de lo que se ve.
   async function traeVista() {
     const f = fila(), marca = f && f.id + '|' + f.at + '|' + f.estado;
-    if (!f?.foto || vista?.marca === marca) return;
+    if (!f?.foto || editando || vista?.marca === marca) return;
     vista = { marca };
     if (f.fuente === 'carruseles') {
       const c = carrusel = creaSesiones({ llama, avisa, confirma, esc, cuadro:async () => null, repinta: () => { if (carrusel === c) { pintado.delete('.trb-charla'); pinta(); } } }), nodo = document.createElement('button');
@@ -192,7 +245,7 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
   }
   function abreFila(id, enfoca = true) {
     borradores.set(elegida, caja().value);
-    elegida = id; hilo = null; vista = null; carrusel = null; $('.trb').dataset.nueva = id ? '' : 'si'; caja().value = borradores.get(id) || '';
+    elegida = id; hilo = null; vista = null; editando = false; carrusel = null; $('.trb').dataset.nueva = id ? '' : 'si'; caja().value = borradores.get(id) || '';
     pinta(); $('.trb-charla').scrollTop = 0; if (enfoca && !id) caja().focus();
     void carga().then(() => { const c = $('.trb-charla'); if (elegida === id && id.startsWith('asistente:')) c.scrollTop = c.scrollHeight; });
   }
@@ -234,6 +287,8 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     if (d.trbIr) return irA(d.trbIr);
     if ('trbRevisa' in d) return abreFila(datos.sesiones.find(s => s.estado === 'espera').id);
     if (d.trbPieza) return void decidePieza(b);
+    if (d.trbEdita) { editando = d.trbEdita === 'si'; pinta(); $('.trb-charla').scrollTop = 0; return; }
+    if ('trbDisena' in d) { const id = elegida; return abreEditor?.({ ...vista.editor, canal_nombre:vista.canal }, r => alGuardar(id, r)); }
     if (d.sr) return void decideCarrusel(b);
     if (d.asiAbre) { const t = hilo.turnos.find(x => x.id === d.asiAbre); abiertos.set(t.id + (t.vivo ? ':vivo' : ''), b.getAttribute('aria-expanded') !== 'true'); return pinta(); }
     if (d.empChat) return abreChat(d.empChat);
@@ -251,7 +306,7 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
         + '<section class="trb-hilo" aria-label="Sesión abierta"><header><button type="button" class="btn-linea trb-vuelve" data-trb-vuelve>Volver</button><h2 class="trb-titulo"></h2><div class="trb-turno"></div></header><div class="trb-charla"></div>'
         + '<form class="trb-caja"><p class="trb-ocupada"></p><textarea name="encargo" rows="2" maxlength="' + LARGO + '" aria-label="Qué necesita"></textarea><button class="btn-solido" data-trb-manda>Enviar</button><button type="button" class="btn-linea" data-trb-para hidden>Detener</button></form></section></div></div>';
       raiz.addEventListener('click', ev => { const b = ev.target.closest('button'); if (b && datos || b && 'trbRecarga' in b.dataset) pulsa(b); });
-      raiz.addEventListener('submit', ev => { ev.preventDefault(); const t = caja().value.trim(); if (!t) return caja().focus(); if (datos && !datos.trabajando) void manda(t); });
+      raiz.addEventListener('submit', ev => { ev.preventDefault(); if ('trbEditaForm' in ev.target.dataset) return void guardaEdicion(ev.target); const t = caja().value.trim(); if (!t) return caja().focus(); if (datos && !datos.trabajando) void manda(t); });
       // Enter manda; con mayúsculas, o en el teléfono, hace otra línea.
       caja().addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && matchMedia('(pointer:fine)').matches) { ev.preventDefault(); $('.trb-caja').requestSubmit(); } });
     },

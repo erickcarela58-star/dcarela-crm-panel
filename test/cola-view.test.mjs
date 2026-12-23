@@ -555,11 +555,11 @@ test('Hoy monta la cola, ya no marca los viejos en bloque y solo suma «entrega�
   assert.equal(campos.length, 99);
 });
 
-test('la versión v564 es la misma en el archivo y en la página', () => {
+test('la versión v565 es la misma en el archivo y en la página', () => {
   const { version } = JSON.parse(readFileSync(new URL('../app-version.json', import.meta.url), 'utf8'));
-  assert.match(version, /-v564-/);
+  assert.match(version, /-v565-/);
   assert.ok(html.includes("const VERSION_CARGADA = '" + version + "'"));
-  assert.match(html, /bot-view\.mjs\?v=563/);
+  assert.match(html, /bot-view\.mjs\?v=565/);
   assert.match(html, /cola-view\.css\?v=549/);
 });
 

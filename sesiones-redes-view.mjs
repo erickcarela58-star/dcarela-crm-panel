@@ -58,6 +58,7 @@ export function creaSesiones({ llama, consulta = llama, avisa, cuadro, confirma,
   return {
     html: () => pintaSesiones(datos, esc, abierto),
     ficha: () => abierto?.ficha,
+    pon: r => { if (abierto) { abierto.ficha = r; repinta(); } },
     async carga(forzar = false) {
       if (ocupado || !forzar && Date.now() - leido < 60000) return;
       ocupado = true;
