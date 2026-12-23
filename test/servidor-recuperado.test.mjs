@@ -183,25 +183,26 @@ test('no se ofrecen vencidos, desinteresados, tandas, reenvío al iPhone ni cone
 });
 
 
-test('el editor de flyers no se ofrece y la ruta #editorflyers solo muestra el aviso', async () => {
+test('el editor de flyers solo se abre con una publicación de Sesiones de trabajo; la ruta suelta lo explica', async () => {
   for (const file of paginas) {
     const html = lee(file);
     exige([['[data-r528="editor"]', 'data-r528="editor"'], ['[data-p239crear="editor"]', "['editor', 'Editor de flyers'"],
       ['[data-cabrirestudio]', 'data-cabrirestudio='], ['[data-cmcpabrir]', 'data-cmcpabrir='], ['[data-ceditardiseno]', 'data-ceditardiseno='],
       ['[data-centregaeditor]', 'data-centregaeditor=']], html);
     const codigo = trozo(html, 'async function montaEditorFlyers(){', '// Solo recuerda qué plantilla abrir');
-    const monta = async recuperado => {
+    const monta = async (recuperado, editorSesion) => {
       const host = { innerHTML:'', classList:{ add(){} } }, abiertos = [];
       const context = createContext({ CRM_WEB_RECUPERADO:recuperado, montadas:new Set(), hueco(){}, $:() => host,
-        CONT:{ estilosServidorV233:true, estilos:[], items:[{}], modelos:[] }, abreEditorPlantilla:id => abiertos.push(id) });
+        CONT:{ editorSesion, estilosServidorV233:true, estilos:[], items:[{}], modelos:[] }, abreEditorPlantilla:(...x) => abiertos.push(x) });
       runInContext(codigo, context);
       await context.montaEditorFlyers();
       return { host, abiertos };
     };
     const cerrado = await monta(true);
     assert.deepEqual(cerrado.abiertos, [], file);
-    assert.match(cerrado.host.innerHTML, /editor de flyers todavía no está abierto/);
+    assert.match(cerrado.host.innerHTML, /Sesiones de trabajo/);
     assert.equal((await monta(false)).abiertos.length, 1);
+    assert.deepEqual((await monta(true, { pieza:{ id:'ce-1', estilo_id:'v9-pauta-a1' } })).abiertos, [['v9-pauta-a1', 'ce-1']]);
   }
 });
 

@@ -12,8 +12,8 @@
      guardar copias de si mismo, porque una version vieja en cache es justo lo que ya costo caro. -->
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./crm-diagnostics.css?v=513">
-<link rel="stylesheet" href="./bot-view.css?v=563">
-<link rel="stylesheet" href="./sesiones-trabajo-view.css?v=563">
+<link rel="stylesheet" href="./bot-view.css?v=565">
+<link rel="stylesheet" href="./sesiones-trabajo-view.css?v=565">
 <link rel="stylesheet" href="./cola-view.css?v=549">
 <link rel="apple-touch-icon" href="./icono-192.png">
 <meta name="theme-color" content="#4a86e8">
@@ -4064,7 +4064,7 @@ import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc,
 import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
 import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=553';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
-import { createBotView } from './bot-view.mjs?v=563';
+import { createBotView } from './bot-view.mjs?v=565';
 import { citaEnPalabras, llevaFechaDeSistema, variablesMasivas } from './plantilla-variables.mjs?v=564';
 import { createColaView } from './cola-view.mjs?v=561';
 import { createConfigView } from './config-view.mjs?v=561';
@@ -4082,7 +4082,7 @@ import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasP
 import { creaCanales } from './canales-view.mjs?v=529';
 import { creaPublicador, MAX_PIEZAS, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePersona } from './estados-publica.mjs?v=562';
 import { creaAtajos } from './atajos-respuesta.mjs?v=562';
-import { creaSesiones } from './sesiones-redes-view.mjs?v=563';
+import { creaSesiones } from './sesiones-redes-view.mjs?v=565';
 import { creaPlantillas, estadoMeta } from './plantillas-view.mjs?v=562';
 import { comoQuedo, pendientesDelBuzon } from './buzon-view.mjs?v=561';
 import { createAsistente } from './asistente-view.mjs?v=562';
@@ -5833,7 +5833,7 @@ function hueco(id, html){
 }
 const montaDiagnosticos = createDiagnosticsView({hueco, esc, llama});
 const tarjetaDeAnuncio = createAnuncioDelChat({ esc, llama, repinta: id => { if (sel && (sel.id || sel._id) === id) pintaMensajes(); } });
-const montaBot = createBotView({ irA: id => ve(id), alCambiar: ponSugerencias, hueco, esc, llama, avisa, confirma: confirmaAqui, visible: () => vistaActual === 'bot' && !document.hidden,
+const montaBot = createBotView({ irA: id => ve(id), abreEditor: (pieza, alGuardar) => { CONT.editorSesion = { pieza, alGuardar }; ve('editorflyers'); }, alCambiar: ponSugerencias, hueco, esc, llama, avisa, confirma: confirmaAqui, visible: () => vistaActual === 'bot' && !document.hidden,
   esperan: () => CONVS.filter(c => c.human_handoff_required && !c.ignored_at)
     .map(c => ({ id: c.id || c._id, nombre: nombreDe(c), motivo: [c.human_handoff_reason, c.human_handoff_latest || c.last_inbound_preview].filter(Boolean).join(' · ').slice(0, 220), desde: c.human_handoff_requested_at || c.last_message_at }))
     .sort((a, b) => String(b.desde || '').localeCompare(String(a.desde || ''))),
@@ -24142,9 +24142,9 @@ async function montaEditorFlyers(){
   const host = $('estudioFlyersHost');
   if (!host) return;
   host.classList.add('on');
-  // Con el servidor recuperado el editor no puede guardar: #editorflyers solo lo explica.
-  if (CRM_WEB_RECUPERADO) {
-    host.innerHTML = '<p class="cont-aviso" role="status">El editor de flyers todavía no está abierto en este servidor: publica desde Galería o Estados.</p>';
+  // El servidor recuperado solo guarda lo que se abre desde «Sesiones de trabajo».
+  if (CRM_WEB_RECUPERADO && !CONT.editorSesion) {
+    host.innerHTML = '<p class="cont-aviso" role="status">Para editar un flyer, ábralo desde Asistente, en Sesiones de trabajo.</p>';
     return;
   }
   const catalogoBaseV7 = [
@@ -24179,8 +24179,8 @@ async function montaEditorFlyers(){
   if (!CONT.estilos || !CONT.estilos.some(x => x.origen === 'v6')) {
     CONT.estilos = [...(CONT.estilos || []), ...catalogoBaseV7];
   }
-  const idElegido = CONT.estudioPlantillaId || (typeof plantillaEditorLocalV234==='function'?plantillaEditorLocalV234():'') || CONT.crear?.estilo_id || 'v6-editorial-social';
-  const piezaElegida = CONT.estudioPiezaId || '';
+  const idElegido = CONT.editorSesion?.pieza.estilo_id || CONT.estudioPlantillaId || (typeof plantillaEditorLocalV234==='function'?plantillaEditorLocalV234():'') || CONT.crear?.estilo_id || 'v6-editorial-social';
+  const piezaElegida = CONT.editorSesion?.pieza.id || CONT.estudioPiezaId || '';
   CONT._contenedorEstudio = host;
   abreEditorPlantilla(idElegido, piezaElegida);
   CONT._contenedorEstudio = null;
@@ -24216,6 +24216,28 @@ function cargaEstilosEditorV233(){
     return r && r.ok ? r : { ok: false, error: r?.error || 'No se pudieron leer tus plantillas.' };
   })().finally(() => { CONT._estilosV233Promesa = null; });
   return CONT._estilosV233Promesa;
+}
+// Abierto desde «Sesiones de trabajo»: guarda sobre esa publicación y vuelve. El servidor crea la nueva en propuesta y quita la anterior.
+function visteEditorSesion(m, f){
+  const s = CONT.editorSesion, p = s.pieza; m.classList.add('ed-ses');
+  const acc = m.querySelector('.e238-cab-acc') || m.querySelector('.estudio-topbar-der'), dice = m.querySelector('.e238-cab p');
+  if (dice) dice.textContent = 'Publicación para ' + (p.canal_nombre || p.canal) + ' · ' + contDia(p.fecha) + ', ' + contHora12(p.hora);
+  const boton = (texto, clase, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = clase; b.textContent = texto; b.onclick = ev => { ev.stopPropagation(); fn(b); }; return b; };
+  const vuelve = () => { CONT.editorSesion = null; CONT.estudioPiezaId = ''; ve('bot'); };
+  acc.prepend(boton('Volver sin guardar', 'e238-btn', vuelve), boton('Guardar en la publicación', 'e238-btn e238-prim', async b => {
+    const v = f.__api238.valores(), { id, categoria, formato, foto_id, titular, personalizacion, fotos_mosaico_ids, collage } = pedidoEditorV7(f.__api238.idReal, v);
+    if (v.mesas_editor_json) return avisa('Una sola página', 'Aquí se guarda un flyer de una página. Quite las otras.');
+    if (!foto_id || !titular.l1) return avisa('Complete el diseño', 'Elija una foto y escriba el titular.');
+    if (formato !== p.formato) return avisa('Otro formato', 'Esta publicación sale en ' + ({ imagen_4x5: '4:5', imagen_9x16: '9:16', imagen_1x1: '1:1', imagen_16x9: '16:9' }[p.formato] || p.formato) + '. Vuelva a ese formato y guarde.');
+    const cuerpo = { action: 'crmEmpleado', operation: 'editor_guarda', id: 'planificador:' + p.id, visto: p.visto, pedido: { id, categoria, formato, foto_id, titular, personalizacion, fotos_mosaico_ids, ...(collage ? { collage } : {}), texto: v._pieza_texto || p.texto } };
+    if (JSON.stringify(cuerpo).length > 31000) return avisa('Diseño muy cargado', 'Quite algunas capas o textos y guarde otra vez.');
+    b.disabled = true; b.textContent = 'Guardando…';
+    let r; try { r = await llama(cuerpo); } catch (e) { r = { ok: false, error: e?.message }; }
+    b.disabled = false; b.textContent = 'Guardar en la publicación';
+    if (!r?.ok) return avisa('No se guardó', r?.error || 'Sin respuesta del servidor.');
+    if (CONT.editorSesion !== s) return s.alGuardar(r);
+    vuelve(); s.alGuardar(r);
+  }));
 }
 function pedidoEditorV7(id, v){
   // v234: con collage en este formato, el JPG/propuesta se compone con él y la principal es la del collage.
@@ -24731,7 +24753,7 @@ function abreEditorPlantilla(id, piezaInicialId = ''){
   const idReal=e.id||id;
   CONT.estudioPlantillaId=idReal;
   if(typeof plantillaEditorLocalV234==='function')plantillaEditorLocalV234(idReal);
-  const piezaGuardada=(CONT.items||[]).concat(CONT.diaItems||[]).find(x=>x.id===piezaInicialId);
+  const piezaGuardada=(CONT.items||[]).concat(CONT.diaItems||[],CONT.editorSesion?.pieza||[]).find(x=>x.id===piezaInicialId);
   // Una pieza conserva su propio documento, aunque haya un pedido distinto abierto en Crear.
   const cCrear=!piezaGuardada&&CONT.tab==='crear'&&CONT.crear?CONT.crear:null;
   const contextoBorrador=!piezaGuardada&&e.personalizacion_borrador?e.contexto_editor_borrador:null;
@@ -24770,7 +24792,7 @@ function abreEditorPlantilla(id, piezaInicialId = ''){
       +'<label style="margin-top:4px">Tamaño ('+etiqueta.toLowerCase()+')'+seleccion(nombre,String(vNum),opcionesEscala(vNum,min,max))+'</label>'
       +'</div>';
   };
-  const piezasEditables=(CONT.items||[]).concat(CONT.diaItems||[]).filter((x,i,arr)=>x&&x.id&&x.origen!=='propia'&&x.tipo_media!=='video'&&arr.findIndex(y=>y.id===x.id)===i&&!['publicada','publicando','encola','enviada','sin_confirmar'].includes(x.estado));
+  const piezasEditables=(CONT.editorSesion?[CONT.editorSesion.pieza]:(CONT.items||[]).concat(CONT.diaItems||[])).filter((x,i,arr)=>x&&x.id&&x.origen!=='propia'&&x.tipo_media!=='video'&&arr.findIndex(y=>y.id===x.id)===i&&!['publicada','publicando','encola','enviada','sin_confirmar'].includes(x.estado));
   const piezaInicial=piezasEditables.find(x=>x.id===piezaInicialId)||null;
   const catCrear=cCrear?.categorias?.size?[...cCrear.categorias][0]:'';
   const catInicial=piezaInicial?.categoria||catCrear||contextoBorrador?.categoria||CONT.muestraCategoria||'infantil';
@@ -25270,6 +25292,8 @@ function abreEditorPlantilla(id, piezaInicialId = ''){
        texto_muestra_l1:d.texto_muestra_l1,texto_muestra_l2:d.texto_muestra_l2,
        por_formato_json:d.por_formato_json,collage_por_formato_json:d.collage_por_formato_json||'',mesas_editor_json:d.mesas_editor_json||'',capas_ajustes_json:d.capas_ajustes_json||'{}',estilos_texto_json:d.estilos_texto_json||'',sujeto_editor_json:d.sujeto_editor_json||'',formas_editor_json:d.formas_editor_json||'',textos_libres_json:d.textos_libres_json||'',orden_capas_json:d.orden_capas_json||'',nombres_capas_json:d.nombres_capas_json||'{}',capas_estado_json:d.capas_estado_json||'{}',
       ...Object.fromEntries(Object.entries(d).filter(([k])=>k.startsWith('degradado_')||k.startsWith('logo_'))),
+      // La foto entera y sin texto encima, como la hizo el asistente: sin esto la revisión de diseño rechaza casi todo.
+      ...(CONT.editorSesion?{preservar_foto:CONT.editorSesion.pieza.documento_editor?.personalizacion?.preservar_foto!==false}:{}),
       _categoria:d.categoria,_formato:d.formato,_foto_id:d.foto_id||'',_mes:d.mes_editor||periodoListaContenido().mes,_fotos_mosaico_ids:usaMosaicoV233?(piezaGuardada?.documento_editor?.fotos_mosaico_ids||cCrear?.mosaicoFotos?.[d.categoria]||[]):[],
       _pieza_id:d.pieza_id||'',_pieza_l1:d.pieza_l1||'',_pieza_l2:d.pieza_l2||'',_pieza_texto:d.pieza_texto||''
     };
@@ -25804,6 +25828,7 @@ function abreEditorPlantilla(id, piezaInicialId = ''){
   const estudio238=typeof estudioV238==='function'&&estudioV238(m,f.__api238);
   if (!estudio238 && typeof organizaEditorFlyers === 'function') organizaEditorFlyers(m);
   sincronizaUIEstudio();
+  if(enModulo&&CONT.editorSesion)visteEditorSesion(m,f);
   ultimoEstado=JSON.stringify(valores());
   // v234: con el flag encendido y un collage ya guardado, el mosaico editable abre directamente.
   if(collageAbiertoV234&&leeCollageV234())montaCollageV234();
