@@ -91,7 +91,7 @@ test('las citas que chocan se señalan en su fila y arriba, sin tocarlas', () =>
   const pares = [{ firme: true, citas: [cita('a', 'Ana', '15:00', '16:00'), cita('b', 'Beto <x>', '15:30', '16:30')] }, { firme: false, citas: [cita('a', 'Ana', '15:00', '16:00'), cita('c', 'Caro', '15:00', '16:00', false)] }];
   const mapa = choquesPorFicha(pares);
   assert.deepEqual(mapa.get('a').con.map(x => x.id), ['b', 'c']);
-  assert.match(chipChoque(mapa.get('a'), esc), /chip mal.*Choca con Beto &lt;x&gt; y 1 más/);assert.match(chipChoque(mapa.get('c'), esc), /chip medio.*Choca con Ana</);assert.equal(chipChoque(undefined, esc), '');
+  assert.match(chipChoque(mapa.get('a'), esc), /chip agh-choca mal.*Choca con Beto &lt;x&gt; y 1 más/);assert.match(chipChoque(mapa.get('c'), esc), /chip agh-choca medio.*Choca con Ana</);assert.equal(chipChoque(undefined, esc), '');
   assert.match(avisoChoques(pares, esc), /2 parejas de citas caen a la misma hora.*1 con las dos confirmadas.*data-agchoque="a"/);assert.match(avisoChoques(pares.slice(0, 1), esc), /1 pareja de citas cae/);assert.equal(avisoChoques([], esc), '');
 });
 test('los dos cuadros usan el mismo selector, guardan con «forzar» aparte y las dos páginas son iguales', () => {

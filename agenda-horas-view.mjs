@@ -41,7 +41,7 @@ export function choquesPorFicha(choques) {
 export function chipChoque(choque, esc) {
   if (!choque) return '';
   const con = choque.con.map(x => x.nombre + ' (' + horaCorta(x.desde) + ')').join(', ');
-  return '<i class="chip ' + (choque.firme ? 'mal' : 'medio') + '" title="' + esc((choque.firme ? 'Las dos están confirmadas a la misma hora' : 'Una de las dos falta por confirmar') + ': ' + con + '. Mueva una.') + '">Choca con ' + esc(choque.con[0].nombre)
+  return '<i class="chip agh-choca ' + (choque.firme ? 'mal' : 'medio') + '" title="' + esc((choque.firme ? 'Las dos están confirmadas a la misma hora' : 'Una de las dos falta por confirmar') + ': ' + con + '. Mueva una.') + '">Choca con ' + esc(choque.con[0].nombre)
     + (choque.con.length > 1 ? ' y ' + (choque.con.length - 1) + ' más' : '') + '</i>';
 }
 export function avisoChoques(choques, esc) {
