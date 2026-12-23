@@ -804,6 +804,8 @@ img.mmedia[data-medio]:not([src]),img.msticker[data-medio]:not([src]){
 .foto-previas img{flex:0 0 auto;height:200px;max-width:100%;border-radius:8px;object-fit:contain;background:var(--hover)}
 .cuadro-check{display:flex;align-items:center;gap:10px;min-height:40px;font-size:14px;cursor:pointer}
 .cuadro-check[hidden]{display:none}
+.cuadro-pregunta{border:0;margin:0;padding:0;font-size:14px}
+.cuadro-pregunta[hidden]{display:none}
 .cuadro-check input{width:18px;height:18px;flex:none}
 .cuadro-nota{margin:8px 0 0;color:var(--mut);font-size:13px}
 .cuadro-aviso{margin:0 0 8px;padding:10px 12px;border:1px solid var(--bad);border-radius:8px;font-size:13px}
@@ -4053,7 +4055,7 @@ import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v
 import { creaMiniaturas } from './contenido-minis.mjs?v=524';
 import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja, PRECIO_VIGENTE, sigueViva, textoParaLaCaja, tieneGemela } from './cotiza-caja.mjs?v=554';
 import { creaCanales } from './canales-view.mjs?v=529';
-import { creaPublicador, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePermiso, permisoAnotado } from './estados-publica.mjs?v=553';
+import { creaPublicador, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePermiso } from './estados-publica.mjs?v=553';
 import { comoQuedo, pendientesDelBuzon } from './buzon-view.mjs?v=561';
 import { createAsistente } from './asistente-view.mjs?v=561';
 import { leeEntrega, pasoDelChat, preguntaDe, nombrePaso, sesionesPorCerrar, entregaVencida, desconocePasos, esPasoConfirmado, textoSaldo } from './sesion-pasos-view.mjs?v=553';
@@ -8949,7 +8951,7 @@ async function daPasoSesion(c, paso, valor, boton){
   if (!id || SESION_PASOS.ocupados.has(id)) return;
   if (paso === 'realizada') return marcaSesionRealizada(c, boton || {});
   if (paso === 'permiso') {
-    valor = valor === 'si' ? await pidePermiso(c) : { publicar:false, menor:false, tutor:false };
+    valor = valor === 'si' ? await pidePermiso(c) : { publicar:false };
     if (!valor) return;
   }
   const manda = (p, v) => llama({ action:'sesionPaso', conversation_id:id, paso:p, ...(v !== undefined ? { valor:v } : {}) });
@@ -8995,14 +8997,40 @@ async function deshacePasoSesion(c){
     avisa('Deshecho', nombreDe(c));
   } finally { SESION_PASOS.ocupados.delete(id); repintaSesion(c); }
 }
+// Preguntas del permiso. Ninguna viene contestada: lo que no se responde no se da por dicho. `falta`: cuáles hacen falta.
+function preguntasPermiso(falta){
+  return (falta.includes('permiso') ? '<label class="cuadro-check"><input type="checkbox" data-permite> El cliente dio permiso</label>' : '')
+    + (falta.includes('menor') ? '<fieldset class="cuadro-pregunta"><legend>¿Sale un menor de edad?</legend>'
+      + '<label class="cuadro-check"><input type="radio" name="pmMenor" value="si"> Sí</label><label class="cuadro-check"><input type="radio" name="pmMenor" value="no"> No</label></fieldset>' : '')
+    + (falta.includes('menor') || falta.includes('tutor') ? '<label class="cuadro-check"><input type="checkbox" data-tutor> Lo autorizó su padre, madre o tutor</label>' : '');
+}
+// Lo contestado, solo con las respuestas dadas; null mientras falte algo.
+function leePermiso(m, falta){
+  const permite = m.querySelector('[data-permite]')?.checked, elegido = m.querySelector('[name="pmMenor"]:checked')?.value, tutor = m.querySelector('[data-tutor]');
+  const pideTutor = falta.includes('tutor') || elegido === 'si';
+  if (tutor) { tutor.closest('label').hidden = !pideTutor; if (!pideTutor) tutor.checked = false; }
+  if (falta.includes('permiso') && !permite || falta.includes('menor') && !elegido || pideTutor && !tutor.checked) return null;
+  return { ...(permite ? { permiso:true } : {}), ...(elegido ? { menor:elegido === 'si' } : {}), ...(pideTutor ? { tutor:true } : {}) };
+}
+// Lo que dice la ficha: un «no» de cualquier sesión, el «sí» de la actual y lo que falta por preguntar.
+// Antes las casillas sin marcar se guardaban como «no» en las dos: eso no contesta si sale un menor.
+function permisoDeSesion(entrega){
+  const p = entrega?.permiso || {}, no = [entrega, ...(entrega?.anteriores || [])].some(e => e?.permiso?.publicar === false), si = p.publicar === true;
+  const contestado = si && (p.menor === true || p.menor === false && typeof p.tutor !== 'boolean');
+  return { no, si, falta:!contestado ? ['menor'] : p.menor && !p.tutor ? ['tutor'] : [] };
+}
+// El permiso confirmado al publicar una foto queda en la ficha: también vale para el portafolio de la web. No detiene la publicación.
+async function anotaPermiso(c, { menor, tutor }){
+  const id = c && (c.id || c._id); if (!id) return;
+  const r = await llama({ action:'sesionPaso', conversation_id:id, paso:'permiso', valor:{ publicar:true, ...(menor === undefined ? {} : { menor }), ...(tutor ? { tutor } : {}) } });
+  if (!esPasoConfirmado('permiso', r)) return avisa('El permiso no quedó en la ficha', desconocePasos(r) ? 'Todavía no está abierto en este servidor.' : r?.error || 'Márquelo en la ficha del cliente.');
+  ponSesion(c, r);
+  repintaSesion(c);
+}
 function pidePermiso(c){
-  return cuadroAqui('Permiso para publicar', '<p>' + esc(nombreDe(c)) + ' permite que el estudio publique sus fotos.</p>'
-    + '<label class="cuadro-check"><input type="checkbox" data-menor> Sale un menor de edad</label>'
-    + '<label class="cuadro-check"><input type="checkbox" data-tutor> Lo autorizó su padre, madre o tutor</label>', 'Guardar permiso', m => {
-    const menor = m.querySelector('[data-menor]').checked, tutor = m.querySelector('[data-tutor]');
-    tutor.closest('label').hidden = !menor;
-    if (!menor) tutor.checked = false;
-    return menor && !tutor.checked ? null : { publicar:true, menor, tutor:tutor.checked };
+  return cuadroAqui('Permiso para publicar', '<p>' + esc(nombreDe(c)) + ' permite que el estudio publique sus fotos.</p>' + preguntasPermiso(['menor']), 'Guardar permiso', m => {
+    const r = leePermiso(m, ['menor']);
+    return r && { publicar:true, ...r };
   });
 }
 // Una sesión con fecha ya pasada que nadie marcó como hecha, perdida ni cancelada.
@@ -11729,6 +11757,13 @@ document.addEventListener('load', ev => {
   const b = ev.target.closest('.globo').querySelector('.foto-estado');
   if (b) b.hidden = !enAltaCalidad(ev.target.naturalWidth, ev.target.naturalHeight);
 }, true);
+// Qué hacer con lo marcado en «Estado y redes»; null mientras falte algo. Con un «no» en la ficha vale solo para estas fotos: no se anota.
+function leePermisoDeFoto(m, ficha){
+  const permite = m.querySelector('[data-publica]').checked, caja = m.querySelector('[data-preguntas]');
+  if (caja) caja.hidden = !permite;
+  const r = leePermiso(m, ficha.falta);
+  return !permite || !r ? null : { ...(ficha.falta.includes('tutor') ? { menor:true } : {}), ...r, anota:!ficha.no && (!ficha.si || ficha.falta.length > 0) };
+}
 async function publicaFotosDelChat(msgs, boton){
   const chat = sel, elegidas = msgs.filter(fotoDelChat).slice(0, 10);
   if (!elegidas.length || boton?.disabled) return;
@@ -11745,15 +11780,21 @@ async function publicaFotosDelChat(msgs, boton){
     }
     if (!buenas.length) return avisa('No hay fotos para publicar', 'No se pudieron abrir o miden menos de 1600 × 1000.');
     urls.push(...buenas.map(b => URL.createObjectURL(b)));
-    const aviso = avisoDePermiso(permisoAnotado(chat?.entrega)), fuera = elegidas.length - buenas.length;
+    const ficha = permisoDeSesion(chat?.entrega), fuera = elegidas.length - buenas.length;
+    const aviso = ficha.no ? avisoDePermiso({ publicar:false }) + ' Lo que marque aquí vale solo para estas fotos y no cambia su ficha.' : '';
     const r = await cuadroAqui('Estado y redes', '<div class="foto-previas">' + urls.map(u => '<img src="' + u + '" alt="Foto que se va a publicar">').join('') + '</div>'
       + (fuera ? '<p class="cuadro-nota">' + (fuera === 1 ? '1 foto no va' : fuera + ' fotos no van') + ': no se abrieron o son pequeñas.</p>' : '')
       + (aviso ? '<p class="cuadro-aviso" role="alert">' + esc(aviso) + '</p>' : '')
-      + '<label class="cuadro-check"><input type="checkbox" data-permite> ' + (aviso ? 'Ahora sí: el cliente permitió publicar' : 'El cliente permitió publicar') + '</label>'
+      + '<label class="cuadro-check"><input type="checkbox" data-publica> ' + (aviso ? 'El cliente permitió publicar estas fotos' : 'El cliente permitió publicar') + '</label>'
+      + (ficha.falta.length ? '<div data-preguntas hidden>' + preguntasPermiso(ficha.falta) + '</div>' : '')
       + '<p class="cuadro-nota">Después eliges las redes y el texto. No sale nada hasta que pulses «Publicar».</p>'
       + (PROGRAMAR_FOTOS ? '<div class="foto-programa"><input type="date" data-fecha aria-label="Día"><input type="time" data-hora aria-label="Hora" value="18:30"><button type="button" class="btn-linea" data-otro="programar">Programar</button></div>' : ''),
-    'Publicar ahora', m => m.querySelector('[data-permite]').checked ? { fecha: m.querySelector('[data-fecha]')?.value, hora: m.querySelector('[data-hora]')?.value } : null);
+    'Publicar ahora', m => {
+      const permiso = leePermisoDeFoto(m, ficha);
+      return permiso && { ...permiso, fecha: m.querySelector('[data-fecha]')?.value, hora: m.querySelector('[data-hora]')?.value };
+    });
     if (!r) return;
+    if (r.anota) void anotaPermiso(chat, r);
     if (r.otro === 'programar') return await programaFotosDelChat(buenas, r);
     if (modoSeleccion) saleSeleccion();
     ve('estados');
@@ -17770,6 +17811,42 @@ async function pfPreparaFoto(archivo){
   if (!blob) throw new Error('no se pudo convertir');
   return { base64: await pfLeeBase64(blob), width: w, height: h, origW, origH };
 }
+// Publicar o mostrar una foto. Si salió de un chat, el servidor dice qué falta del permiso: se pregunta y se envía otra vez.
+async function pfCambia(id, cambio){
+  const manda = mas => llama({ action:'portfolio', operation:'visibility', id, ...cambio, ...mas });
+  let r = await manda({}), dicho = {};
+  for (let i = 0; i < 2 && !r.ok && r.code === 'falta_permiso' && Array.isArray(r.detail); i++) {
+    const falta = r.detail, dado = await cuadroAqui('Permiso del cliente', '<p>Esta foto se envió a un cliente. Confirme antes de que salga en la web; queda anotado quién lo confirmó.</p>' + preguntasPermiso(falta), 'Publicar', m => leePermiso(m, falta));
+    if (!dado) return { ok:false, cancelada:true };
+    dicho = { ...dicho, ...dado };
+    r = await manda(dicho);
+  }
+  return r;
+}
+// Fotos enviadas a clientes que esperan una decisión. Lo demás entra solo; sin pendientes no se ve nada.
+async function pfPintaPorAprobar(){
+  const r = await llama({ action:'portfolio', operation:'list', estado:'por_aprobar' });
+  const g = $('pfPorAprobar'); if (!g) return;
+  const fotos = r.ok && Array.isArray(r.por_aprobar) ? r.por_aprobar : [];
+  g.hidden = !fotos.length;
+  const categorias = [...CONT_CATEGORIAS, ['boda', 'Bodas'], ['navidad', 'Set navideño privado']];
+  g.innerHTML = !fotos.length ? '' : '<h3>Por aprobar (' + Number(r.total || fotos.length) + ')</h3><div class="pf-miniaturas">' + fotos.map(f => {
+    const vista = miniaturaMensaje({ media_thumb_b64:f.miniatura });
+    return '<figure class="pf-mini" data-id="' + esc(f.id) + '">' + (vista ? '<img loading="lazy" alt="Foto enviada a un cliente" src="' + esc(vista) + '">' : '') + '<figcaption>' + (f.motivo ? '<span>' + esc(f.motivo) + '</span>' : '')
+      + '<select aria-label="Categoría">' + (f.categoria ? '' : '<option value="">Elija la categoría</option>') + categorias.map(([id, t]) => '<option value="' + id + '"' + (f.categoria === id ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'
+      + '<button type="button" class="btn-linea" data-pf-auto="publicada">Publicar</button><button type="button" class="btn-linea" data-pf-auto="descartada">Descartar</button></figcaption></figure>';
+  }).join('') + '</div>';
+  g.onclick = async ev => {
+    const b = ev.target.closest('[data-pf-auto]'); if (!b || b.disabled) return;
+    const figura = b.closest('figure'), estado = b.dataset.pfAuto, categoria = figura.querySelector('select').value, botones = [...figura.querySelectorAll('button')];
+    if (estado === 'publicada' && !categoria) return avisa('Elija la categoría', 'Así la foto sale en su página.');
+    botones.forEach(x => { x.disabled = true; });
+    const x = await pfCambia(figura.dataset.id, { estado, ...(estado === 'publicada' ? { categoria } : {}) });
+    if (!x.ok) { botones.forEach(y => { y.disabled = false; }); return x.cancelada ? undefined : avisa(estado === 'publicada' ? 'No se publicó' : 'No se descartó', x.error || 'Inténtelo de nuevo.'); }
+    if (estado === 'publicada') pfPintaGaleria();
+    await pfPintaPorAprobar();
+  };
+}
 async function pfPintaGaleria(){
   if (!$('pfGaleria')) return;
   const ticket=CONT.fototecaConsulta=(CONT.fototecaConsulta || 0)+1;
@@ -17780,11 +17857,11 @@ async function pfPintaGaleria(){
   const nombres = r.categorias || {};
   const categoria=$('pfCategoria')?.value || '',items=(r.items || []).filter(f=>!categoria || f.categoria===categoria);
   const privado = categoria === 'navidad';
-  const sinOriginal=items.filter(x=>!x.original),candidatas=items.filter(x=>x.original&&x.estado!=='oculta').length;
+  const sinOriginal=items.filter(x=>!x.original),candidatas=items.filter(x=>x.original&&x.estado!=='oculta'&&(!x.de_chat||x.en_redes)).length;
   if(CONT.fototecaFaltan&&!privado&&sinOriginal.length)items.splice(0,items.length,...sinOriginal);
   const avisoCandidatas=privado||!items.length&&!sinOriginal.length?'':'<p class="pf-candidatas"><b>'+candidatas+'</b> lista(s) para flyers'
     +(sinOriginal.length?' · <b>'+sinOriginal.length+'</b> sin original <button type="button" class="btn-linea" data-pf-faltan="1">'+(CONT.fototecaFaltan?'Ver todas':'Ver solo esas')+'</button>':'')
-    +'<br><span class="cont-sub">Una foto entra en los flyers del agente solo si está publicada y tiene su original JPG o PNG.</span></p>';
+    +'<br><span class="cont-sub">Una foto entra en los flyers del agente solo si está publicada y tiene su original JPG o PNG.'+(items.some(x=>x.de_chat)?' Las que entraron por un chat, además, cuando se pulsa «Usar en redes».':'')+'</span></p>';
   const resumen = Object.keys(nombres).map(c => esc(nombres[c]) + ': <b>' + Number((r.conteo || {})[c] || 0) + '</b>').join(' · ');
   g.innerHTML = avisoCandidatas + '<div class="plan-seccion-cab"><h3>Fotos subidas'+(categoria?' · '+esc(nombres[categoria] || categoria):'')+'</h3><span class="cont-sub">'+items.length+' archivos</span></div><details class="plan-upload-check"><summary>Ver todas las categorías</summary><p>' + resumen + '</p></details>'
     + (privado ? '<p><a class="btn-sec" href="https://dcarelacompufoto.com/navidad/" target="_blank" rel="noopener noreferrer">Ver los 22 combos navideños</a> <a class="btn-linea" href="./catalogos/navidad-2026.pdf" target="_blank" rel="noopener noreferrer">Abrir PDF de Navidad</a> <button type="button" class="btn-linea" id="pfSolicitudesNavidad">Ver solicitudes web</button></p><div id="pfSolicitudesNavidadLista" aria-live="polite"></div>' : '')
@@ -17796,6 +17873,7 @@ async function pfPintaGaleria(){
       + '<figcaption><span>' + esc(privado ? f.nombre || 'Original navideña' : nombres[f.categoria] || f.categoria) + (f.estado === 'oculta' ? ' · privada' : '') + '<br>' + (f.original ? 'Original: ' + f.original_width + ' × ' + f.original_height : '<b class="pf-falta">Falta la original para flyers</b>') + '<br>' + (f.drive_estado === 'copiada_local' ? 'Copiada en carpeta Drive · nube sin confirmar' : f.original ? 'Copia a Drive pendiente' : '') + '</span>'
       + (privado ? (f.original && !CRM_WEB_RECUPERADO ? '<label><input form="pfNavidad" type="checkbox" name="foto" value="' + esc(f.id) + '"> Usar esta foto</label>' : '')
         : (f.original ? '' : '<button class="btn-linea pf-subir-original" data-pf-original="' + esc(f.id) + '">Subir original</button>') + '<button class="btn-linea" data-pf-ver="' + esc(f.id) + '" data-estado="' + (f.estado === 'oculta' ? 'publicada' : 'oculta') + '">' + (f.estado === 'oculta' ? 'Mostrar' : 'Ocultar') + '</button>')
+      + (f.de_chat && (privado || f.estado !== 'oculta') ? '<button class="btn-linea" data-pf-ver="' + esc(f.id) + '" data-estado="' + (f.en_redes ? 'solo_web' : 'para_redes') + '">' + (f.en_redes ? 'No usar en redes' : 'Usar en redes') + '</button>' : '')
       + (ROL_ACTUAL === 'admin' ? '<button class="btn-linea" data-pf-quita="' + esc(f.id) + '">Quitar</button>' : '') + '</figcaption></figure>').join('') + '</div>'
       : '<p class="cfgnota">No hay fotos subidas desde el CRM para esta categoría. Las fotos anteriores de la web no se cambian.</p>');
   if ($('pfSolicitudesNavidad')) $('pfSolicitudesNavidad').onclick=async ev=>{
@@ -17824,8 +17902,8 @@ async function pfPintaGaleria(){
   });
   g.querySelectorAll('[data-pf-ver]').forEach(b => b.onclick = async () => {
     b.disabled = true;
-    const x = await llama({ action:'portfolio', operation:'visibility', id:b.dataset.pfVer, estado:b.dataset.estado });
-    if (!x.ok) { b.disabled = false; return avisa('No se pudo cambiar', x.error || 'Inténtalo de nuevo.'); }
+    const x = await pfCambia(b.dataset.pfVer, { estado:b.dataset.estado });
+    if (!x.ok) { b.disabled = false; return x.cancelada ? undefined : avisa('No se pudo cambiar', x.error || 'Inténtalo de nuevo.'); }
     pfPintaGaleria();
   });
   g.querySelectorAll('[data-pf-quita]').forEach(b => b.onclick = async () => {
@@ -17889,6 +17967,7 @@ function cableaPortafolio(){
   zona.ondrop = e => { e.preventDefault(); zona.classList.remove('sobre'); const f = [...(e.dataTransfer?.files || [])]; if (f.length) pfSube(f); };
   pintaEstadoSubidaPortafolio();
   pfPintaGaleria();
+  void pfPintaPorAprobar();
 }
 
 // ---- Publicar en Instagram: cola de fotos. El navegador recorta a 4:5 y pasa a JPEG (Instagram solo acepta JPEG por la API); el servidor valida y guarda (instagram-publicador-store.js).
@@ -21734,6 +21813,7 @@ function pintaFotosContenido(cuerpo){
         + '<input type="file" id="pfDirectorio" webkitdirectory multiple hidden>'
         + '<p class="cfgnota" id="pfEstado" aria-live="polite"></p><div id="pfNavidadTarea" aria-live="polite"></div>'
         + '<details class="plan-upload-check"><summary>Qué original sirve para un flyer</summary><p>JPG o PNG, al menos 1600 × 1000 px y hasta 24 MB. Nítida y bien expuesta. Tu logo puede permanecer en la foto. Estar en la fototeca no equivale a superar el control de calidad.</p><p>Se conserva el archivo original completo. La PC prepara la copia a la carpeta de Drive; aquí se distingue cuando la nube aún no está confirmada.</p></details>'
+        + '<div id="pfPorAprobar" hidden></div>'
         + '<div id="pfGaleria" class="pf-galeria"><p class="cfgnota">Cargando…</p></div>' + '</section>';
   cableaPortafolio();
   pintaProgresoNavidad();

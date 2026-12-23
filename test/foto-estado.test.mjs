@@ -38,7 +38,6 @@ test('un «no» de una sesión anterior sigue avisando aunque la entrega nueva a
   assert.match(avisoDePermiso(permisoAnotado({ permiso: sinPreguntar, anteriores: [{ permiso: sinPreguntar }, { permiso: no }] })), /no permitió/i);
   assert.equal(avisoDePermiso(permisoAnotado({ permiso: { ...no, publicar: true }, anteriores: [{ permiso: no }] })), '', 'manda la última respuesta');
   for (const e of [null, undefined, {}, { permiso: sinPreguntar }]) assert.equal(permisoAnotado(e), null);
-  assert.match(html, /avisoDePermiso\(permisoAnotado\(chat\?\.entrega\)\)/);
 });
 
 test('la página ofrece el botón en la foto y en la selección, y «Programar» sigue oculto', () => {
