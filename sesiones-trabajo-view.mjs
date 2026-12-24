@@ -1,6 +1,6 @@
 // Sesiones de trabajo: a la izquierda, todo lo que está en marcha (asistente, Estados, carruseles, redes y Planificador);
 // a la derecha, lo que se abre: la conversación, el carrusel o la publicación, para seguirlo, detenerlo o decidirlo ahí mismo, uno tras otro. Aprobar pasa por las mismas confirmaciones de «Trabajo».
-import { confirmaPropuesta, pintaDeshacer, pintaTarjeta, resultadoDe, traeFlyer } from './empleado-view.mjs?v=578';
+import { confirmaPropuesta, pintaDeshacer, pintaRevision, pintaTarjeta, resultadoDe, traeFlyer } from './empleado-view.mjs?v=579';
 import { pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
 import { creaSesiones, dudoso, pintaCarrusel } from './sesiones-redes-view.mjs?v=578';
 
@@ -90,14 +90,15 @@ export function pintaFicha(s, fuente, esc, v = null, conEditor = true) {
   const pieza = es(s.id, 'planificador') && v?.ok, carrusel = es(s.id, 'carruseles'), propuesta = es(s.id, 'propuesta');
   const fecha = s.cuando ? '<p>' + (s.estado === 'programada' && !sinSalida(s) ? 'Sale' : s.estado === 'pasada' ? 'Era para' : 'Está para') + ' el ' + esc(enRD(s.cuando, { weekday:'long', day:'numeric', month:'long', hour:'numeric', minute:'2-digit' })) + '</p>' : '';
   const car = carrusel && v?.ok ? v.carrusel?.estado : '', cambia = v?.edicion?.haciendo ? false : pieza ? v.decide && !!v.fecha : !!car && v.carrusel.editable;
-  const media = carrusel ? v?.ok ? pintaCarrusel(v, esc) : '' : pieza && v.imagen ? '<img class="trb-grande" src="' + esc(v.imagen) + '" alt="Imagen de la publicación">' : es(s.id, 'estados') && v?.fotos?.length ? '<div class="trb-tira">' + v.fotos.map(f => '<img src="' + esc(f) + '" alt="">').join('') + '</div>' : '';
+  const media = carrusel ? v?.ok ? pintaCarrusel(v, esc) : '' : (pieza || propuesta && v?.ok) && v.imagen ? '<img class="trb-grande" src="' + esc(v.imagen) + '" alt="Imagen de la publicación">' : es(s.id, 'estados') && v?.fotos?.length ? '<div class="trb-tira">' + v.fotos.map(f => '<img src="' + esc(f) + '" alt="">').join('') + '</div>' : '';
   const abriendo = v?.cargando || !v && (s.foto || propuesta) ? '<p class="bot-vacio"><span class="cargando"></span> Abriendo…</p>' : v?.ok === false ? '<p role="alert">No se pudo abrir. ' + esc(v.error || 'Sin respuesta del servidor.') + ' <button type="button" class="emp-enlace" data-trb-reabre>Reintentar</button></p>' : '';
-  const tarjeta = propuesta && v?.ok && v.decide ? pintaTarjeta(v.propuesta, esc) : '';
+  const tarjeta = propuesta && v?.ok && v.decide ? pintaTarjeta(v.propuesta, esc, !!v.imagen) : '';
+  const grande = (pieza || propuesta && v?.ok) && !!v.imagen;
   // Un Estado aprobado no sale solo. De las demás redes solo se asegura lo de este momento.
   const nota = pieza && v.aprobable && !v.edicion?.haciendo ? '<p class="emp-dato">' + (v.canal === 'Estado de WhatsApp' ? 'Aprobar no publica.' : 'Aprobar no publica ahora.') + '</p>' : '';
   const ir = IR[s.ir] ? '<button type="button" class="btn-linea" data-trb-ir="' + s.ir + '">' + IR[s.ir] + '</button>' : '';
-  return '<div class="trb-ficha' + (pieza && v.imagen ? ' trb-pieza' : '') + '" data-trb-de="' + esc(v?.id || s.id) + '">' + (pieza ? media : '') + '<div><p><i class="chip ' + (ESTADOS[s.estado]?.[0] || '') + '">' + esc(dice(s)) + '</i></p>' + (s.detalle && !(carrusel && v?.ok) ? '<p>' + esc(s.detalle) + '</p>' : '')
-    + (pieza && v.texto ? '<p class="trb-texto">' + esc(v.texto) + '</p>' : '') + fecha + (pieza ? '' : media) + abriendo + tarjeta + nota
+  return '<div class="trb-ficha' + (grande ? ' trb-pieza' : '') + '" data-trb-de="' + esc(v?.id || s.id) + '">' + (pieza || grande ? media : '') + '<div><p><i class="chip ' + (ESTADOS[s.estado]?.[0] || '') + '">' + esc(dice(s)) + '</i></p>' + (s.detalle && !(carrusel && v?.ok) ? '<p>' + esc(s.detalle) + '</p>' : '')
+    + (pieza && v.texto ? '<p class="trb-texto">' + esc(v.texto) + '</p>' : '') + (pieza && v.decide ? pintaRevision(v.revision, esc) : '') + fecha + (pieza || grande ? '' : media) + abriendo + tarjeta + nota
     + (pieza && v.decide && !v.aprobable ? '<p class="emp-dato">Se revisa y se aprueba en el Planificador.</p>' : '') + (fuente?.modo && s.fuente !== 'claude' ? '<p class="emp-dato">' + esc(fuente.nombre + ': ' + fuente.modo) + '.</p>' : '')
     + (v?.edicion?.haciendo ? '<p role="status"><span class="cargando"></span> Guardando el diseño nuevo…</p>' : v?.edicion?.error ? '<p role="alert">El último diseño no se guardó: ' + esc(v.edicion.error) + '</p>' : '')
     + (cambia || pieza ? '<div class="trb-herr">' + (cambia ? '<button type="button" class="btn-linea" data-trb-edita="si">' + (car ? 'Editar texto y fotos' : 'Editar texto y hora') + '</button>' : '') + (pieza && v.editor && conEditor && !v.edicion?.haciendo ? '<button type="button" class="btn-linea" data-trb-disena>Abrir en el editor de flyers</button>' : '') + (pieza ? ir : '') + '</div>' : '')
@@ -209,9 +210,9 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
         const faltan = filtra(datos, filtro).filter(s => s.foto && !pedidas.has(s.id) && fotos.get(s.id)?.at !== s.at).slice(0, FOTOS_POR_VEZ);
         if (!faltan.length || !visible()) return;
         faltan.forEach(s => pedidas.add(s.id));
-        const r = await pide({ operation:'sesiones_fotos', ids:faltan.map(s => s.id) });
+        const r = await pide({ operation:'sesiones_fotos', ids:[...new Set(faltan.map(s => s.foto_de || s.id))] });
         if (!r?.ok) return;
-        faltan.forEach(s => fotos.set(s.id, { at:s.at, foto:r.fotos?.[s.id] })); pinta();
+        faltan.forEach(s => fotos.set(s.id, { at:s.at, foto:r.fotos?.[s.foto_de || s.id] })); pinta();
       }
     } finally { trayendo = false; }
   }

@@ -9,17 +9,17 @@ const mejor = (t, m) => m.agente === t.recomendado.agente && m.id === t.recomend
 function pintaTarea(t, d, esc) {
   const no = d.puede_cambiar ? '' : ' disabled', m = d.modelos.find(x => x.agente === t.agente && x.id === t.modelo), id = esc(t.clave);
   const elige = '<label>Quién la hace<select data-ia-modelo="' + id + '"' + no + '>'
-    + d.agentes.filter(a => a.clave !== 'apagado').map(a => '<optgroup label="' + esc(a.nombre + ' (' + a.donde + ')') + '">' + d.modelos.filter(x => x.agente === a.clave).map(x => opcion(a.clave + '|' + x.id, x.nombre + (mejor(t, x) ? ' · recomendado' : ''), t.agente + '|' + t.modelo, esc)).join('') + '</optgroup>').join('')
+    + d.agentes.filter(a => a.clave !== 'apagado' && d.modelos.some(x => x.agente === a.clave && (!t.solo_ve || x.ve))).map(a => '<optgroup label="' + esc(a.nombre + ' (' + a.donde + ')') + '">' + d.modelos.filter(x => x.agente === a.clave && (!t.solo_ve || x.ve)).map(x => opcion(a.clave + '|' + x.id, x.nombre + (mejor(t, x) ? ' · recomendado' : ''), t.agente + '|' + t.modelo, esc)).join('') + '</optgroup>').join('')
     + opcion('apagado|', 'Apagada', t.agente + '|' + t.modelo, esc) + '</select></label>';
   const ritmo = t.agente === 'apagado' ? '' : (t.cada.length > 1 ? '<label>Cada cuánto<select data-ia-cada="' + id + '"' + no + '>' + t.cada.map(c => opcion(c, cadaTexto(c), t.cada_min, esc)).join('') + '</select></label>' : '')
-    + (t.clave === 'resumen' ? '' : '<label>Mensajes por vez<select data-ia-tope="' + id + '"' + no + '>' + Array.from({ length:d.tope[1] - d.tope[0] + 1 }, (_, i) => opcion(d.tope[0] + i, String(d.tope[0] + i), t.tope, esc)).join('') + '</select></label>');
+    + (t.clave === 'resumen' ? '' : '<label>' + (t.solo_ve ? 'Flyers' : 'Mensajes') + ' por vez<select data-ia-tope="' + id + '"' + no + '>' + Array.from({ length:d.tope[1] - d.tope[0] + 1 }, (_, i) => opcion(d.tope[0] + i, String(d.tope[0] + i), t.tope, esc)).join('') + '</select></label>');
   const nota = t.retirado ? 'El modelo que tenía ya no está en la lista: se apagó. Elija otro.' : !m ? '' : m.costo + '. ' + (mejor(t, m) ? t.recomendado.por_que : m.sirve);
-  return '<article class="ia-tarea"><header><h3>' + esc(t.nombre) + '</h3>' + (t.agente === 'apagado' ? '<i class="chip">Apagada</i>' : t.fuera ? '<i class="chip medio">Los chats salen de su PC</i>' : '<i class="chip ok">No sale de su PC</i>') + '</header>'
+  return '<article class="ia-tarea"><header><h3>' + esc(t.nombre) + '</h3>' + (t.agente === 'apagado' ? '<i class="chip">Apagada</i>' : t.fuera ? '<i class="chip medio">' + (t.solo_ve ? 'Las fotos salen' : 'Los chats salen') + ' de su PC</i>' : '<i class="chip ok">No sale de su PC</i>') + '</header>'
     + '<p>' + esc(t.que_hace + ' ' + t.deja) + '</p><div class="ia-elige">' + elige + ritmo + '</div>' + (nota ? '<p class="cf-nota">' + esc(nota) + '</p>' : '')
     + '<p class="ia-ultima' + (t.ultima?.estado === 'fallo' ? ' mal' : '') + '">' + (t.ultima ? '<time>' + esc(enRD(t.ultima.inicio)) + '</time> ' + esc(t.ultima.dice) : 'Todavía no ha trabajado.') + '</p></article>';
 }
 export function pintaIa(d, esc) {
-  return '<div class="cf-fila"><div class="cf-que"><b>Trabajo programado</b><span>De ' + horaTexto(d.horas[0]) + ' a ' + horaTexto(d.horas[1]) + ', hasta ' + Number(d.mensajes_dia) + ' mensajes al día. Todo queda por aprobar: nada se envía solo.</span></div>'
+  return '<div class="cf-fila"><div class="cf-que"><b>Trabajo programado</b><span>De ' + horaTexto(d.horas[0]) + ' a ' + horaTexto(d.horas[1]) + ', hasta ' + Number(d.mensajes_dia) + ' mensajes' + (d.flyers_dia ? ' y ' + Number(d.flyers_dia) + ' flyers' : '') + ' al día. Todo queda por aprobar: nada se envía solo.</span></div>'
     + '<div class="cf-control"><input type="checkbox" role="switch" class="cf-sw" data-ia-todo aria-label="Trabajo programado"' + (d.encendido ? ' checked' : '') + (d.puede_cambiar ? '' : ' disabled') + '></div></div>'
     + '<p class="ia-corredor ' + (d.corredor.estado === 'bien' ? '' : 'medio') + '" role="status">' + esc(d.corredor.dice) + '</p>'
     + (d.puede_cambiar ? '' : '<p class="cf-nota">Solo el dueño puede cambiar esto.</p>')

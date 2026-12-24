@@ -59,5 +59,5 @@ test('al guardar va solo esa tarea con sus cuatro datos', () => {
 });
 test('las dos pantallas están conectadas y las versiones cargadas coinciden', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), config = fs.readFileSync(new URL('../config-view.mjs', import.meta.url), 'utf8');
-  assert.match(html, /avisos-view\.mjs\?v=569/);assert.match(html, /avisos-view\.css\?v=569/);assert.match(html, /if \(id === 'avisos'\) return montaAvisos\(\);/);assert.match(config, /ia-conectada-view\.mjs\?v=569/);
+  assert.match(html, /avisos-view\.mjs\?v=569/);assert.match(html, /avisos-view\.css\?v=569/);assert.match(html, /if \(id === 'avisos'\) return montaAvisos\(\);/);assert.match(config, /ia-conectada-view\.mjs\?v=579/);
 });

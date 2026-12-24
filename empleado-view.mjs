@@ -64,13 +64,25 @@ function pintaAtendidos(d, esc) {
   return '<p class="emp-dato">' + chats.map(c => '<button type="button" class="emp-enlace" data-emp-chat="' + esc(c.id) + '">' + esc(c.nombre || 'Sin nombre') + '</button>').join(' · ') + '</p>'
     + '<p class="emp-dato">Salen de los que esperan respuesta y vuelven solos si escriben otra vez.</p>';
 }
-function detalle(p, esc) {
+// El flyer de una publicación ya está dibujado: aprobar es aprobarlo a él.
+const conFlyer = d => d.flyer_estado === 'listo' && !!d.flyer_pieza;
+// Lo que dijo la revisión de la IA sobre la imagen. Es un aviso: aprobar sigue siendo de una persona.
+const VUELTAS = Object.freeze({ 1:'Se rehizo una vez', 2:'Se rehizo dos veces' });
+export function pintaRevision(r, esc) {
+  if (!r) return '';
+  const [clase, titulo] = r.estado === 'revisado' ? ['ok', 'Revisado por la IA'] : r.estado === 'no_pasa' ? ['mal', 'La IA encontró algo'] : ['', 'Corregido, falta revisarlo'];
+  const lista = [...(r.motivos || []), ...(r.avisos || [])];
+  return '<div class="emp-revision"><p><i class="chip ' + clase + '">' + titulo + '</i>' + (r.vuelta && VUELTAS[r.vuelta] ? ' <span class="emp-dato">' + VUELTAS[r.vuelta] + (r.antes ? ': ' + esc(r.antes) : '') + '</span>' : '') + '</p>'
+    + (lista.length ? '<ul>' + lista.map(m => '<li>' + esc(m) + '</li>').join('') + '</ul>' : r.resumen ? '<p class="emp-dato">' + esc(r.resumen) + '</p>' : '') + '</div>';
+}
+function detalle(p, esc, vista = false) {
   const d = p.datos;
   if (p.tipo === 'mensaje') return (d.dijo ? '<p class="emp-dijo">Último mensaje: «' + esc(d.dijo) + '»</p>' : '')
     + '<textarea data-emp-texto rows="4" maxlength="2000" aria-label="Mensaje para revisar">' + esc(d.texto) + '</textarea>'
     + '<p class="emp-dato">Sale por ' + LINEA[d.linea] + ' · <button type="button" class="emp-enlace" data-emp-chat="' + esc(d.conversacion) + '">Abrir chat</button></p>';
   if (p.tipo === 'publicacion') return '<p class="emp-texto">' + esc(d.texto) + '</p><p class="emp-dato">' + esc(CANAL[d.canal] || d.canal) + ' · ' + esc(d.fecha) + ' ' + esc(d.hora) + '</p>'
-    + '<p class="emp-dato">Foto o video: ' + esc(d.idea_visual) + '</p>';
+    + (conFlyer(d) ? pintaRevision(d.flyer_revision, esc) + (vista ? '' : '<p class="emp-dato"><button type="button" class="emp-enlace" data-emp-flyer>Ver flyer</button></p>')
+      : d.flyer_estado === 'haciendo' ? '<p class="emp-dato" role="status">El flyer se está haciendo.</p>' : '<p class="emp-dato">Foto o video: ' + esc(d.idea_visual) + '</p>');
   if (p.tipo === 'campana') return '<p class="emp-texto">' + esc(d.ejemplo) + '</p><p class="emp-dato">Cada quien la recibe con su nombre · ' + cuantos(d.personas) + '</p>';
   if (p.tipo === 'estado') return '<p class="emp-texto">' + esc(d.texto) + '</p><p class="emp-dato">Para todos los clientes · <button type="button" class="emp-enlace" data-emp-flyer>Ver flyer</button></p>';
   if (p.tipo === 'marketplace') return '<p class="emp-texto">' + esc(d.descripcion) + '</p><p class="emp-dato">' + esc(d.nombre) + ' · RD$' + Number(d.precio).toLocaleString('es-DO') + ' · <button type="button" class="emp-enlace" data-emp-flyer>Ver flyer</button></p>';
@@ -90,11 +102,12 @@ function detalle(p, esc) {
 // Lo que contestó el servidor al aprobar: puede no estar hecho todavía.
 export const resultadoDe = (r, id) => r?.propuestas?.find(x => x.id === id)?.resultado || 'Mire abajo cómo va.';
 export const avisoSin = (r, cuerpo) => cuerpo.operation === 'decide' && cuerpo.aprobar && dudoso(r) ? ['Sin confirmación', 'No llegó la respuesta. Mire cómo quedó antes de repetir.'] : ['No se pudo completar', r?.error || 'Sin respuesta del servidor.'];
-export const quePasa = p => p.tipo === 'pieza' ? ACCION_PIEZA.get(p.datos.accion) || '' : p.tipo === 'cierre' && p.datos.como === 'espera' ? 'Poner en espera' : TIPOS[p.tipo]?.aprobar || '';
+export const quePasa = p => p.tipo === 'pieza' ? ACCION_PIEZA.get(p.datos.accion) || '' : p.tipo === 'cierre' && p.datos.como === 'espera' ? 'Poner en espera' : p.tipo === 'publicacion' && conFlyer(p.datos) ? 'Aprobar flyer' : TIPOS[p.tipo]?.aprobar || '';
 // «Aprobar» una publicación solo hace el flyer: se dice junto al botón.
-const notaAprobar = p => p.tipo === 'publicacion' ? '<p class="emp-dato">Aprobar no publica. Después verá el flyer en ' + (p.datos.canal === 'whatsapp_estado' ? 'Estados' : 'el Planificador') + ' para aprobarlo y publicarlo.</p>' : '';
-export function pintaTarjeta(p, esc) {
-  return '<article class="emp-tarjeta" data-emp-id="' + esc(p.id) + '"><h3>' + esc(p.titulo) + '</h3>' + (p.motivo ? '<p class="emp-motivo">' + esc(p.motivo) + '</p>' : '') + detalle(p, esc)
+const notaAprobar = p => p.tipo === 'publicacion' && conFlyer(p.datos) ? '<p class="emp-dato">Aprobar no publica: a su hora se publica desde ' + (p.datos.canal === 'whatsapp_estado' ? 'Estados' : 'el Planificador') + '.</p>' : p.tipo === 'publicacion' ? '<p class="emp-dato">Aprobar no publica. Después verá el flyer en ' + (p.datos.canal === 'whatsapp_estado' ? 'Estados' : 'el Planificador') + ' para aprobarlo y publicarlo.</p>' : '';
+// `vista`: la imagen ya está a la vista al lado, así que no hace falta el botón para verla.
+export function pintaTarjeta(p, esc, vista = false) {
+  return '<article class="emp-tarjeta" data-emp-id="' + esc(p.id) + '"><h3>' + esc(p.titulo) + '</h3>' + (p.motivo ? '<p class="emp-motivo">' + esc(p.motivo) + '</p>' : '') + detalle(p, esc, vista)
     + '<footer><button type="button" class="btn-linea" data-emp-decide="no">Descartar</button>' + (quePasa(p) ? '<button type="button" class="btn-solido" data-emp-decide="si">' + quePasa(p) + '</button>' : '<span class="emp-dato">Actualice la página para aprobarla</span>') + '</footer>' + notaAprobar(p) + '</article>';
 }
 // Lo que sale hacia clientes o cambia un anuncio se confirma una vez más, con el texto exacto.
