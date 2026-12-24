@@ -1,7 +1,7 @@
 // Empleado digital. «Trabajo» son sus propuestas (empleado-view); «Atención» es el bot: una tarjeta por
 // línea, quién espera a una persona y qué contestó.
 import { createEmpleado } from './empleado-view.mjs?v=562';
-import { createSesiones } from './sesiones-trabajo-view.mjs?v=565';
+import { createSesiones } from './sesiones-trabajo-view.mjs?v=570';
 const LINEAS = Object.freeze({
   oficial: { titulo:'WhatsApp oficial', vive:'Vive en Cloudflare: atiende aunque las PC estén apagadas.' },
   web: { titulo:'WhatsApp Web', vive:'Necesita la PC SERVICIOS y la PC ERICK encendidas.' },

@@ -1,7 +1,9 @@
 // Configuración: filas, y solo ajustes que el servidor guarda y aplica. Los valores del negocio van por
 // «crmAjustes»; el modo del bot por «crmBot»; los límites de WhatsApp Web por «bridgeLimits».
+import { createIaConectada } from './ia-conectada-view.mjs?v=569';
+
 const SECCIONES = Object.freeze([
-  ['atencion', 'Bot y horario'], ['automatico', 'Automatizaciones'], ['avisos', 'Avisos y sonidos'], ['chats', 'Chats y envíos'],
+  ['atencion', 'Bot y horario'], ['automatico', 'Automatizaciones'], ['ia', 'IA conectada'], ['avisos', 'Avisos y sonidos'], ['chats', 'Chats y envíos'],
   ['equipo', 'Equipo'], ['ignorados', 'Contactos ignorados'], ['negocio', 'Negocio'],
 ]);
 const DIAS = Object.freeze([['lv', 'Lunes a viernes'], ['sab', 'Sábados y feriados'], ['dom', 'Domingos']]);
@@ -178,8 +180,9 @@ export function createConfigView(d) {
   }
   function pinta() {
     const cuerpo = raiz.querySelector('[data-cf-cuerpo]');
-    const partes = { atencion, automatico, avisos:() => '<div id="avisosLocal"></div>', chats, equipo, ignorados:d.ignoradosHtml, negocio };
+    const partes = { atencion, automatico, ia:() => '<div data-cf-ia></div>', avisos:() => '<div id="avisosLocal"></div>', chats, equipo, ignorados:d.ignoradosHtml, negocio };
     cuerpo.innerHTML = SECCIONES.map(([id, titulo]) => bloque(id, titulo, partes[id]())).join('') + '<p class="cf-aviso" data-cf-nada hidden>Ningún ajuste coincide.</p>';
+    createIaConectada({ esc, llama, avisa, confirma }).monta(raiz.querySelector('[data-cf-ia]'));
     d.pintaAvisos();
     d.cableaIgnorados();
     d.pintaUsuarios(!!datos.ajustes?.puedeCambiar);

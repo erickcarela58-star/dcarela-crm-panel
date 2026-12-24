@@ -1,0 +1,54 @@
+/* Seguimientos y recordatorios (avisos-view.mjs) e IA conectada (ia-conectada-view.mjs), con las superficies y colores del panel. */
+.avi{max-width:1080px}
+.avi-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.avi-cab .btn-linea{flex:none;min-height:44px}
+.avi-partes{display:flex;gap:6px;margin:4px 0 20px;overflow-x:auto;scrollbar-width:none}
+.avi-partes button{flex:none;min-height:40px;padding:0 16px;border:0;border-radius:999px;background:transparent;box-shadow:inset 0 0 0 1px var(--line2);color:var(--mut);font:inherit;font-size:13.5px;font-weight:500;cursor:pointer}
+.avi-partes button:hover{background:var(--hover);color:var(--fg)}
+.avi-partes button.on{background:var(--ink);color:var(--on-ink);box-shadow:none}
+.avi-partes b{margin-left:4px;font-variant-numeric:tabular-nums}
+.avi ul{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:var(--r3);background:var(--panel);overflow:hidden}
+.avi li+li{border-top:1px solid var(--line)}
+.avi h3{margin:0 0 8px;font-size:14px;font-weight:600}
+.avi h3::first-letter{text-transform:uppercase}
+.avi h3 em{margin-left:4px;color:var(--mut);font-style:normal;font-weight:500;font-variant-numeric:tabular-nums}
+.avi-dia,.avi-grupo{margin:0 0 24px}
+.avi-grupo>p{margin:-2px 0 10px;color:var(--mut);font-size:13px}
+.avi-cita{display:grid;grid-template-columns:84px minmax(0,1.1fr) minmax(0,1.4fr) auto;gap:4px 16px;align-items:center;padding:12px 16px}
+.avi-cita time{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.avi-cita b,.avi-quien b{display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.avi-cita span,.avi-quien span{display:block;color:var(--mut);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.avi-dice{display:flex;align-items:center;gap:10px;min-width:0}
+.avi-dice .chip{flex:none}
+.avi .btn-linea,.avi .btn-solido{min-height:40px}
+.avi-seg{display:grid;gap:10px;padding:14px 16px}
+.avi-seg textarea{width:100%;box-sizing:border-box;min-height:76px;padding:10px 12px;border:0;border-radius:var(--r2);background:var(--field-bg,var(--bg));box-shadow:inset 0 0 0 1px var(--field-ln,var(--line2));color:var(--fg);font:inherit;font-size:14px;line-height:1.5;resize:vertical}
+.avi-seg textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.avi-borrador{margin:0;padding:10px 12px;border-radius:var(--r2);background:var(--hover);font-size:14px;line-height:1.5}
+.avi-acc{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.avi-nota{margin:0 0 16px;padding:12px 14px;border-radius:var(--r2);background:color-mix(in srgb,var(--warn) 12%,transparent);font-size:13px;line-height:1.5}
+.avi-vacio{margin:0;padding:18px 0;color:var(--mut);font-size:14px}
+.ia-corredor{margin:14px 0;padding:10px 14px;border-radius:var(--r2);background:var(--hover);font-size:13px;line-height:1.5}
+.ia-corredor.medio{background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.ia-tareas{display:grid;gap:12px;margin:16px 0 24px}
+.ia-tareas[data-apagado]{opacity:.6}
+.ia-tarea{padding:16px;border:1px solid var(--line);border-radius:var(--r3);background:var(--panel)}
+.ia-tarea header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.ia-tarea header h3{margin:0;font-size:15px;font-weight:600}
+.ia-tarea p{margin:8px 0 0;font-size:13px;line-height:1.5}
+.ia-elige{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
+.ia-elige label{display:grid;gap:5px;color:var(--mut);font-size:12.5px}
+.ia-elige label:first-child{flex:1 1 260px;min-width:0}
+.ia-elige select{width:100%;min-height:44px}
+.ia-ultima{color:var(--mut)}.ia-ultima.mal{color:var(--bad)}
+.ia-ultima time{font-weight:600;font-variant-numeric:tabular-nums}
+.ia-resumen{max-width:68ch;margin:0;font-size:14px;line-height:1.6;white-space:pre-line}
+@media (max-width:820px){
+  .avi-cita{grid-template-columns:72px minmax(0,1fr);padding:14px}
+  .avi-dice,.avi-cita .btn-linea{grid-column:2}
+  .avi-cita .btn-linea{justify-self:start;margin-top:6px}
+  .avi-dice{flex-wrap:wrap;gap:4px 10px}
+  .avi .btn-linea,.avi .btn-solido,.avi-partes button{min-height:44px}
+  .avi-seg textarea,.ia-elige select{font-size:16px}
+  .ia-elige label{flex:1 1 130px}
+}

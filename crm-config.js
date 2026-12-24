@@ -36,6 +36,8 @@ window.CRM_CONFIG = window.DCARELA_CRM_CONFIG = {
 
   addressText: "Estamos en C/ Juan Pablo Duarte, esquina Freddy Prestol Castillo, Los Mulos, Piedra Linda, Villa Hermosa, La Romana.",
   mapsUrl: "https://maps.app.goo.gl/HwabKLVeUr7czfp16",
+  // Página con todas las redes en botones; es la que abre el QR de los recibos de este local.
+  redesUrl: "https://dcarelacompufoto.com/redes/",
 
   // Identificador PUBLICO de la Pagina de Facebook (D' Carela Compufoto). No es una credencial:
   // cualquiera lo ve en la propia Pagina. Con el, los accesos del menu abren la bandeja de esta

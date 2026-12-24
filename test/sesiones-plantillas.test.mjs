@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { pintaSesiones, pintaCarrusel, diaYHora, creaSesiones } from '../sesiones-redes-view.mjs';
 import { creaPlantillas, pintaBiblioteca, formulario, burbuja, conEjemplos, cuantasVariables, nombreInterno } from '../plantillas-view.mjs';
 import { readFileSync } from 'node:fs';
+import { buscaRapidas } from '../atajos-respuesta.mjs';
 import { pintaEmpleado } from '../empleado-view.mjs';
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
 const ses = x => ({ id:'sr-' + 'a'.repeat(24), cliente:'Ana <b>', categoria:'xv', estado:'programada', total:12, miniaturas:Array(3).fill('data:image/jpeg;base64,QQ=='), fecha:'2027-01-03', hora:'10:00', cumple:'01-03', motivo:'Es su cumpleaños', ...x });
@@ -71,4 +72,15 @@ test('Plantillas: crear, sincronizar y la biblioteca salen solo si el servidor l
 test('el empleado nombra las plantillas solo si ya propuso alguna', () => {
   const d = { turnos:[], conClaude:true, usdMes:0, topeUsd:10, solo:{}, soloDia:{}, campanaDia:0, indicaciones:'', propuestas:[] };
   assert.doesNotMatch(pintaEmpleado(d, esc), /Plantillas de WhatsApp/);
+});
+test('v564: solo el «no» del cliente se puede deshacer, y el carrusel dice que espera aprobación', () => {
+  const h = motivo => pintaSesiones({ ok:true, modo:'vivo', sesiones:[], hechas:[ses({ estado:'fuera', motivo })] }, esc);
+  assert.match(h('El cliente pidió que no se publicaran.'), /data-sr="repone"/); assert.doesNotMatch(h('Hay fotos en ropa interior.'), /data-sr="repone"/);
+  assert.match(pintaCarrusel({ carrusel:null, puede:true }, esc), /espera su aprobación/);
+});
+test('v564: «:redes» ofrece la página de este local sin repetirla ni inventarla', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), linea = /const conRedes = [\s\S]*?: filas;/.exec(html)[0], con = CFG => new Function('CFG', linea + 'return conRedes;')(CFG), url = 'https://dcarelacompufoto.com/redes/';
+  const f = con({ redesUrl:url }); assert.deepEqual(buscaRapidas(f([{ title:'Hola', body:'Hola' }]), 'redes').map(q => q.body), ['Aquí están todas nuestras redes: ' + url]);
+  const suya = [{ title:'Mis redes', body:'Vea ' + url }]; assert.equal(f(suya), suya); assert.equal(f(null), null); assert.equal(con({})(suya), suya);
+  assert.match(html, /conRedes\(await cargaRapidas\(\)\)/); assert.ok(readFileSync(new URL('../crm-config.js', import.meta.url), 'utf8').includes('redesUrl: "' + url + '"'));
 });

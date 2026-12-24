@@ -13,8 +13,10 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./crm-diagnostics.css?v=513">
 <link rel="stylesheet" href="./bot-view.css?v=565">
-<link rel="stylesheet" href="./sesiones-trabajo-view.css?v=565">
+<link rel="stylesheet" href="./sesiones-trabajo-view.css?v=570">
 <link rel="stylesheet" href="./cola-view.css?v=549">
+<link rel="stylesheet" href="./avisos-view.css?v=569">
+<link rel="stylesheet" href="./publicaciones-view.css?v=571">
 <link rel="apple-touch-icon" href="./icono-192.png">
 <meta name="theme-color" content="#4a86e8">
 <meta name="mobile-web-app-capable" content="yes">
@@ -30,7 +32,7 @@
 <script src="./editor2-tools.js" defer></script>
 <script src="./estados-cola.js?v=548"></script>
 <script src="./crm-diagnostics.js?v=510"></script>
-<script src="./crm-config.js?v=554"></script>
+<script src="./crm-config.js?v=564"></script>
 <script src="./firebase-config.js"></script>
 <!-- opus-recorder graba OGG/Opus de verdad por WASM. MediaRecorder no sirve aqui: en
      Chrome produce webm o mp4-con-opus, y WhatsApp Cloud descarta los dos EN SILENCIO
@@ -4048,21 +4050,24 @@ import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc,
 import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
 import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=553';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
-import { createBotView } from './bot-view.mjs?v=565';
+import { createBotView } from './bot-view.mjs?v=570';
 import { citaEnPalabras, llevaFechaDeSistema, variablesMasivas } from './plantilla-variables.mjs?v=564';
 import { createColaView } from './cola-view.mjs?v=561';
 import { noEntregado, queHacer, motivoNoEntregado, pieNoEntregado, sinEntregarDe, marcaSinEntregar, ultimoSinEntregar, textoSinEntregar, porReenviar, venceAcuse, avisoDeCitaHtml, salidasHtml } from './no-entregado.mjs?v=566';
 import { creaBuscador, pintaResultados, chatsDe } from './busqueda-chats.mjs?v=566';
 import { creaEnvios, pieEnvio, globoDeEnvio, citaParaEnvio } from './envios-web.mjs?v=567';
 import { creaPendientes, esAnterior, pieReaccion, textoReintento, MOTIVOS_SERVIDOR } from './reintentos-chat.mjs?v=567';
-import { createConfigView } from './config-view.mjs?v=567';
+import { createConfigView } from './config-view.mjs?v=569';
+import { createAvisosView } from './avisos-view.mjs?v=569';
+import { createPublicacionesView } from './publicaciones-view.mjs?v=571';
+import { creaPuenteRedes } from './redes-app-puente.mjs?v=571';
 import { creaSelectorHoras, choquesPorFicha, chipChoque, avisoChoques } from './agenda-horas-view.mjs?v=565';
 import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=554';
 import { createClienteContacto, nuevoPedido } from './cliente-contacto.mjs?v=554';
 import { createPromociones, createPreferenciaPromo } from './promociones.mjs?v=554';
 import { enviaCobros, motivoSinCobro, preguntaCobro, resumenCobros, totalCobro } from './cobro-honesto.mjs?v=554';
 import { humaniza } from './textos-claros.mjs?v=554';
-import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=554';
+import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=571';
 import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos, horaCorta, cuandoEnLista, rotuloDia } from './panel-fluidez.mjs?v=513';
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
@@ -4071,7 +4076,8 @@ import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasP
 import { creaCanales } from './canales-view.mjs?v=529';
 import { creaPublicador, MAX_PIEZAS, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePersona } from './estados-publica.mjs?v=562';
 import { creaAtajos } from './atajos-respuesta.mjs?v=562';
-import { creaSesiones } from './sesiones-redes-view.mjs?v=565';
+import { creaSesiones } from './sesiones-redes-view.mjs?v=568';
+import { creaAsistente } from './editor-asistente.mjs?v=570';
 import { creaPlantillas, estadoMeta } from './plantillas-view.mjs?v=562';
 import { comoQuedo, pendientesDelBuzon } from './buzon-view.mjs?v=561';
 import { createAsistente } from './asistente-view.mjs?v=562';
@@ -4261,11 +4267,14 @@ const VISTAS = [
   { id:'estados',       nombre:'Estados',       fija:true,  icono:ico('<circle cx="12" cy="12" r="8.6" stroke-dasharray="3.4 2.5"/><circle cx="12" cy="12" r="3.4"/>') },
   // Lo que toca atender HOY: chats donde el ultimo mensaje es del cliente, cotizaciones que se enfrian, seguimientos, sesiones.
   { id:'hoy',           nombre:'Hoy',           fija:true,  icono:ico('<circle cx="12" cy="12" r="3.900"/><path d="M12 3.200v2.100M12 18.700v2.100M3.200 12h2.100M18.700 12h2.100M5.800 5.800l1.500 1.500M16.700 16.700l1.500 1.500M18.200 5.800l-1.500 1.500M7.300 16.700l-1.500 1.500"/>') },
+  { id:'avisos',        nombre:'Seguimientos y recordatorios', fija:true, icono:ico('<path d="M19.500 11.200a7.600 7.600 0 10-2.400 5.900"/><path d="M12 7.400v4.800l3 1.900"/><path d="M15.800 19.200l1.900 1.800 3.600-3.900"/>') },
   // Las cotizaciones de los chats y de la Caja: aprobar, mandar a la Caja con sus montos, borrar.
   { id:'bot',           nombre:'Empleado digital', fija:true, icono:ico('<rect x="4.500" y="8" width="15" height="11.500" rx="3.600"/><path d="M12 8V4.500M9.300 13v1.400M14.700 13v1.400M2.500 12.500v3M21.500 12.500v3"/><circle cx="12" cy="3.600" r="1"/>') },
   { id:'cotizaciones',  nombre:'Cotizaciones',  fija:true,  icono:ico('<path d="M7 3.500h7.200L19 8.300V19a1.500 1.500 0 01-1.500 1.500h-10A1.500 1.500 0 016 19V5A1.500 1.500 0 017.500 3.500z"/><path d="M14 3.700V8.500h4.800"/><path d="M9 12.500h6M9 15.500h4"/><path d="M9.500 18.200c1.100.7 3.400.7 3.400-.6" stroke-width="0"/>') },
   // Planificador de contenido: el agente de marketing (Instagram, Página de Facebook, TikTok, Estados y paquete para grupos). Antes se llamaba «Contenido» y no se encontraba.
   { id:'contenido',     nombre:'Planificador de contenido', fija:true,  icono:ico('<path d="M13.5 2.5 4.5 14h6l-1 7.5L19.5 10h-6V2.5Z"/>') },
+  // TikTok y Marketplace: lo aprobado lo sube la app de Windows con la cuenta del dueño.
+  { id:'publicaciones', nombre:'TikTok y Marketplace', fija:true, icono:ico('<path d="M12 15.5V4M7.800 8L12 3.800 16.200 8"/><path d="M5 13.500V18a2 2 0 002 2h10a2 2 0 002-2v-4.500"/>') },
   { id:'editorflyers',  nombre:'Editor de flyers',          oculta:true,  icono:ico('<rect x="3.5" y="3.5" width="17" height="17" rx="3.2"/><path d="M7.5 8.5h9M7.5 12h5.5M7.5 15.5h4"/><circle cx="16.5" cy="14.5" r="2.3"/>') },
   // Galería (banco de flyers): todo lo que se ha creado, para descargarlo y repartirlo. Botón propio (dueño, 16/11/2026).
   // Inyector de fotos: la Fototeca con entrada propia. La foto entra por categoría, se publica en la web y queda lista para flyers (dueño, 9/12: «no veo el inyector de fotos»).
@@ -5351,7 +5360,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-23-crm-v567-reintento-automatico';
+const VERSION_CARGADA = '2026-12-24-crm-v571-tiktok-marketplace';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5834,6 +5843,10 @@ const montaBot = createBotView({ irA: id => ve(id), abreEditor: (pieza, alGuarda
     ve('conversations');
     abre(chat);
   } });
+const montaAvisos = createAvisosView({ esc, llama, avisa, hueco, abreChat: id => abreConversacionAgenda(id), ir: id => ve(id) });
+const puenteRedes = creaPuenteRedes({ llama, puede: () => ROL_ACTUAL === 'admin' && NEGOCIO === NEGOCIO_PRINCIPAL });
+const montaPublicaciones = createPublicacionesView({ esc, llama, avisa, hueco, cuadro: cuadroAqui, confirma: confirmaAqui, enApp: () => puenteRedes.enApp, abreApp: () => puenteRedes.abre(),
+  visible: () => !document.hidden && vistaActual === 'publicaciones' });
 // La cola de seguimiento del servidor (en sombra: no envia nada). Si no esta, «Hoy» sigue con su calculo local.
 colaSrv = createColaView({ esc, llama, avisa, confirma: confirmaAqui, visible: () => !document.hidden, aLaVista: () => vistaActual === 'hoy',
   abreChat: id => abreConversacionAgenda(id),
@@ -5899,6 +5912,8 @@ function monta(id){
   if (TABLERO[id]) return montaTablero(id);
   if (id === 'agenda') return montaAgenda();
   if (id === 'reminders') return montaRecordatorios();
+  if (id === 'avisos') return montaAvisos();
+  if (id === 'publicaciones') return montaPublicaciones();
   if (id === 'canales') return montaCanales();
   if (id === 'config') return montaConfig();
   if (id === 'diagnostics') return montaDiagnosticos();
@@ -9543,7 +9558,7 @@ function cableaChat(c){
   });
   void miraReaccionOficial();
   // «:», «/» o «:/» al escribir abre las respuestas rápidas, en todos los chats.
-  creaAtajos({ caja, esc, carga: () => cargaRapidas(), categoria: () => String(sel?.anuncio_categoria || ''), gestiona: () => abreRapidas() });
+  creaAtajos({ caja, esc, carga: async () => conRedes(await cargaRapidas()), categoria: () => String(sel?.anuncio_categoria || ''), gestiona: () => abreRapidas() });
   caja.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); env.click(); }
   });
@@ -10618,6 +10633,10 @@ async function cargaRapidas(forzar){
   RAPIDAS = r.data || r.rows || [];
   return RAPIDAS;
 }
+
+// La página de redes de este local (la misma del QR del recibo) siempre está a mano con «:redes», sin guardarla antes.
+const conRedes = filas => filas && CFG.redesUrl && !filas.some(q => String(q.body || q.text || '').includes(CFG.redesUrl))
+  ? [...filas, { title:'Redes', body:'Aquí están todas nuestras redes: ' + CFG.redesUrl }] : filas;
 
 async function abreRapidas(){
   if (!sel) return avisa('Abre una conversación primero');
@@ -24336,7 +24355,7 @@ async function montaEditorFlyers(){
   host.classList.add('on');
   // El servidor recuperado solo guarda lo que se abre desde «Sesiones de trabajo».
   if (CRM_WEB_RECUPERADO && !CONT.editorSesion) {
-    host.innerHTML = '<p class="cont-aviso" role="status">Para editar un flyer, ábralo desde Asistente, en Sesiones de trabajo.</p>';
+    host.innerHTML = '<p class="cont-aviso" role="status">Para editar un flyer, ábralo desde Empleado digital, en Sesiones de trabajo.</p>';
     return;
   }
   const catalogoBaseV7 = [
@@ -24417,7 +24436,7 @@ function visteEditorSesion(m, f){
   const boton = (texto, clase, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = clase; b.textContent = texto; b.onclick = ev => { ev.stopPropagation(); fn(b); }; return b; };
   const vuelve = () => { CONT.editorSesion = null; CONT.estudioPiezaId = ''; ve('bot'); };
   acc.prepend(boton('Volver sin guardar', 'e238-btn', vuelve), boton('Guardar en la publicación', 'e238-btn e238-prim', async b => {
-    const v = f.__api238.valores(), { id, categoria, formato, foto_id, titular, personalizacion, fotos_mosaico_ids, collage } = pedidoEditorV7(f.__api238.idReal, v);
+    const v = f.__api238.valores(), p = s.pieza, { id, categoria, formato, foto_id, titular, personalizacion, fotos_mosaico_ids, collage } = pedidoEditorV7(f.__api238.idReal, v);
     if (v.mesas_editor_json) return avisa('Una sola página', 'Aquí se guarda un flyer de una página. Quite las otras.');
     if (!foto_id || !titular.l1) return avisa('Complete el diseño', 'Elija una foto y escriba el titular.');
     if (formato !== p.formato) return avisa('Otro formato', 'Esta publicación sale en ' + ({ imagen_4x5: '4:5', imagen_9x16: '9:16', imagen_1x1: '1:1', imagen_16x9: '16:9' }[p.formato] || p.formato) + '. Vuelva a ese formato y guarde.');
@@ -24430,6 +24449,13 @@ function visteEditorSesion(m, f){
     if (CONT.editorSesion !== s) return s.alGuardar(r);
     vuelve(); s.alGuardar(r);
   }));
+  acc.children[1].dataset.edGuarda = '1';
+  // El asistente vive con la sesión: sigue aunque él mismo cambie de plantilla y el editor se monte de nuevo.
+  if (p.asistente && m.querySelector('.e238-cab')) {
+    s.asistente ||= creaAsistente({ sesion:s, llama, esc, ponCampo:ponCampoV238, actual:() => CONT.editorSesion === s && s.form?.isConnected ? s.form : null,
+      abre:(plantilla, pieza) => { CONT.estudioPlantillaId = plantilla; CONT._contenedorEstudio = m; abreEditorPlantilla(plantilla, pieza); CONT._contenedorEstudio = null; } });
+    s.form = f; s.asistente.monta(f, caja => m.querySelector('.e238-cab').after(caja));
+  }
 }
 function pedidoEditorV7(id, v){
   // v234: con collage en este formato, el JPG/propuesta se compone con él y la principal es la del collage.
@@ -32183,8 +32209,9 @@ const AYUDAS = {
   campanas: ['Campañas', 'Envía un mensaje a un grupo de contactos con el ritmo antibloqueo que protege tu número.', ['Ver cada campaña y su estado', 'Revisar la lista de destinatarios y abrir su conversación'], 'El envío masivo todavía no está abierto en este servidor: escribe desde cada chat.'],
   plantillas: ['Plantillas', 'Mensajes aprobados por Meta para escribir fuera de las 24 horas, con botones para que el cliente responda rápido.', ['Ver las aprobadas', 'Copiar un texto base para usarlo en un chat'], 'Crear, sincronizar y activar plantillas todavía no está abierto en este servidor.'],
   reminders: ['Tareas', 'Tareas y recordatorios para tu equipo. Cada colaborador los recibe en su WhatsApp dentro de su horario.', ['Asignar una tarea a un colaborador', 'Ver pendientes y completadas', 'Los seguimientos de clientes y tus recordatorios del iPhone están plegados abajo'], 'Los colaboradores contestan LISTO, MAÑANA, EN PROCESO o AYUDA.'],
+  avisos: ['Seguimientos y recordatorios', 'Las próximas citas y si les llegó el aviso, a quién toca escribirle y a quién le falta respuesta.', ['Ver qué recordatorio no llegó o no va a salir, y por qué', 'Corregir el mensaje de un seguimiento y dejarlo por aprobar', 'Abrir el chat de quien espera respuesta'], 'Desde aquí no se envía nada: los mensajes se aprueban en Sesiones de trabajo.'],
   canales: ['Canales', 'Conecta y administra tus números y redes: WhatsApp oficial, WhatsApp Web, Instagram y Messenger.', ['Ver si cada canal está conectado', 'Abrir Administrar para ver el detalle de un canal'], 'El estado de cada canal se lee del servidor.'],
-  config: ['Configuración', 'Los ajustes del CRM por secciones, con buscador arriba.', ['Bot y horario de cada línea', 'Automatizaciones, avisos y sonidos', 'Chats y envíos, y la protección de la línea', 'Equipo, contactos ignorados y datos del negocio'], 'Si dudas de un ajuste, lee su explicación antes de cambiarlo.'],
+  config: ['Configuración', 'Los ajustes del CRM por secciones, con buscador arriba.', ['Bot y horario de cada línea', 'Automatizaciones, avisos y sonidos', 'IA conectada: qué agente y qué modelo hace cada tarea', 'Chats y envíos, y la protección de la línea', 'Equipo, contactos ignorados y datos del negocio'], 'Si dudas de un ajuste, lee su explicación antes de cambiarlo.'],
   bot: ['Empleado digital', 'Trabaja por turnos: revisa los chats y propone mensajes y tareas. Usted decide.', ['Leer lo que hizo en el último turno', 'Darle un encargo', 'Aprobar, corregir o descartar lo que propone', 'Ver quién atiende cada línea de WhatsApp'], 'Pide permiso siempre, salvo en lo que usted marque como «Decide solo».'],
   facturas: ['Facturas por enviar', 'Las facturas que la Caja pidió mandar por WhatsApp y esperan a que usted las confirme.', ['Leer el mensaje completo, el teléfono y el documento', 'Escribir el teléfono que falta', 'Confirmar el envío o marcar que ya la mandó'], 'Ninguna sale sola. En sombra se ven y se copian, pero no se envían.'],
   cotizaciones: ['Cotizaciones', 'Las cotizaciones de los chats y de la Caja, con su estado hasta que se facturan.', ['Filtrar por enviadas, aprobadas, en la Caja o facturadas', 'Buscar por cliente, teléfono o folio', 'Marcar si el cliente la aprobó o la rechazó', 'Ver el catálogo de la Caja'], 'Desde aquí no se cobra ni se factura: eso se hace en la Caja.'],
@@ -32384,6 +32411,7 @@ onAuthStateChanged(auth, async u => {
   else guardaIdentidad(localStorage, u.uid, NEGOCIO, identidad);
   void cargaEmojisApple();
   if (ROL_ACTUAL === 'admin') void stqInicia().catch(e => console.warn('cola de estados', e?.message || e));
+  if (puenteRedes.enApp) void puenteRedes.saluda();
   pintaMenu();
   // El historial se carga solo al entrar. No hay boton de "actualizar": la escucha
   // en vivo trae los cambios sin que nadie tenga que pedirlos.

@@ -2,7 +2,7 @@
 // a la derecha, lo que se abre: la conversación, el carrusel o la publicación, para seguirlo, detenerlo o decidirlo ahí mismo, uno tras otro. Aprobar pasa por las mismas confirmaciones de «Trabajo».
 import { confirmaPropuesta, pintaDeshacer, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=562';
 import { pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
-import { creaSesiones, pintaCarrusel } from './sesiones-redes-view.mjs?v=565';
+import { creaSesiones, pintaCarrusel } from './sesiones-redes-view.mjs?v=568';
 
 const LARGO = 600, CADA_VIVO_MS = 3000, CADA_MS = 30_000, SEGUNDO_MS = 1000, NOTA = '\n\nRegistro del sistema:';
 const ESTADOS = Object.freeze({ espera:['medio', 'Esperan por usted'], curso:['', 'En curso'], fallo:['mal', 'Con fallo'], programada:['', 'Programadas'], hecha:['ok', 'Terminadas'] });
@@ -112,7 +112,8 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     pon('.trb-turno', va >= 0 && esperan.length > 1 ? '<span>' + (va + 1) + ' de ' + esperan.length + ' por decidir</span><button type="button" class="btn-linea" data-trb-abre="' + esc(esperan[(va + 1) % esperan.length].id) + '">Siguiente</button>' : '');
     pon('.trb-titulo', esc(elegida ? f?.titulo || hilo?.turnos[0]?.encargo || 'Sesión' : 'Sesión nueva'));
     pon('.trb-charla', !elegida ? BIENVENIDA : !charla ? f ? editando ? pintaEdicion(f, vistaDe(f), esc) : pintaFicha(f, datos.fuentes.find(x => x.clave === f.fuente), esc, vistaDe(f), !!abreEditor) : '<p class="bot-vacio">Esto ya no está en la lista.</p>' : hilo ? pintaCharla(hilo, esc, abiertos) : '<p class="bot-vacio"><span class="cargando"></span> Abriendo…</p>');
-    $('.trb-caja').hidden = !charla;
+    // A lo que dejó una IA conectada por MCP no se le habla desde aquí: solo se lee y se decide.
+    $('.trb-caja').hidden = !charla || elegida.startsWith('asistente:mcp-');
     caja().placeholder = elegida ? SEGUIR : NUEVA;
     $('[data-trb-manda]').hidden = !!suyo; $('[data-trb-para]').hidden = !suyo;
     $('[data-trb-manda]').disabled = ocupado || vivo; $('[data-trb-para]').disabled = ocupado || datos.deteniendo;
@@ -288,7 +289,7 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     if ('trbRevisa' in d) return abreFila(datos.sesiones.find(s => s.estado === 'espera').id);
     if (d.trbPieza) return void decidePieza(b);
     if (d.trbEdita) { editando = d.trbEdita === 'si'; pinta(); $('.trb-charla').scrollTop = 0; return; }
-    if ('trbDisena' in d) { const id = elegida; return abreEditor?.({ ...vista.editor, canal_nombre:vista.canal }, r => alGuardar(id, r)); }
+    if ('trbDisena' in d) { const id = elegida; return abreEditor?.({ ...vista.editor, canal_nombre:vista.canal, asistente:vista.asistente === true }, r => alGuardar(id, r)); }
     if (d.sr) return void decideCarrusel(b);
     if (d.asiAbre) { const t = hilo.turnos.find(x => x.id === d.asiAbre); abiertos.set(t.id + (t.vivo ? ':vivo' : ''), b.getAttribute('aria-expanded') !== 'true'); return pinta(); }
     if (d.empChat) return abreChat(d.empChat);

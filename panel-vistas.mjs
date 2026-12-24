@@ -6,6 +6,7 @@ export const GRUPOS_MENU = [
     ['Conversaciones', [['conversations']]],
     ['Estados', [['estados']]],
     ['Hoy', [['hoy', 'Pendientes'], ['reminders', 'Tareas']]],
+    ['Seguimientos', [['avisos']]],
     ['Agenda', [['agenda']]],
   ]],
   ['Vender', [
@@ -14,7 +15,7 @@ export const GRUPOS_MENU = [
     ['Dashboard', [['dashboard']]],
   ]],
   ['Promocionar', [
-    ['Contenido', [['contenido', 'Planificador'], ['fototeca', 'Inyector de fotos'], ['galeria', 'Galería de flyers']]],
+    ['Contenido', [['contenido', 'Planificador'], ['publicaciones', 'TikTok y Marketplace'], ['fototeca', 'Inyector de fotos'], ['galeria', 'Galería de flyers']]],
     ['Campañas', [['campanas', 'Campañas'], ['plantillas', 'Plantillas']]],
     ['Anuncios', [['anuncios']]],
   ]],

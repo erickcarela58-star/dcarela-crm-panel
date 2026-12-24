@@ -6,6 +6,8 @@ const ESTADO = {
   publicando:['Publicando', 'medio'], publicada:['Publicada', 'ok'], en_prueba:['Se habría publicado', 'medio'], fallo:['No salió', 'mal'], fuera:['No se publica', 'medio'], quitada:['Quitada', 'medio'],
   retirando:['Retirando', 'medio'], retirada:['Retirada', 'medio'], retirar_a_mano:['Falta borrarla de las redes', 'mal'],
 };
+// El mismo texto que da el servidor (sesiones-redes-reglas.cjs): solo ese «no» se puede deshacer aquí, si se leyó mal.
+const NO_PUBLICAR = 'El cliente pidió que no se publicaran.';
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'], MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const VIVOS = new Set(['programada', 'preguntar', 'esperando', 'revisando']), DE_CUMPLE = new Set(['xv', 'cumpleanos', 'infantil']);
 export function diaYHora(fecha, hora) {
@@ -23,7 +25,7 @@ const segundos = n => n ? Math.floor(n / 60) + ':' + String(n % 60).padStart(2, 
 export function pintaCarrusel(f, esc) {
   if (!f) return '<div class="sr-car"><p class="cfgnota">Abriendo…</p></div>';
   const c = f.carrusel;
-  if (!c) return '<div class="sr-car"><p class="cfgnota">' + (f.puede ? 'Todavía no se ha hecho. Saldrá solo antes de publicarse.' : 'Hacen falta tres fotos o más.') + '</p>' + (f.puede ? '<div class="sr-acc">' + boton('carrusel_prepara', 'Prepararlo ahora') + '</div>' : '') + '</div>';
+  if (!c) return '<div class="sr-car"><p class="cfgnota">' + (f.puede ? 'Todavía no se ha hecho. Se prepara solo y espera su aprobación.' : 'Hacen falta tres fotos o más.') + '</p>' + (f.puede ? '<div class="sr-acc">' + boton('carrusel_prepara', 'Prepararlo ahora') + '</div>' : '') + '</div>';
   const m = c.musica || { opciones:[] }, abierto = !['a_mano', 'publicado', 'retirado'].includes(c.estado), flojas = (c.notas || []).filter(n => n.motivo);
   return '<div class="sr-car">' + (c.vista ? '<div class="sr-tira" tabindex="0" aria-label="Vista del carrusel, se desliza"><img src="' + esc(c.vista) + '" alt="Carrusel de ' + Number(c.laminas) + ' láminas"></div>' : '')
     + '<p><b>' + esc(c.estilo_nombre || 'Carrusel') + '</b> · ' + esc(CARRUSEL[c.estado] || c.estado) + (c.motivo ? '. ' + esc(c.motivo) : '') + '</p>'
@@ -40,7 +42,7 @@ function tarjeta(s, esc, abierto) {
     + '<div class="sr-datos"><b>' + esc(s.cliente || 'Cliente') + '</b><span>' + esc(nombreTipo(s.categoria)) + ' · ' + Number(s.total) + (Number(s.total) === 1 ? ' foto' : ' fotos') + '</span>'
     + '<span><i class="chip ' + clase + '">' + esc(chip) + '</i>' + (s.fecha && s.estado !== 'fuera' ? ' ' + esc(diaYHora(s.fecha, s.hora)) : '') + '</span>'
     + (s.motivo ? '<span class="sr-motivo">' + esc(s.motivo) + '</span>' : '') + '</div>'
-    + '<div class="sr-acc">' + (s.carrusel ? '<button type="button" class="btn-linea" data-sr="carrusel" aria-expanded="' + (abierto?.id === s.id) + '">Carrusel · ' + esc(CARRUSEL[s.carrusel.estado] || 'Sin hacer') + '</button>' : '') + (vivo ? boton('fecha', 'Cambiar día') + (DE_CUMPLE.has(s.categoria) ? boton('cumple', s.cumple ? 'Corregir cumpleaños' : 'Poner cumpleaños') : '') + boton('quita', 'Quitar') : ['quitada', 'en_prueba', 'fallo'].includes(s.estado) ? boton('repone', 'Volver a poner') : '') + '</div>' + (abierto?.id === s.id ? pintaCarrusel(abierto.ficha, esc) : '') + '</li>';
+    + '<div class="sr-acc">' + (s.carrusel ? '<button type="button" class="btn-linea" data-sr="carrusel" aria-expanded="' + (abierto?.id === s.id) + '">Carrusel · ' + esc(CARRUSEL[s.carrusel.estado] || 'Sin hacer') + '</button>' : '') + (vivo ? boton('fecha', 'Cambiar día') + (DE_CUMPLE.has(s.categoria) ? boton('cumple', s.cumple ? 'Corregir cumpleaños' : 'Poner cumpleaños') : '') + boton('quita', 'Quitar') : ['quitada', 'en_prueba', 'fallo'].includes(s.estado) || (s.estado === 'fuera' && s.motivo === NO_PUBLICAR) ? boton('repone', 'Volver a poner') : '') + '</div>' + (abierto?.id === s.id ? pintaCarrusel(abierto.ficha, esc) : '') + '</li>';
 }
 const MODO = { vivo:'Salen solas en Estado, Instagram y Facebook.', sombra:'En prueba: arma el plan, pero no publica ni escribe a nadie.' };
 export function pintaSesiones(datos, esc, abierto = null) {
@@ -48,7 +50,7 @@ export function pintaSesiones(datos, esc, abierto = null) {
   if (!Array.isArray(datos?.sesiones) || !MODO[datos.modo]) return '';
   const l = datos.sesiones || [], h = datos.hechas || [];
   return '<section class="sr" aria-label="Sesiones programadas solas"><header><h2>Sesiones programadas solas</h2><i class="chip ' + (datos.modo === 'vivo' ? 'ok' : 'medio') + '">' + (datos.modo === 'vivo' ? 'Funcionando' : 'En prueba') + '</i></header>'
-    + '<p class="cfgnota">' + MODO[datos.modo] + (datos.modo === 'vivo' && l.concat(h).some(s => s.carrusel) ? ' El carrusel de Instagram lo publica una persona, para ponerle música.' : '') + ' Solo se detienen si el cliente dice que no o si son fotos en ropa interior.</p>'
+    + '<p class="cfgnota">' + MODO[datos.modo] + (datos.modo === 'vivo' && l.concat(h).some(s => s.carrusel) ? ' El carrusel de Instagram lo publica una persona, para ponerle música.' : '') + ' Se detienen si el cliente dice que no o deja una duda, si falta el permiso del tutor de un menor o si son fotos en ropa interior.</p>'
     + (l.length ? '<ul>' + l.map(s => tarjeta(s, esc, abierto)).join('') + '</ul>' : '<p class="cfgnota">No hay sesiones por publicar.</p>')
     + (h.length ? '<details' + (h.some(s => s.id === abierto?.id) ? ' open' : '') + '><summary>Anteriores · ' + h.length + '</summary><ul>' + h.map(s => tarjeta(s, esc, abierto)).join('') + '</ul></details>' : '') + '</section>';
 }

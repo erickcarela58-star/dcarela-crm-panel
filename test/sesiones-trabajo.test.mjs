@@ -21,7 +21,7 @@ test('las cuentas son las del servidor y lo que no se pudo leer nunca sale como 
 });
 test('la hora es la de La Romana y la hoja no choca con las demás', () => {
   assert.doesNotMatch(cuando('2026-12-24T03:00:00Z', Date.parse('2026-12-23T15:00:00Z')), /dic/); assert.match(cuando('2026-12-24T05:00:00Z', Date.parse('2026-12-23T15:00:00Z')), /24/);
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'); assert.match(html, /sesiones-trabajo-view\.css\?v=565/); assert.doesNotMatch(html, /\.trb-/);
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'); assert.match(html, /sesiones-trabajo-view\.css\?v=570/); assert.doesNotMatch(html, /\.trb-/);
 });
 test('sin ver la imagen no hay botón de aprobar', () => {
   const f = { id:'planificador:a', fuente:'planificador', titulo:'t', estado:'espera', dice:'d', foto:true };
