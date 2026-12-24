@@ -1782,6 +1782,8 @@ button.cita{width:100%;border-top:0;border-right:0;border-bottom:0;text-align:le
 .r528-dia.sin528{border-style:dashed}.r528-dia.sin528 span{color:#b45309;font-weight:600}
 .r528-dia:hover{background:var(--hover)}.r528-dia:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .r528-hueco{margin:0;padding:10px 12px;border-radius:10px;background:var(--accent-suave);line-height:1.5}.r528-hueco .btn-linea{margin-left:6px}
+.r575-pasadas>summary{cursor:pointer;font-weight:600;padding:8px 0}
+.r575-pasadas>summary span{padding:1px 8px;border-radius:999px;background:var(--hover);font-size:13px}
 .r528-bloque h2{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:16px}
 .r528-bloque h2 span{min-width:24px;padding:1px 8px;border-radius:999px;background:var(--hover);font-size:13px;text-align:center;font-variant-numeric:tabular-nums}
 .r528-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:12px}
@@ -4050,7 +4052,7 @@ import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc,
 import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
 import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=553';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
-import { createBotView } from './bot-view.mjs?v=573';
+import { createBotView } from './bot-view.mjs?v=578';
 import { citaEnPalabras, llevaFechaDeSistema, variablesMasivas } from './plantilla-variables.mjs?v=564';
 import { createColaView } from './cola-view.mjs?v=572';
 import { noEntregado, queHacer, motivoNoEntregado, pieNoEntregado, sinEntregarDe, marcaSinEntregar, ultimoSinEntregar, textoSinEntregar, porReenviar, venceAcuse, avisoDeCitaHtml, salidasHtml } from './no-entregado.mjs?v=566';
@@ -4062,7 +4064,7 @@ import { createConfigView } from './config-view.mjs?v=569';
 import { createAvisosView } from './avisos-view.mjs?v=569';
 import { createPublicacionesView } from './publicaciones-view.mjs?v=573';
 import { creaPuenteRedes } from './redes-app-puente.mjs?v=573';
-import { chipPago, sumaSinReserva, notaSinReserva } from './agenda-pagos.mjs?v=576';
+import { chipPago, sumaSinReserva, notaSinReserva } from './agenda-pagos.mjs?v=578';
 import { creaSelectorHoras, choquesPorFicha, chipChoque, avisoChoques } from './agenda-horas-view.mjs?v=565';
 import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=575';
 import { createClienteContacto, nuevoPedido } from './cliente-contacto.mjs?v=554';
@@ -4078,11 +4080,11 @@ import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasP
 import { creaCanales } from './canales-view.mjs?v=529';
 import { creaPublicador, MAX_PIEZAS, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePersona } from './estados-publica.mjs?v=562';
 import { creaAtajos } from './atajos-respuesta.mjs?v=562';
-import { creaSesiones } from './sesiones-redes-view.mjs?v=568';
+import { creaSesiones, dudoso, SIN_CONFIRMAR } from './sesiones-redes-view.mjs?v=578';
 import { creaAsistente } from './editor-asistente.mjs?v=570';
 import { creaPlantillas, estadoMeta } from './plantillas-view.mjs?v=562';
 import { comoQuedo, pendientesDelBuzon } from './buzon-view.mjs?v=561';
-import { createAsistente } from './asistente-view.mjs?v=573';
+import { createAsistente } from './asistente-view.mjs?v=578';
 import { leeEntrega, pasoDelChat, preguntaDe, nombrePaso, sesionesPorCerrar, entregaVencida, desconocePasos, esPasoConfirmado, textoSaldo } from './sesion-pasos-view.mjs?v=553';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=542';
@@ -4666,9 +4668,15 @@ async function llamaInterna(cuerpo, opciones = {}){
 // Las llamadas a la IA tienen tope de 90 s; las del asistente ademas se pueden detener, asi
 // que su señal se combina con ese tope.
 const LLAMADAS_LENTAS = new Set(['assistantPlan', 'assistantChat']);
+// Lecturas que dejan la pantalla esperando. Sin tope, una consulta colgada (la PC se durmió, cambió la red) frenaba
+// todas las siguientes hasta recargar la página. Aquí solo van lecturas: cortar una escritura dejaría dudas.
+const LECTURA_MS = 25000, LECTURAS_CON_TOPE = new Set(['contenidoLista']);
+const LECTURAS_EMPLEADO = new Set(['sesiones', 'sesion', 'sesion_ficha', 'sesiones_fotos']);
+const esLecturaConTope = c => LECTURAS_CON_TOPE.has(c.action) || c.action === 'contenidoGrupos' && c.operation === 'list'
+  || c.action === 'crmEmpleado' && LECTURAS_EMPLEADO.has(c.operation);
 function senalDeLlamada(cuerpo, propia){
   const ms = LLAMADAS_LENTAS.has(cuerpo.action) ? 90000
-    : ['send','sendText','bridgeQueue','subirTrozo','upload','send_media'].includes(cuerpo.action) ? 180000 : 0;
+    : ['send','sendText','bridgeQueue','subirTrozo','upload','send_media'].includes(cuerpo.action) ? 180000 : esLecturaConTope(cuerpo) ? LECTURA_MS : 0;
   const tope = ms ? AbortSignal.timeout(ms) : null;
   if (!propia) return tope || undefined;
   if (!tope) return propia;
@@ -5362,7 +5370,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-24-crm-v576-video-pagos-reservas';
+const VERSION_CARGADA = '2026-12-24-crm-v578-sesiones-claras';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -20441,7 +20449,12 @@ async function cargaContenido(){
   const repetir=!!CONT.recargaPendiente;CONT.recargaPendiente=false;
   if(contexto!==claveTareaContenido()) {if(repetir)return cargaContenido();return;}
   if(JSON.stringify(periodo)!==JSON.stringify(periodoListaContenido()))return cargaContenido();
-  if (!r?.ok) { if ($('contCuerpo')) $('contCuerpo').innerHTML = '<p class="cfgnota">' + esc(r?.error || 'No se pudo leer el contenido.') + '</p>'; if(repetir)return cargaContenido();return; }
+  if (!r?.ok) {
+    if (repetir) return cargaContenido();
+    const motivo = r?.tiempo ? 'El servidor tardó demasiado en contestar.' : r?.error || 'No se pudo leer el contenido.';
+    if ($('contCuerpo')) $('contCuerpo').innerHTML = '<div class="cfgnota" role="alert"><p>' + esc(motivo) + '</p><button type="button" class="btn-linea" data-r528="recarga">Reintentar</button></div>';
+    return;
+  }
   MINIS_CONTENIDO.vigila($('contCuerpo'));
   Object.assign(CONT, { items: MINIS_CONTENIDO.prepara(r.items || [], contexto), conteo: r.conteo || {}, calendario: r.calendario || [], canales: r.canales || [], activos: r.canales_activos || [],
     activo: r.planificador_activo !== false, propias: r.fechas_propias || [], quitadas: r.plantillas_quitadas || [], hoy: r.hoy, autonomia: r.autonomia || 'manual',
@@ -20450,6 +20463,7 @@ async function cargaContenido(){
     tiktok: r.tiktok || null, estilos: r.estilos || [], tendencias: r.tendencias || null, amandine: r.amandine_en_servidor !== false });
   CONT.estilosServidorV233 = Array.isArray(r.estilos);
   CONT.grupos = g && g.ok ? g.grupos : [];
+  CONT.gruposError = g?.ok ? '' : g?.tiempo ? 'El servidor tardó demasiado en contestar.' : g?.error || 'Sin respuesta del servidor.';
   CONT.gruposHermesActivo = g?.hermes_activo === true;
   if (!CONT.gen) CONT.gen = { cantidad: CONT.cantidad || '', dias: 7, canales: new Set(CONT.activos) };
   if (!CONT.tab) CONT.tab = 'resumen';
@@ -20601,7 +20615,7 @@ async function publicaRedV528(b){
   const red = RED_V528[x.canal] || 'su red';
   const pregunta = x.canal === 'tiktok' ? 'Se preparará un borrador en TikTok; la publicación final se completa en su app. ¿Seguimos?'
     : 'Se publicará ahora en ' + (x.canal === 'whatsapp_estado' ? 'el ' + red : red) + ', sin esperar su hora. Las demás redes no cambian. ¿Seguimos?';
-  if (!await confirmaAqui(pregunta, { si: 'Publicar' })) return;
+  if (!await confirmaAqui(cualPiezaV575(x) + String.fromCharCode(10, 10) + pregunta, { si: 'Publicar' })) return;
   b.disabled = true;
   const marca = t => { const s = b.querySelector('small'); if (s) s.textContent = t; };
   let aprobadaAqui = false;
@@ -20609,6 +20623,7 @@ async function publicaRedV528(b){
     if (x.estado === 'propuesta') {
       marca('Aprobando…');
       let a; try { a = await llama({ action: 'contenidoAprueba', ids: [id] }); } catch { return avisa('Aprobación sin confirmar', 'Actualiza y revisa esta pieza antes de volver a intentarlo.'); }
+      if (!a?.ok && dudoso(a)) return avisa(...SIN_CONFIRMAR);
       if (!a?.ok || !Array.isArray(a.hechas) || !a.hechas.includes(id))
         return avisa('No se pudo aprobar', a?.error || (Array.isArray(a?.omitidas) ? a.omitidas.find(o => o.id === id)?.motivo : null) || 'Actualiza y revisa la pieza.');
       aprobadaAqui = true;
@@ -20658,7 +20673,9 @@ function publicarBancoHtmlV528(x){
     + (R.piezas.length ? botonesPublicarV528(R.piezas) + '<p class="cont-sub">Una red por toque. Sale al momento, sin esperar su hora.</p>' : '') + '</section>';
 }
 // ── Planificador · Resumen: lo que hay que decidir, la semana de un vistazo y lo que sale después.
-function tituloPiezaV528(x){ return String((x.titular && (x.titular.l1 || x.titular)) || x.gancho || BANCO_CATS[x.categoria] || 'Publicación').replace(/\s+/g, ' ').trim().slice(0, 60); }
+function tituloPiezaV528(x){ return String(x.titular?.l1 || (typeof x.titular === 'string' && x.titular) || x.gancho || x.evento_nombre || String(x.texto || '').split(/\s+/).slice(0, 8).join(' ') || BANCO_CATS[x.categoria] || 'Publicación').replace(/\s+/g, ' ').trim().slice(0, 60); }
+// Lo que se confirma nombra la pieza: así nadie publica una creyendo que es otra.
+const cualPiezaV575 = x => '«' + tituloPiezaV528(x) + '»' + (x?.fecha ? ' · ' + contDia(x.fecha) + (x.hora ? ' · ' + contHora12(x.hora) : '') : '');
 function miniV528(x, clase){
   return '<div class="' + clase + '">' + (x.miniatura ? '<img alt="" loading="lazy" src="' + esc(x.miniatura) + '" data-cver="' + esc(x.id) + '">' : '<span class="cont-sub">Sin imagen</span>') + '</div>';
 }
@@ -20686,11 +20703,28 @@ function tarjetaResumenV528(g, admin){
       + '<button type="button" class="btn-linea" data-r528="abre" data-dia="' + esc(g.fecha) + '">Editar</button></div>' : '')
     + '</article>';
 }
+// Hoy y lo que viene, por hora de salida; lo que ya pasó sin publicarse va aparte, sin borrarlo.
+function separaPasadasV575(grupos, hoy){
+  const salida = g => String(g.fecha || '') + ' ' + String(g.hora || ''), propuesta = g => g.piezas.some(x => x.estado === 'propuesta');
+  const vieja = g => String(g.fecha || '') < hoy, alguna = (g, estados) => g.piezas.some(x => estados.includes(x.estado));
+  // Lo que salió o va en camino, aunque sea en una sola red, no «pasó sin publicarse».
+  const pasada = g => vieja(g) && alguna(g, ['propuesta', 'aprobada', 'vencida']) && !alguna(g, ['publicada', ...EN_CURSO_V528]);
+  // Un envío viejo sin confirmar va a «Necesitan atención», no a «Para decidir».
+  const incierta = g => vieja(g) && alguna(g, ['enviada', 'sin_confirmar']);
+  return { decidir: grupos.filter(g => propuesta(g) && !pasada(g) && !incierta(g)).sort((a, b) => salida(a).localeCompare(salida(b))),
+    pasadas: grupos.filter(pasada).sort((a, b) => salida(b).localeCompare(salida(a))) };
+}
+function pasadasHtmlV575(pasadas, admin){
+  if (!pasadas.length) return '';
+  return '<details class="r528-bloque r575-pasadas"><summary>Ya pasaron sin publicarse <span>' + pasadas.length + '</span></summary><div class="r528-lista">'
+    + pasadas.slice(0, 24).map(g => tarjetaResumenV528(g, admin)).join('') + '</div>'
+    + (pasadas.length > 24 ? '<p class="cont-sub">Se enseñan las 24 más recientes. Las demás están en el Calendario.</p>' : '') + '</details>';
+}
 function pintaResumenPlanV528(cuerpo){
   const admin = ROL_ACTUAL === 'admin', hoy = CONT.hoy || hoyContenidoLocal();
   const grupos = gruposV239(CONT.items || []).filter(g => g.k !== 'rechazada');
-  const decidir = grupos.filter(g => g.piezas.some(x => x.estado === 'propuesta'));
-  const atencion = grupos.filter(g => !decidir.includes(g) && ['error', 'incierta'].includes(g.k));
+  const { decidir, pasadas } = separaPasadasV575(grupos, hoy);
+  const atencion = grupos.filter(g => !decidir.includes(g) && !pasadas.includes(g) && ['error', 'incierta'].includes(g.k));
   const proximos = grupos.filter(g => g.fecha >= hoy && !decidir.includes(g) && !atencion.includes(g) && g.k !== 'confirmada').slice(0, 8);
   const semana = semanaV528(grupos, hoy), huecos = semana.filter(d => d.vacio);
   const agente = CONT.activo === false ? 'El agente está apagado.' : CONT.autonomia === 'total' ? 'El agente prepara y programa solo lo que pasa las reglas.' : 'El agente prepara piezas cada mañana para que las apruebes.';
@@ -20716,10 +20750,11 @@ function pintaResumenPlanV528(cuerpo){
         + miniV528(g.principal, 'r528-mini') + '<span class="r528-txt"><b>' + esc(tituloPiezaV528(g.principal)) + '</b><small>' + esc(contDia(g.fecha) + ' · ' + contHora12(g.hora)) + '</small></span>'
         + '<span class="r528-redes">' + g.piezas.map(p => iconoRedV239(p.canal, 16)).join('') + '</span><span class="r528-estado k-' + esc(g.k) + '">' + esc(g.estado?.t || '') + '</span></button></li>').join('') + '</ol>'
       : '<p class="r528-vacio">No hay nada aprobado para los próximos días.</p>') + '</section>'
-    + '</div>';
+    + pasadasHtmlV575(pasadas, admin) + '</div>';
 }
 async function clicResumenV528(b){
   const op = b.dataset.r528;
+  if (op === 'recarga') { b.disabled = true; return cargaContenido(); }
   if (op === 'crear') return cambiaTabContenido('crear');
   if (op === 'editor') return typeof ve === 'function' ? ve('editorflyers') : undefined;
   if (op === 'estados') return ve('estados');
@@ -20730,18 +20765,18 @@ async function clicResumenV528(b){
   const ids = String(b.dataset.ids || '').split(',').filter(Boolean); if (!ids.length) return;
   if (op === 'aprueba') {
     b.disabled = true; let r;
-    try { r = await llama({ action: 'contenidoAprueba', ids }); } catch { r = { ok: false, error: 'Aprobación sin confirmar: actualiza antes de reintentar.' }; }
+    try { r = await llama({ action: 'contenidoAprueba', ids }); } catch { r = { ok: false, red: true }; }
     b.disabled = false;
-    if (!r?.ok) return avisa('No se pudo aprobar', r?.error || 'Actualiza y revisa.');
+    if (!r?.ok) return dudoso(r) ? avisa(...SIN_CONFIRMAR) : avisa('No se pudo aprobar', r?.error || 'Actualiza y revisa.');
     avisa('Aprobada', 'Quedó aprobada en ' + pluralV528(r.hechas?.length || 0, 'red', 'redes') + '. ' + A_MANO_V524 + ' Para que salga ya, toca la red.');
     return cargaContenido();
   }
   if (op === 'descarta') {
     if (!await confirmaAqui('¿Descartar esta publicación en todas sus redes? Se puede restaurar desde la Galería.', { si: 'Descartar' })) return;
     b.disabled = true; let r;
-    try { r = await llama({ action: 'contenidoRechaza', ids }); } catch { r = { ok: false, error: 'Sin confirmar: actualiza antes de reintentar.' }; }
+    try { r = await llama({ action: 'contenidoRechaza', ids }); } catch { r = { ok: false, red: true }; }
     b.disabled = false;
-    if (!r?.ok) return avisa('No se pudo descartar', r?.error || 'Actualiza y revisa.');
+    if (!r?.ok) return dudoso(r) ? avisa(...SIN_CONFIRMAR) : avisa('No se pudo descartar', r?.error || 'Actualiza y revisa.');
     return cargaContenido();
   }
 }
@@ -21100,7 +21135,7 @@ function avisoAprobacionV307(canal){
   return canal === 'paquete_grupos' ? 'Quedó aprobada. Por ahora no se publica sola: usa «Publicar en grupos» o compártela a mano.' : 'Quedó aprobada. ' + A_MANO_V524;
 }
 function avisoPublicacionInmediataV308(r){
-  if(!r?.ok)return ['No se pudo publicar',r?.error||'Comprueba el estado antes de reintentar.'];
+  if(!r?.ok)return dudoso(r)?SIN_CONFIRMAR:['No se pudo publicar',r?.error||'Comprueba el estado antes de reintentar.'];
   if(r.sin_confirmar)return ['Sin confirmación','Comprueba el canal antes de volver a enviar.'];
   if(r.en_cola)return ['Procesando en el canal','El proveedor todavía no confirmó la publicación.'];
   if(r.lista_para_grupos)return ['Paquete listo para compartir','Debes publicarlo manualmente en los grupos.'];
@@ -26148,7 +26183,7 @@ function pintaPaquete(cuerpo){
       + '<div class="cont-acc"><button type="button" class="btn-solido" data-ccopia="' + esc(pieza.id) + '">Copiar texto</button><button type="button" class="btn-linea" data-cdescarga="' + esc(pieza.id) + '">Descargar imagen</button></div></div></div>'
       : '<p class="cfgnota">No hay un paquete listo. Aprueba una publicación de «Grupos y Marketplace (paquete del día)» en «Por aprobar» y aparecerá aquí.</p>')
     + '<h3 style="margin:18px 0 6px">Tus grupos</h3>'
-    + (CONT.grupos.length ? CONT.grupos.map(g => '<div class="cont-grupo"><b>' + esc(g.nombre) + '</b><small class="cont-sub">' + (g.ultima_publicacion ? 'última publicación ' + esc(cotzCuando(g.ultima_publicacion)) : 'sin publicar todavía') + '</small>'
+    + (CONT.gruposError ? '<div class="cfgnota" role="alert"><p>No se pudieron leer sus grupos. ' + esc(CONT.gruposError) + '</p><button type="button" class="btn-linea" data-r528="recarga">Reintentar</button></div>' : CONT.grupos.length ? CONT.grupos.map(g => '<div class="cont-grupo"><b>' + esc(g.nombre) + '</b><small class="cont-sub">' + (g.ultima_publicacion ? 'última publicación ' + esc(cotzCuando(g.ultima_publicacion)) : 'sin publicar todavía') + '</small>'
       + (g.url ? '<a class="btn-linea" href="' + esc(g.url) + '" target="_blank" rel="noopener noreferrer">Abrir grupo ↗</a>' : '')
       + (pieza ? '<button type="button" class="btn-linea" data-cgpub="' + esc(g.id) + '" data-cpieza="' + esc(pieza.id) + '">Ya publiqué aquí</button>' : '')
       + '<button type="button" class="btn-linea" data-cgquita="' + esc(g.id) + '" aria-label="Quitar">×</button>' + (g.reglas ? '<small class="cont-sub" style="flex-basis:100%">Reglas: ' + esc(g.reglas) + '</small>' : '') + '</div>').join('')
@@ -26309,7 +26344,8 @@ async function clicContenido(ev){
     const pregunta=pieza?.canal==='tiktok'?'Ahora se intentará preparar un borrador en TikTok; la publicación final se completa en su app. ¿Seguimos?'
       :pieza?.canal==='paquete_grupos'?'Ahora quedará listo un paquete para compartir manualmente en los grupos. ¿Seguimos?'
       :'Se publicará ahora en '+({facebook:'Facebook',instagram:'Instagram',whatsapp_estado:'el Estado de WhatsApp'}[pieza?.canal]||'su red')+', sin esperar su hora. ¿Seguimos?';
-    if(!await confirmaAqui(pregunta,{si:'Continuar'}))return;
+    if(!pieza)return avisa('Actualiza la lista','Esa pieza ya no está en pantalla. No se publicó nada.');
+    if(!await confirmaAqui(cualPiezaV575(pieza)+String.fromCharCode(10,10)+pregunta,{si:'Publicar'}))return;
     b.disabled=true;
     let r;
     try{r=await llama({action:'contenidoPublica',id:d.cpublica});}

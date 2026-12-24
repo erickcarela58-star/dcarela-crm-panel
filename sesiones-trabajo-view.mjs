@@ -1,11 +1,11 @@
 // Sesiones de trabajo: a la izquierda, todo lo que está en marcha (asistente, Estados, carruseles, redes y Planificador);
 // a la derecha, lo que se abre: la conversación, el carrusel o la publicación, para seguirlo, detenerlo o decidirlo ahí mismo, uno tras otro. Aprobar pasa por las mismas confirmaciones de «Trabajo».
-import { confirmaPropuesta, pintaDeshacer, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=573';
+import { confirmaPropuesta, pintaDeshacer, pintaTarjeta, resultadoDe, traeFlyer } from './empleado-view.mjs?v=578';
 import { pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
-import { creaSesiones, pintaCarrusel } from './sesiones-redes-view.mjs?v=568';
+import { creaSesiones, dudoso, pintaCarrusel } from './sesiones-redes-view.mjs?v=578';
 
 const LARGO = 600, CADA_VIVO_MS = 3000, CADA_MS = 30_000, SEGUNDO_MS = 1000, NOTA = '\n\nRegistro del sistema:';
-const ESTADOS = Object.freeze({ espera:['medio', 'Esperan por usted'], curso:['', 'En curso'], fallo:['mal', 'Con fallo'], programada:['', 'Programadas'], hecha:['ok', 'Terminadas'] });
+const ESTADOS = Object.freeze({ espera:['medio', 'Esperan por usted'], curso:['', 'En curso'], fallo:['mal', 'Con fallo'], programada:['', 'Programadas'], hecha:['ok', 'Terminadas'], pasada:['', 'Ya pasaron'] });
 const DECIDIDA = Object.freeze({ descartada:'Descartada', vencida:'Se venció sin aprobar', aprobando:'Haciéndose…' });
 const IR = Object.freeze({ estados:'Abrir Estados', contenido:'Abrir el Planificador' });
 const NUEVA = 'Escriba qué necesita. Ej.: prepare las publicaciones de esta semana', SEGUIR = 'Siga esta conversación…';
@@ -13,31 +13,48 @@ const svg = d => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" st
 const ICONO = Object.freeze({ asistente:svg('<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12z"/>'), estados:svg('<circle cx="12" cy="12" r="8.5" stroke-dasharray="14.5 3.3"/><circle cx="12" cy="12" r="3.5"/>'), carruseles:svg('<rect x="7" y="4" width="10" height="16" rx="2"/><path d="M3.5 7v10M20.5 7v10"/>'),
   redes:svg('<circle cx="6" cy="12" r="2.5"/><circle cx="17.5" cy="6" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/><path d="m8.3 10.8 7-3.6M8.3 13.2l7 3.6"/>'), planificador:svg('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>'), claude:svg('<path d="m5 8 4 4-4 4M12 16h7"/>') });
 const FOTOS_POR_VEZ = 12, ENLACE = /^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+$/;
+// Lo que se abre lo dice el prefijo del id: el apartado no basta, porque una propuesta puede estar en cualquiera.
+const es = (id, tipo) => String(id).startsWith(tipo + ':');
+// Ninguna llamada deja la pantalla esperando para siempre. Lo que escribe espera más: aprobar puede tener que dibujar un flyer.
+const LECTURA_MS = 20_000, ESCRITURA_MS = 120_000, LECTURAS = new Set(['sesiones', 'sesion', 'sesion_ficha', 'sesiones_fotos', 'carrusel', 'carrusel_corte']);
+const CAMBIO = 'Cambió lo que había en pantalla. Revise y vuelva a pulsar.';
+function resultadoPublica(r) {
+  if (!r?.ok) return dudoso(r) ? ['Sin confirmar: mire la cuenta antes de repetir', 'No hubo una respuesta clara del servidor.'] : ['No se publicó', r.error || 'El servidor no dijo por qué.'];
+  if (r.en_cola || r.en_curso || r.sin_confirmar) return ['En camino, falta confirmar', 'Mire la cuenta antes de repetir.'];
+  return r.ya ? ['Ya se había enviado', 'Mire la cuenta antes de repetir.'] : ['Publicado', 'Ya salió.'];
+}
 const dolares = n => 'US$' + Number(n || 0).toFixed(2);
 const enRD = (v, o) => new Date(v).toLocaleString('es-DO', { timeZone:'America/Santo_Domingo', ...o });
 const diaRD = v => enRD(v, { year:'numeric', month:'2-digit', day:'2-digit' });
+// Una fila del Planificador solo anuncia cuándo sale con la marca de que sale sola (`sola`).
+const sinSalida = s => es(s.id, 'planificador') && !s.sola;
+const dice = s => sinSalida(s) && s.dice === 'Aprobada' ? 'Aprobada, falta publicarla' : s.dice;
 // Hoy basta la hora; otro día, la fecha.
 export const cuando = (v, ahora = Date.now()) => !Number.isFinite(Date.parse(v || '')) ? '' : diaRD(v) === diaRD(ahora) ? enRD(v, { hour:'numeric', minute:'2-digit' }) : enRD(v, { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' });
 
-export const filtra = (datos, { estado = '', fuente = '' }) => datos.sesiones.filter(s => (!estado || s.estado === estado) && (!fuente || s.fuente === fuente));
+// Lo que ya pasó solo sale con su filtro: «Todas» es el trabajo vigente.
+const entra = (suyo, pedido) => pedido ? suyo === pedido : suyo !== 'pasada';
+export const filtra = (datos, { estado = '', fuente = '' }) => datos.sesiones.filter(s => entra(s.estado, estado) && (!fuente || s.fuente === fuente));
 // Se cuenta con lo que dice el servidor, no con las filas que caben en la lista.
-const cuenta = (datos, estado, fuente) => datos.fuentes.filter(f => f.leida && (!fuente || f.clave === fuente)).reduce((n, f) => n + Object.entries(f.cuentas).reduce((s, [k, v]) => s + (!estado || k === estado ? v : 0), 0), 0);
+const cuenta = (datos, estado, fuente) => datos.fuentes.filter(f => f.leida && (!fuente || f.clave === fuente)).reduce((n, f) => n + Object.entries(f.cuentas).reduce((s, [k, v]) => s + (entra(k, estado) ? v : 0), 0), 0);
 
 export function pintaFiltros(datos, filtro, esc) {
-  return [['', 'Todas'], ...Object.entries(ESTADOS).map(([k, [, nombre]]) => [k, nombre])].map(([k, nombre]) => '<button type="button" data-trb-estado="' + k + '" aria-pressed="' + (filtro.estado === k) + '"' + (filtro.estado === k ? ' class="on"' : '') + '>' + esc(nombre) + ' <b>' + cuenta(datos, k, filtro.fuente) + '</b></button>').join('');
+  // Un servidor anterior no aparta lo que ya pasó: entonces no hay filtro que enseñar.
+  const aparta = datos.fuentes.some(f => f.cuentas?.pasada !== undefined);
+  return [['', 'Todas'], ...Object.entries(ESTADOS).filter(([k]) => k !== 'pasada' || aparta).map(([k, [, nombre]]) => [k, nombre])].map(([k, nombre]) => '<button type="button" data-trb-estado="' + k + '" aria-pressed="' + (filtro.estado === k) + '"' + (filtro.estado === k ? ' class="on"' : '') + '>' + esc(nombre) + ' <b>' + cuenta(datos, k, filtro.fuente) + '</b></button>').join('');
 }
 export function pintaFilas(datos, filtro, elegida, esc, ahora, fotos = new Map()) {
   const nombre = new Map(datos.fuentes.map(f => [f.clave, f.nombre])), filas = filtra(datos, filtro), faltan = cuenta(datos, filtro.estado, filtro.fuente) - filas.length;
   if (!filas.length) return '<p class="bot-vacio">' + (datos.fuentes.some(f => !f.leida && (!filtro.fuente || f.clave === filtro.fuente)) ? 'No hay nada que enseñar de lo que se pudo leer.' : 'No hay sesiones aquí.') + '</p>';
-  return '<ul>' + filas.map(s => '<li><button type="button" data-trb-abre="' + esc(s.id) + '"' + (s.id === elegida ? ' aria-current="true"' : '') + '><i class="trb-foto ' + esc(s.estado) + '">' + (fotos.get(s.id) ? '<img src="' + esc(fotos.get(s.id)) + '" alt="">' : ICONO[s.fuente] || '') + '</i><b>' + esc(s.titulo) + '</b><time>' + (s.cuando ? s.estado === 'programada' ? 'sale ' : 'para ' : '') + esc(cuando(s.cuando || s.at, ahora)) + '</time>'
-    + '<span class="trb-dice ' + esc(s.estado) + '">' + esc(s.dice) + '</span><span class="trb-de">' + esc(nombre.get(s.fuente) || s.fuente) + (s.usd ? ' · ' + dolares(s.usd) : '') + '</span></button></li>').join('') + '</ul>'
+  return '<ul>' + filas.map(s => '<li><button type="button" data-trb-abre="' + esc(s.id) + '"' + (s.id === elegida ? ' aria-current="true"' : '') + '><i class="trb-foto ' + esc(s.estado) + '">' + (fotos.get(s.id) ? '<img src="' + esc(fotos.get(s.id)) + '" alt="">' : ICONO[s.fuente] || '') + '</i><b>' + esc(s.titulo) + '</b><time>' + (!s.cuando || s.estado === 'pasada' ? '' : s.estado === 'programada' && !sinSalida(s) ? 'sale ' : 'para ') + esc(cuando(s.cuando || s.at, ahora)) + '</time>'
+    + '<span class="trb-dice ' + esc(s.estado) + '">' + esc(dice(s)) + '</span><span class="trb-de">' + esc(nombre.get(s.fuente) || s.fuente) + (s.usd ? ' · ' + dolares(s.usd) : '') + '</span></button></li>').join('') + '</ul>'
     + (faltan > 0 ? '<p class="emp-dato">Hay ' + faltan + ' más que no caben en esta lista.</p>' : '');
 }
 // Cada uno del equipo con lo último que hizo o lo que hace ahora. Lo que no se pudo leer se dice.
 export function pintaEquipo(datos, filtro, esc) {
   return '<ul>' + datos.fuentes.map(f => {
-    const suyas = datos.sesiones.filter(s => s.fuente === f.clave), viva = f.clave === 'asistente' ? datos.trabajando && suyas.find(s => s.turno === datos.trabajando) : null, s = viva || suyas.reduce((a, x) => !a || Date.parse(x.at || 0) > Date.parse(a.at || 0) ? x : a, null), espera = f.leida ? f.cuentas.espera : 0;
-    const ahora = !f.leida ? 'Sin dato: no se pudo leer' : viva ? datos.haciendo?.texto || 'Trabajando' : s ? s.dice + ': ' + s.titulo : 'Nada en los últimos ' + datos.dias + ' días';
+    const suyas = datos.sesiones.filter(s => s.fuente === f.clave && s.estado !== 'pasada'), viva = f.clave === 'asistente' ? datos.trabajando && suyas.find(s => s.turno === datos.trabajando) : null, s = viva || suyas.reduce((a, x) => !a || Date.parse(x.at || 0) > Date.parse(a.at || 0) ? x : a, null), espera = f.leida ? f.cuentas.espera : 0;
+    const ahora = !f.leida ? 'Sin dato: no se pudo leer' : viva ? datos.haciendo?.texto || 'Trabajando' : s ? dice(s) + ': ' + s.titulo : 'Nada en los últimos ' + datos.dias + ' días';
     return '<li><button type="button" data-trb-fuente="' + esc(f.clave) + '" aria-pressed="' + (filtro.fuente === f.clave) + '"><i class="trb-foto' + (viva ? ' curso' : '') + '">' + (ICONO[f.clave] || '') + '</i><b>' + esc(f.nombre) + (espera ? ' <em aria-label="' + espera + ' por decidir">' + espera + '</em>' : '') + '</b><span class="' + (f.leida ? 'trb-ahora' : 'trb-ahora trb-sindato') + '">' + esc(ahora) + '</span>' + (f.modo ? '<small>' + esc(f.modo) + '</small>' : '') + '</button></li>';
   }).join('') + '</ul>';
 }
@@ -64,32 +81,48 @@ export function pintaCharla(d, esc, abiertos = new Map()) {
 // Cambiar ahí mismo el texto y la salida de una publicación, o el texto y las fotos de un carrusel.
 export function pintaEdicion(s, v, esc) {
   const c = v.carrusel, texto = c ? c.leyenda : v.texto;
-  return '<form class="trb-ficha trb-edita" data-trb-edita-form><label>Texto<textarea name="texto" rows="6" maxlength="2000" required>' + esc(texto) + '</textarea></label>'
+  return '<form class="trb-ficha trb-edita" data-trb-edita-form data-trb-de="' + esc(s.id) + '"><label>Texto<textarea name="texto" rows="6" maxlength="2000" required>' + esc(texto) + '</textarea></label>'
     + (c ? c.fotos?.length > c.minimo ? '<fieldset><legend>Fotos del carrusel</legend><p class="emp-dato">Toque la que quiera quitar. Deben quedar ' + Number(c.minimo) + ' o más.</p><div class="trb-quita">' + c.fotos.map((f, i) => '<label><input type="checkbox" name="va" value="' + (i + 1) + '"' + (c.quitadas.includes(i + 1) ? '' : ' checked') + '>' + (f ? '<img src="' + esc(f) + '" alt="Foto ' + (i + 1) + '">' : '<b>Foto ' + (i + 1) + '</b>') + '<span>Fuera</span></label>').join('') + '</div></fieldset>' : ''
       : '<div class="trb-dia"><label>Día<input type="date" name="fecha" required value="' + esc(v.fecha) + '"></label><label>Hora<input type="time" name="hora" required value="' + esc(v.hora) + '"></label></div>')
     + '<div class="trb-acc"><button class="btn-solido">Guardar cambios</button><button type="button" class="btn-linea" data-trb-edita="no">Cancelar</button></div></form>';
 }
 export function pintaFicha(s, fuente, esc, v = null, conEditor = true) {
-  const pieza = s.fuente === 'planificador' && v?.ok, fecha = s.cuando ? '<p>' + (s.estado === 'programada' ? 'Sale' : 'Está para') + ' el ' + esc(enRD(s.cuando, { weekday:'long', day:'numeric', month:'long', hour:'numeric', minute:'2-digit' })) + '</p>' : '';
-  const car = s.fuente === 'carruseles' && v?.ok ? v.carrusel?.estado : '', cambia = v?.edicion?.haciendo ? false : pieza ? v.decide && !!v.fecha : !!car && v.carrusel.editable;
-  const media = s.fuente === 'carruseles' ? v?.ok ? pintaCarrusel(v, esc) : '' : pieza && v.imagen ? '<img class="trb-grande" src="' + esc(v.imagen) + '" alt="Imagen de la publicación">' : s.fuente === 'estados' && v?.fotos?.length ? '<div class="trb-tira">' + v.fotos.map(f => '<img src="' + esc(f) + '" alt="">').join('') + '</div>' : '';
-  const abriendo = s.foto && !v ? '<p class="bot-vacio"><span class="cargando"></span> Abriendo…</p>' : v && !v.ok ? '<p role="alert">No se pudo abrir. ' + esc(v.error || 'Sin respuesta del servidor.') + '</p>' : '';
+  const pieza = es(s.id, 'planificador') && v?.ok, carrusel = es(s.id, 'carruseles'), propuesta = es(s.id, 'propuesta');
+  const fecha = s.cuando ? '<p>' + (s.estado === 'programada' && !sinSalida(s) ? 'Sale' : s.estado === 'pasada' ? 'Era para' : 'Está para') + ' el ' + esc(enRD(s.cuando, { weekday:'long', day:'numeric', month:'long', hour:'numeric', minute:'2-digit' })) + '</p>' : '';
+  const car = carrusel && v?.ok ? v.carrusel?.estado : '', cambia = v?.edicion?.haciendo ? false : pieza ? v.decide && !!v.fecha : !!car && v.carrusel.editable;
+  const media = carrusel ? v?.ok ? pintaCarrusel(v, esc) : '' : pieza && v.imagen ? '<img class="trb-grande" src="' + esc(v.imagen) + '" alt="Imagen de la publicación">' : es(s.id, 'estados') && v?.fotos?.length ? '<div class="trb-tira">' + v.fotos.map(f => '<img src="' + esc(f) + '" alt="">').join('') + '</div>' : '';
+  const abriendo = v?.cargando || !v && (s.foto || propuesta) ? '<p class="bot-vacio"><span class="cargando"></span> Abriendo…</p>' : v?.ok === false ? '<p role="alert">No se pudo abrir. ' + esc(v.error || 'Sin respuesta del servidor.') + ' <button type="button" class="emp-enlace" data-trb-reabre>Reintentar</button></p>' : '';
+  const tarjeta = propuesta && v?.ok && v.decide ? pintaTarjeta(v.propuesta, esc) : '';
+  // Un Estado aprobado no sale solo. De las demás redes solo se asegura lo de este momento.
+  const nota = pieza && v.aprobable && !v.edicion?.haciendo ? '<p class="emp-dato">' + (v.canal === 'Estado de WhatsApp' ? 'Aprobar no publica.' : 'Aprobar no publica ahora.') + '</p>' : '';
   const ir = IR[s.ir] ? '<button type="button" class="btn-linea" data-trb-ir="' + s.ir + '">' + IR[s.ir] + '</button>' : '';
-  return '<div class="trb-ficha' + (pieza && v.imagen ? ' trb-pieza' : '') + '">' + (pieza ? media : '') + '<div><p><i class="chip ' + (ESTADOS[s.estado]?.[0] || '') + '">' + esc(s.dice) + '</i></p>' + (s.detalle && !(s.fuente === 'carruseles' && v?.ok) ? '<p>' + esc(s.detalle) + '</p>' : '')
-    + (pieza && v.texto ? '<p class="trb-texto">' + esc(v.texto) + '</p>' : '') + fecha + (pieza ? '' : media) + abriendo
+  return '<div class="trb-ficha' + (pieza && v.imagen ? ' trb-pieza' : '') + '" data-trb-de="' + esc(v?.id || s.id) + '">' + (pieza ? media : '') + '<div><p><i class="chip ' + (ESTADOS[s.estado]?.[0] || '') + '">' + esc(dice(s)) + '</i></p>' + (s.detalle && !(carrusel && v?.ok) ? '<p>' + esc(s.detalle) + '</p>' : '')
+    + (pieza && v.texto ? '<p class="trb-texto">' + esc(v.texto) + '</p>' : '') + fecha + (pieza ? '' : media) + abriendo + tarjeta + nota
     + (pieza && v.decide && !v.aprobable ? '<p class="emp-dato">Se revisa y se aprueba en el Planificador.</p>' : '') + (fuente?.modo && s.fuente !== 'claude' ? '<p class="emp-dato">' + esc(fuente.nombre + ': ' + fuente.modo) + '.</p>' : '')
     + (v?.edicion?.haciendo ? '<p role="status"><span class="cargando"></span> Guardando el diseño nuevo…</p>' : v?.edicion?.error ? '<p role="alert">El último diseño no se guardó: ' + esc(v.edicion.error) + '</p>' : '')
     + (cambia || pieza ? '<div class="trb-herr">' + (cambia ? '<button type="button" class="btn-linea" data-trb-edita="si">' + (car ? 'Editar texto y fotos' : 'Editar texto y hora') + '</button>' : '') + (pieza && v.editor && conEditor && !v.edicion?.haciendo ? '<button type="button" class="btn-linea" data-trb-disena>Abrir en el editor de flyers</button>' : '') + (pieza ? ir : '') + '</div>' : '')
     + '<div class="trb-acc">' + (car === 'permiso' ? '<button type="button" class="btn-solido" data-sr="carrusel_aprueba">Aprobar</button>' : '') + (['permiso', 'listo'].includes(car) ? '<button type="button" class="btn-linea" data-sr="carrusel_rechaza">No usarlo</button>' : '') + (pieza && v.aprobable && !v.edicion?.haciendo ? '<button type="button" class="btn-solido" data-trb-pieza="si">Aprobar</button><button type="button" class="btn-linea" data-trb-pieza="no">Rechazar</button>' : '')
+    + (pieza && v.publicable && !v.edicion?.haciendo ? '<button type="button" class="btn-solido" data-trb-publica="' + esc(s.id.slice(13)) + '">Publicar ahora</button>' : '')
     + (pieza ? '' : ir) + (s.chat ? '<button type="button" class="btn-linea" data-emp-chat="' + esc(s.chat) + '">Abrir chat</button>' : '')
     + (ENLACE.test(s.enlace || '') ? '<a class="btn-linea" href="' + esc(s.enlace) + '" target="_blank" rel="noopener">Abrir la sesión</a>' : '') + '</div></div></div>';
 }
 const BIENVENIDA = '<div class="trb-ficha"><h2>Sesión nueva</h2><p>Diga qué necesita y verá aquí cada paso. Lo que prepare para clientes o redes espera su aprobación, salvo lo que usted le dejó decidir solo.</p></div>';
 
 export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, visible, sinServidor, alCambiar = () => {}, abreEditor = null }) {
-  let raiz = null, datos = null, hilo = null, vista = null, carrusel = null, trayendo = false, elegida = '', filtro = { estado:'', fuente:'' }, pedido = 0, ocupado = false, editando = false, guardando = '', reloj = 0, segundero = 0;
+  let raiz = null, datos = null, hilo = null, vista = null, carrusel = null, trayendo = false, elegida = '', filtro = { estado:'', fuente:'' }, pedido = 0, turnoHilo = 0, vuelos = 0, errorHilo = null, preguntando = false, ocupado = false, editando = false, guardando = '', reloj = 0, segundero = 0;
   const fotos = new Map(), abiertos = new Map(), pintado = new Map(), borradores = new Map(), $ = sel => raiz.querySelector(sel);
-  const vistaDe = f => f.fuente === 'carruseles' ? carrusel?.ficha() || vista : vista;
+  const vistaDe = f => es(f.id, 'carruseles') && carrusel?.ficha() ? { ...carrusel.ficha(), id:vista?.id } : vista;
+  // La vista que está pintada bajo el botón. Si no es la de la fila abierta, no se actúa.
+  function mira(b) {
+    const id = b.closest('[data-trb-de]')?.dataset.trbDe;
+    return id && id === elegida && vista?.id === id ? vista : null;
+  }
+  async function conTope(cuerpo) {
+    let t;
+    const ms = LECTURAS.has(cuerpo.operation) ? LECTURA_MS : ESCRITURA_MS;
+    try { return await Promise.race([llama(cuerpo), new Promise(r => { t = setTimeout(r, ms, { ok:false, tiempo:true, error:'El servidor tardó demasiado en contestar.' }); })]); }
+    catch { return null; } finally { clearTimeout(t); }
+  }
   const caja = () => $('[name=encargo]'), fila = () => datos?.sesiones.find(s => s.id === elegida), esCharla = () => !elegida || elegida.startsWith('asistente:');
   // Solo se cambia la parte que trae algo nuevo, sin perder lo que se está corrigiendo ni el lugar de la lectura.
   function pon(sel, html) {
@@ -111,7 +144,9 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     $('[data-trb-revisa]').hidden = !esperan.length || va >= 0;
     pon('.trb-turno', va >= 0 && esperan.length > 1 ? '<span>' + (va + 1) + ' de ' + esperan.length + ' por decidir</span><button type="button" class="btn-linea" data-trb-abre="' + esc(esperan[(va + 1) % esperan.length].id) + '">Siguiente</button>' : '');
     pon('.trb-titulo', esc(elegida ? f?.titulo || hilo?.turnos[0]?.encargo || 'Sesión' : 'Sesión nueva'));
-    pon('.trb-charla', !elegida ? BIENVENIDA : !charla ? f ? editando ? pintaEdicion(f, vistaDe(f), esc) : pintaFicha(f, datos.fuentes.find(x => x.clave === f.fuente), esc, vistaDe(f), !!abreEditor) : '<p class="bot-vacio">Esto ya no está en la lista.</p>' : hilo ? pintaCharla(hilo, esc, abiertos) : '<p class="bot-vacio"><span class="cargando"></span> Abriendo…</p>');
+    const abriendo = '<p class="bot-vacio"><span class="cargando"></span> Abriendo…</p>';
+    pon('.trb-charla', !elegida ? BIENVENIDA : !charla ? f ? editando ? pintaEdicion(f, vistaDe(f), esc) : pintaFicha(f, datos.fuentes.find(x => x.clave === f.fuente), esc, vistaDe(f), !!abreEditor) : vuelos ? abriendo : '<p class="bot-vacio">Esto ya no está en la lista.</p>'
+      : hilo ? pintaCharla(hilo, esc, abiertos) : errorHilo ? '<p class="bot-vacio" role="alert">No se pudo abrir. ' + esc(errorHilo) + ' <button type="button" class="emp-enlace" data-trb-reabre>Reintentar</button></p>' : abriendo);
     // A lo que dejó una IA conectada por MCP no se le habla desde aquí: solo se lee y se decide.
     $('.trb-caja').hidden = !charla || elegida.startsWith('asistente:mcp-');
     caja().placeholder = elegida ? SEGUIR : NUEVA;
@@ -129,16 +164,29 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     if (corre && !segundero) segundero = setInterval(() => { if (visible()) pone(); }, SEGUNDO_MS);
     if (!corre && segundero) { clearInterval(segundero); segundero = 0; }
   }
-  const pide = cuerpo => llama({ action:'crmEmpleado', ...cuerpo });
+  const pide = cuerpo => conTope({ action:'crmEmpleado', ...cuerpo });
   function programa() { clearTimeout(reloj); reloj = setTimeout(() => { if (visible()) void carga(); else programa(); }, datos?.trabajando || guardando ? CADA_VIVO_MS : CADA_MS); }
   function falla(r) {
     pintado.delete('.trb-filas');
     $('.trb-filas').innerHTML = '<div class="bot-vacio" role="alert"><p>No se pudieron leer las sesiones. ' + esc(r?.error || 'Sin respuesta del servidor.') + '</p><button type="button" class="btn-linea" data-trb-recarga>Reintentar</button></div>';
   }
-  async function carga() {
+  // La conversación abierta se pide aparte: no espera por la lista ni por lo que se esté guardando.
+  async function traeHilo() {
+    const id = elegida, mio = ++turnoHilo;
+    if (!es(id, 'asistente')) return;
+    const d = await pide({ operation:'sesion', id:id.slice(10) });
+    if (mio !== turnoHilo || elegida !== id) return;
+    if (d?.ok) { hilo = d; errorHilo = null; } else if (!hilo) errorHilo = d?.error || 'Sin respuesta del servidor.';
+    pinta();
+  }
+  async function carga(conHilo = true) {
     if (ocupado) return programa();
-    const mio = ++pedido, abre = elegida.startsWith('asistente:') ? elegida : '', [r, d] = await Promise.all([pide({ operation:'sesiones' }), abre ? pide({ operation:'sesion', id:abre.slice(10) }) : null]);
-    if (mio !== pedido) return;
+    const mio = ++pedido, charla = conHilo === false ? null : traeHilo();
+    vuelos++;
+    const r = await pide({ operation:'sesiones' });
+    vuelos--;
+    // Otra consulta la reemplazó. Si no queda ninguna en camino, el reloj no puede morir aquí.
+    if (mio !== pedido) { if (!vuelos) programa(); return; }
     if (r?.ok) {
       const primera = !datos; datos = r;
       // Al entrar se abre lo que está en marcha; si no, en pantalla ancha, lo primero que espera.
@@ -148,21 +196,22 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     else if (!datos) { if ([400, 403, 404].includes(r?.status)) return sinServidor(r); falla(r); return programa(); }
     if (guardando) await sigueGuardado();
     void traeFotos(); void traeVista();
-    if (d?.ok) hilo = d;
-    else if (d && !hilo) { pinta(); $('.trb-charla').innerHTML = '<p class="bot-vacio" role="alert">No se pudo abrir. ' + esc(d.error || 'Sin respuesta del servidor.') + '</p>'; pintado.delete('.trb-charla'); return programa(); }
-    pinta(); programa();
+    pinta(); await charla; programa();
   }
   // Las fotos de la lista llegan después, por tandas, y se guardan mientras la sesión no cambie.
   async function traeFotos() {
     if (trayendo) return;
     trayendo = true;
+    const pedidas = new Set();
     try {
       for (;;) {
-        const faltan = datos.sesiones.filter(s => s.foto && fotos.get(s.id)?.at !== s.at).slice(0, FOTOS_POR_VEZ);
+        // Solo las de las filas a la vista, y cada una se pide una vez por vuelta.
+        const faltan = filtra(datos, filtro).filter(s => s.foto && !pedidas.has(s.id) && fotos.get(s.id)?.at !== s.at).slice(0, FOTOS_POR_VEZ);
         if (!faltan.length || !visible()) return;
+        faltan.forEach(s => pedidas.add(s.id));
         const r = await pide({ operation:'sesiones_fotos', ids:faltan.map(s => s.id) });
         if (!r?.ok) return;
-        faltan.forEach(s => fotos.set(s.id, { at:s.at, foto:r.fotos[s.id] })); pinta();
+        faltan.forEach(s => fotos.set(s.id, { at:s.at, foto:r.fotos?.[s.id] })); pinta();
       }
     } finally { trayendo = false; }
   }
@@ -182,9 +231,11 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
   }
   async function guardaEdicion(form) {
     const id = elegida, f = fila(), v = f && vistaDe(f), texto = form.elements.texto.value.trim();
-    if (ocupado || !v) return;
+    if (ocupado) return espere();
+    if (form.dataset.trbDe !== id || vista?.id !== id || !v?.ok) return;
     const pasos = [];
-    if (f.fuente === 'carruseles') {
+    const esCarrusel = es(id, 'carruseles');
+    if (esCarrusel) {
       const c = v.carrusel, casillas = [...form.querySelectorAll('[name=va]')], quita = casillas.filter(x => !x.checked).map(x => Number(x.value));
       if (casillas.length && casillas.length - quita.length < c.minimo) return avisa('Faltan fotos', 'Deben quedar ' + c.minimo + ' o más.');
       if (texto !== c.leyenda) pasos.push({ leyenda:texto });
@@ -197,67 +248,102 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     ocupado = true; pedido++; const b = form.querySelector('.btn-solido'); form.querySelectorAll('button').forEach(x => { x.disabled = true; }); b.textContent = pasos.some(p => p.quita) ? 'Rehaciendo…' : 'Guardando…';
     let r = null;
     for (const p of pasos) {
-      try { r = await llama(f.fuente === 'carruseles' ? { action:'sesionesRedes', operation:'carrusel_edita', id:id.slice(11), ...p } : { action:'contenidoEdita', id:id.slice(13), ...p }); } catch { r = null; }
+      r = await conTope(esCarrusel ? { action:'sesionesRedes', operation:'carrusel_edita', id:id.slice(11), ...p } : { action:'contenidoEdita', id:id.slice(13), ...p });
       if (!r?.ok) break;
       if (r.carrusel && elegida === id) carrusel?.pon(r);
     }
     ocupado = false;
     if (!r?.ok) { form.querySelectorAll('button').forEach(x => { x.disabled = false; }); b.textContent = 'Guardar cambios'; return avisa('No se guardó', r?.error || 'Sin respuesta del servidor.'); }
-    if (elegida === id) { editando = false; if (f.fuente !== 'carruseles') vista = null; }
+    if (elegida === id) { editando = false; if (!esCarrusel) vista = null; }
     pintado.delete('.trb-charla'); avisa('Guardado', 'Falta aprobarlo.'); await carga();
   }
   // Lo que se va a decidir. Se vuelve a pedir si cambió, para que nunca se apruebe algo distinto de lo que se ve.
   async function traeVista() {
     const f = fila(), marca = f && f.id + '|' + f.at + '|' + f.estado;
-    if (!f?.foto || editando || vista?.marca === marca) return;
-    vista = { marca };
-    if (f.fuente === 'carruseles') {
-      const c = carrusel = creaSesiones({ llama, avisa, confirma, esc, cuadro:async () => null, repinta: () => { if (carrusel === c) { pintado.delete('.trb-charla'); pinta(); } } }), nodo = document.createElement('button');
+    if (!f || !(f.foto || es(f.id, 'propuesta')) || editando || vista?.marca === marca) return;
+    // Al reintentar se sigue viendo el error hasta que llegue la respuesta.
+    const v = vista = vista?.ok === false && vista.id === f.id ? { ...vista, marca } : { id:f.id, marca, cargando:true };
+    if (es(f.id, 'carruseles')) {
+      // Si ya se abrió otra cosa, lo que quedó de este carrusel no puede escribir.
+      const suya = cuerpo => cuerpo.operation === 'carrusel' || carrusel === c && elegida === v.id ? conTope(cuerpo) : Promise.resolve({ ok:false, error:CAMBIO });
+      const c = carrusel = creaSesiones({ llama:suya, avisa, confirma, esc, cuadro:async () => null, repinta: () => { if (carrusel === c) { pintado.delete('.trb-charla'); pinta(); } } }), nodo = document.createElement('button');
       nodo.dataset.sr = 'carrusel'; await c.carrusel(nodo, { id:f.id.slice(11) }, 'carrusel');
-      if (carrusel === c && !c.ficha()) { vista = { marca:'', ok:false, error:'' }; pinta(); }
-      return;
+      if (vista !== v) return;
+      vista = c.ficha() ? { id:v.id, marca } : { id:v.id, ok:false, error:'', marca:'' };
+      pintado.delete('.trb-charla'); return pinta();
     }
     const r = await pide({ operation:'sesion_ficha', id:f.id });
-    if (vista?.marca !== marca) return;
-    vista = r?.ok ? { ...r, marca } : { ok:false, error:r?.error, marca:'' }; pinta();
+    // Una respuesta que llega tarde no pinta otra fila.
+    if (vista !== v) return;
+    vista = r?.ok ? { ...r, id:v.id, titulo:r.titulo || f.titulo, marca } : { id:v.id, ok:false, error:r?.error, marca:'' }; pinta();
   }
   // Decidido lo de ahora, pasa solo a lo siguiente que espera.
+  // Lo aprobado que se sube a mano (`a_mano`) no tiene más que hacer aquí.
   async function sigueCon(id) {
     await carga();
-    if (elegida !== id || fila()?.estado === 'espera') return;
-    const otra = datos.sesiones.find(s => s.estado === 'espera');
+    if (elegida !== id || fila()?.estado === 'espera' && !fila().a_mano) return;
+    const otra = datos.sesiones.find(s => s.estado === 'espera' && !s.a_mano);
     if (otra) abreFila(otra.id, false);
   }
+  const espere = () => avisa('Espere un momento', 'Todavía se está guardando lo anterior.');
+  const apaga = () => raiz.querySelectorAll('.trb-acc button').forEach(x => { x.disabled = true; });
   async function decidePieza(b) {
-    const id = elegida, si = b.dataset.trbPieza === 'si', pieza = id.slice(13);
-    if (ocupado || vista?.id !== id) return;
-    ocupado = true; pedido++; raiz.querySelectorAll('.trb-acc button').forEach(x => { x.disabled = true; });
-    let r = null; try { r = await llama({ action:si ? 'contenidoAprueba' : 'contenidoRechaza', ids:[pieza] }); } catch { /* se dice abajo */ }
+    const v = mira(b), si = b.dataset.trbPieza === 'si';
+    if (ocupado) return espere();
+    if (!v?.ok) return;
+    const id = v.id, pieza = id.slice(13);
+    ocupado = true; pedido++; apaga();
+    const r = await conTope({ action:si ? 'contenidoAprueba' : 'contenidoRechaza', ids:[pieza] });
     ocupado = false; pintado.delete('.trb-charla');
-    if (r?.ok && r.hechas?.includes(pieza)) avisa(si ? 'Aprobada' : 'Rechazada', si ? 'Quedó aprobada en el Planificador.' : 'Quedó fuera de las publicaciones programadas.');
+    if (r?.ok && r.hechas?.includes(pieza)) avisa(si ? 'Aprobada' : 'Rechazada', si ? 'Quedó aprobada. Todavía no se publicó.' : 'Quedó fuera de las publicaciones programadas.');
     else avisa('Sin confirmar', r?.error || r?.omitidas?.find(x => x.id === pieza)?.motivo || 'Revise el estado antes de volver a intentarlo.');
     vista = null; await sigueCon(id);
   }
+  // Publicar ahora un Estado ya aprobado. Se confirma con lo que está en pantalla y nunca se repite solo.
+  async function publica(b) {
+    const v = mira(b);
+    if (ocupado) return espere();
+    if (preguntando || !v?.publicable || v.id.slice(13) !== b.dataset.trbPublica) return;
+    const id = v.id, pieza = id.slice(13), dice = 'Se publica ahora en ' + v.canal + ', a la vista de todos.\n\n' + v.titulo + (v.texto ? '\n\n' + v.texto : '');
+    preguntando = true;
+    try {
+      if (!await confirma(dice, { si:'Publicar' })) return;
+      if (vista !== v || elegida !== id || ocupado) return avisa('No se publicó', CAMBIO);
+      ocupado = true; pedido++; apaga(); b.textContent = 'Publicando…';
+      const r = await conTope({ action:'contenidoPublica', id:pieza });
+      ocupado = false; pintado.delete('.trb-charla');
+      avisa(...resultadoPublica(r));
+      vista = null;
+    } finally { preguntando = false; }
+    await sigueCon(id);
+  }
   async function decideCarrusel(b) {
-    const id = elegida, c = carrusel, antes = c?.ficha()?.carrusel?.estado;
-    if (!c) return;
-    await c.carrusel(b, { id:id.slice(11) }, b.dataset.sr);
+    const c = carrusel;
+    if (!c || !mira(b)) return;
+    const id = elegida, antes = c.ficha()?.carrusel?.estado;
+    await c.carrusel(b, { id:id.slice(11), titulo:fila()?.titulo }, b.dataset.sr);
     if (carrusel === c && c.ficha()?.carrusel?.estado !== antes) await sigueCon(id);
   }
   function abreFila(id, enfoca = true) {
     borradores.set(elegida, caja().value);
-    elegida = id; hilo = null; vista = null; editando = false; carrusel = null; $('.trb').dataset.nueva = id ? '' : 'si'; caja().value = borradores.get(id) || '';
+    // Lo anterior desaparece al instante y lo nuevo se pide ya, sin esperar por la lista.
+    elegida = id; hilo = null; errorHilo = null; vista = null; editando = false; carrusel = null; $('.trb').dataset.nueva = id ? '' : 'si'; caja().value = borradores.get(id) || '';
+    const charla = traeHilo(), ficha = traeVista();
     pinta(); $('.trb-charla').scrollTop = 0; if (enfoca && !id) caja().focus();
-    void carga().then(() => { const c = $('.trb-charla'); if (elegida === id && id.startsWith('asistente:')) c.scrollTop = c.scrollHeight; });
+    void charla.then(() => { const c = $('.trb-charla'); if (elegida === id && es(id, 'asistente')) c.scrollTop = c.scrollHeight; });
+    void ficha; void carga(false);
   }
   async function haz(cuerpo, hecho) {
-    if (ocupado) return null;
+    if (ocupado) { espere(); return null; }
     ocupado = true; pedido++; raiz.querySelectorAll('.trb-hilo button').forEach(b => { b.disabled = true; });
     const r = await pide(cuerpo);
     ocupado = false; $('.trb-vuelve').disabled = false;
-    pintado.delete('.trb-charla'); pintado.delete('.trb-ocupada');
-    if (r?.ok) { if (Array.isArray(r.sesiones)) datos = r; else alCambiar(r); if (hecho) avisa('Listo', hecho); }
+    pintado.delete('.trb-charla'); pintado.delete('.trb-ocupada'); pintado.delete('.trb-turno');
+    if (r?.ok) { if (Array.isArray(r.sesiones)) datos = r; else alCambiar(r); if (hecho) avisa(...(typeof hecho === 'function' ? hecho(r) : ['Listo', hecho])); }
+    // Aprobar puede enviar o publicar: sin respuesta clara no se sabe si salió, y no se dice que falló.
+    else if (cuerpo.operation === 'decide' && cuerpo.aprobar && dudoso(r)) avisa('Sin confirmar: mire la cuenta o el chat antes de repetir', 'No hubo una respuesta clara del servidor.');
     else avisa('No se pudo completar', r?.error || 'Sin respuesta del servidor.');
+    pinta();
     return r;
   }
   async function manda(encargo) {
@@ -268,16 +354,24 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     await carga(); const c = $('.trb-charla'); c.scrollTop = c.scrollHeight;
   }
   async function decide(b) {
-    const antes = elegida;
-    const t = b.closest('[data-emp-id]'), p = hilo.propuestas.find(x => x.id === t.dataset.empId), aprobar = b.dataset.empDecide === 'si', texto = t.querySelector('[data-emp-texto]')?.value.trim();
-    if (aprobar && !await confirmaPropuesta(p, texto, hilo, { avisa, confirma })) return;
-    await haz({ operation:'decide', id:p.id, aprobar, ...(aprobar && p.tipo === 'mensaje' ? { texto } : {}) }, aprobar ? quePasa(p) + ': hecho.' : 'Propuesta descartada.');
+    const antes = elegida, t = b.closest('[data-emp-id]'), suelta = es(antes, 'propuesta'), v = suelta ? mira(b) : null;
+    // Una propuesta abierta sola trae sus datos en la vista; las de una conversación, en el hilo.
+    const origen = suelta ? v?.ok && { propuestas:[v.propuesta], campanaDia:v.campanaDia } : hilo, p = origen?.propuestas.find(x => x.id === t.dataset.empId);
+    const aprobar = b.dataset.empDecide === 'si', texto = t.querySelector('[data-emp-texto]')?.value.trim();
+    if (!p || preguntando) return;
+    preguntando = true;
+    try {
+      if (aprobar && !await confirmaPropuesta(p, texto, origen, { avisa, confirma })) return;
+      if (elegida !== antes || (suelta ? vista !== v : !hilo?.propuestas.some(x => x.id === p.id))) return avisa('No se hizo', CAMBIO);
+      await haz({ operation:'decide', id:p.id, aprobar, ...(aprobar && p.tipo === 'mensaje' ? { texto } : {}) }, aprobar ? x => ['Aprobado', resultadoDe(x, p.id)] : 'Propuesta descartada.');
+    } finally { preguntando = false; }
     await sigueCon(antes);
   }
   function pulsa(b) {
     const d = b.dataset;
-    if (d.trbEstado !== undefined) { filtro = { ...filtro, estado:d.trbEstado }; return pinta(); }
-    if (d.trbFuente) { filtro = { ...filtro, fuente:filtro.fuente === d.trbFuente ? '' : d.trbFuente }; return pinta(); }
+    if (d.trbEstado !== undefined) { filtro = { ...filtro, estado:d.trbEstado }; pinta(); return void traeFotos(); }
+    if (d.trbFuente) { filtro = { ...filtro, fuente:filtro.fuente === d.trbFuente ? '' : d.trbFuente }; pinta(); return void traeFotos(); }
+    if ('trbReabre' in d) { errorHilo = null; vista = null; void traeHilo(); void traeVista(); return pinta(); }
     if (d.trbAbre) return abreFila(d.trbAbre);
     if ('trbNueva' in d) return abreFila('');
     if ('trbVuelve' in d) { borradores.set(elegida, caja().value); elegida = ''; hilo = null; $('.trb').dataset.nueva = ''; caja().value = borradores.get('') || ''; return pinta(); }
@@ -288,8 +382,9 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     if (d.trbIr) return irA(d.trbIr);
     if ('trbRevisa' in d) return abreFila(datos.sesiones.find(s => s.estado === 'espera').id);
     if (d.trbPieza) return void decidePieza(b);
+    if (d.trbPublica) return void publica(b);
     if (d.trbEdita) { editando = d.trbEdita === 'si'; pinta(); $('.trb-charla').scrollTop = 0; return; }
-    if ('trbDisena' in d) { const id = elegida; return abreEditor?.({ ...vista.editor, canal_nombre:vista.canal, asistente:vista.asistente === true }, r => alGuardar(id, r)); }
+    if ('trbDisena' in d) { const v = mira(b); return v?.editor && abreEditor?.({ ...v.editor, canal_nombre:v.canal, asistente:v.asistente === true }, r => alGuardar(v.id, r)); }
     if (d.sr) return void decideCarrusel(b);
     if (d.asiAbre) { const t = hilo.turnos.find(x => x.id === d.asiAbre); abiertos.set(t.id + (t.vivo ? ':vivo' : ''), b.getAttribute('aria-expanded') !== 'true'); return pinta(); }
     if (d.empChat) return abreChat(d.empChat);

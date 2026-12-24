@@ -6,7 +6,7 @@ const TEXTOS = {
 };
 const AYUDA = {
   sin_pago: 'No aparece un cobro de sesión con el teléfono de este cliente. Puede estar cobrado en la Caja sin su nombre.',
-  revisar: 'Hay más de un cobro o más de una cita con este teléfono: mírelo en la Caja.',
+  revisar: 'No se sabe qué cobro corresponde o cuánto falta: mírelo en la Caja.',
   sin_dato: 'La venta está en la Caja, pero no dice cómo se pagó.',
 };
 export function chipPago(pago, esc) {
@@ -27,5 +27,5 @@ export function notaSinReserva(meses) {
   const suma = k => meses.reduce((n, m) => n + (m[k] || 0), 0), sin = suma('sinReserva'), dudosas = suma('dudosas');
   if (!sin && !dudosas) return '';
   return '<p class="cfgnota agpagonota">' + (sin ? 'Incluye ' + sin + (sin === 1 ? ' pagada' : ' pagadas') + ' en la Caja sin reserva.' : '')
-    + (dudosas ? (sin ? ' ' : '') + dudosas + ' más sin sumar: no se sabe si ya están entre las citas.' : '') + '</p>';
+    + (dudosas ? (sin ? ' ' : '') + dudosas + ' más sin sumar: hay que mirarlas en la Caja.' : '') + '</p>';
 }

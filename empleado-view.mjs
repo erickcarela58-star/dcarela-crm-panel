@@ -1,12 +1,13 @@
 // Trabajo del empleado digital: informe del turno, encargos, autonomía y tarjetas que un administrador aprueba.
 import { burbuja } from './plantillas-view.mjs?v=562';
+import { dudoso } from './sesiones-redes-view.mjs?v=578';
 const TIPOS = Object.freeze({
   mensaje: { grupo:'Mensajes a clientes', aprobar:'Enviar', solo:'Le escribirá a clientes de uno en uno, en horario laboral.' },
   campana: { grupo:'Campañas', aprobar:'Iniciar campaña', solo:'Enviará un mismo mensaje a un grupo, de uno en uno y en horario laboral.' },
   estado: { grupo:'Estados de WhatsApp', aprobar:'Publicar Estado', solo:'Publicará flyers que usted ya aprobó, para todos los clientes.' },
   marketplace: { grupo:'Marketplace', aprobar:'Publicar en Marketplace', solo:'Publicará productos de la Caja con flyers que usted ya aprobó.' },
   pausa: { grupo:'Anuncios', aprobar:'Pausar anuncio', siempre:'Revisa las cifras cada turno. Pausar un anuncio le pide permiso siempre; presupuestos y campañas nuevas los maneja usted.' },
-  publicacion: { grupo:'Ideas para el Planificador', aprobar:'Pasar al Planificador', solo:'Guardará ideas en el Planificador, sin publicarlas.' },
+  publicacion: { grupo:'Ideas para el Planificador', aprobar:'Aprobar y hacer el flyer', solo:'Guardará ideas en el Planificador, sin publicarlas.' },
   redes: { grupo:'Publicaciones en redes', aprobar:'Publicar', siempre:'Prepara publicaciones para Instagram y Facebook con fotos suyas. Le pide permiso siempre.' },
   pieza: { grupo:'Piezas del Planificador', aprobar:'', siempre:'Aprueba, rechaza, cambia o publica lo que ya está en el Planificador. Le pide permiso siempre.' },
   colaboracion: { grupo:'Colaboraciones', aprobar:'Crear flyer', siempre:'Prepara flyers en colaboración con sus otras cuentas de Instagram. Le pide permiso siempre.' },
@@ -86,10 +87,15 @@ function detalle(p, esc) {
 }
 
 // Lo que hace el botón de aprobar. Un tipo que esta versión no conoce se enseña, pero no se puede aprobar a ciegas.
+// Lo que contestó el servidor al aprobar: puede no estar hecho todavía.
+export const resultadoDe = (r, id) => r?.propuestas?.find(x => x.id === id)?.resultado || 'Mire abajo cómo va.';
+export const avisoSin = (r, cuerpo) => cuerpo.operation === 'decide' && cuerpo.aprobar && dudoso(r) ? ['Sin confirmación', 'No llegó la respuesta. Mire cómo quedó antes de repetir.'] : ['No se pudo completar', r?.error || 'Sin respuesta del servidor.'];
 export const quePasa = p => p.tipo === 'pieza' ? ACCION_PIEZA.get(p.datos.accion) || '' : p.tipo === 'cierre' && p.datos.como === 'espera' ? 'Poner en espera' : TIPOS[p.tipo]?.aprobar || '';
+// «Aprobar» una publicación solo hace el flyer: se dice junto al botón.
+const notaAprobar = p => p.tipo === 'publicacion' ? '<p class="emp-dato">Aprobar no publica. Después verá el flyer en ' + (p.datos.canal === 'whatsapp_estado' ? 'Estados' : 'el Planificador') + ' para aprobarlo y publicarlo.</p>' : '';
 export function pintaTarjeta(p, esc) {
   return '<article class="emp-tarjeta" data-emp-id="' + esc(p.id) + '"><h3>' + esc(p.titulo) + '</h3>' + (p.motivo ? '<p class="emp-motivo">' + esc(p.motivo) + '</p>' : '') + detalle(p, esc)
-    + '<footer><button type="button" class="btn-linea" data-emp-decide="no">Descartar</button>' + (quePasa(p) ? '<button type="button" class="btn-solido" data-emp-decide="si">' + quePasa(p) + '</button>' : '<span class="emp-dato">Actualice la página para aprobarla</span>') + '</footer></article>';
+    + '<footer><button type="button" class="btn-linea" data-emp-decide="no">Descartar</button>' + (quePasa(p) ? '<button type="button" class="btn-solido" data-emp-decide="si">' + quePasa(p) + '</button>' : '<span class="emp-dato">Actualice la página para aprobarla</span>') + '</footer>' + notaAprobar(p) + '</article>';
 }
 // Lo que sale hacia clientes o cambia un anuncio se confirma una vez más, con el texto exacto.
 export async function confirmaPropuesta(p, texto, datos, { avisa, confirma }) {
@@ -107,7 +113,8 @@ export async function confirmaPropuesta(p, texto, datos, { avisa, confirma }) {
   }
   if (p.tipo === 'pieza' && p.datos.accion === 'publicar') {
     const d = p.datos;
-    return confirma('Se publica ahora en ' + (CANAL[d.canal] || d.canal) + ', a la vista de todos.\n\n' + (FORMATO[d.formato] || d.formato) + (d.texto ? '\n\n' + d.texto : ''), { si:'Publicar' });
+    const cuando = cuandoSale(d);
+    return confirma('Se publica ahora en ' + (CANAL[d.canal] || d.canal) + ', a la vista de todos.\n\n«' + (d.titular?.l1 || d.titular || p.titulo) + '»' + (cuando ? ' · ' + cuando : '') + '\n\n' + (FORMATO[d.formato] || d.formato) + (d.texto ? '\n\n' + d.texto : ''), { si:'Publicar' });
   }
   if (p.tipo === 'pausa') return confirma('Se pausará en Meta:\n\n' + p.titulo, { si:'Pausar' });
   return true;
@@ -187,8 +194,8 @@ export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible,
     raiz.querySelectorAll('button,input').forEach(b => { b.disabled = true; });
     const r = await llama({ action:'crmEmpleado', ...cuerpo });
     ocupado = false;
-    if (r?.ok) { datos = r; alCambiar(r); if (cuerpo.operation === 'trabaja') raiz.querySelector('[name=encargo]').value = ''; if (cuerpo.operation === 'indicaciones') raiz.querySelector('[name=indicaciones]').value = raiz.querySelector('[name=indicaciones]').defaultValue; pinta(); avisa('Listo', hecho); return; }
-    await carga(); avisa('No se pudo completar', r?.error || 'Sin respuesta del servidor.');
+    if (r?.ok) { datos = r; alCambiar(r); if (cuerpo.operation === 'trabaja') raiz.querySelector('[name=encargo]').value = ''; if (cuerpo.operation === 'indicaciones') raiz.querySelector('[name=indicaciones]').value = raiz.querySelector('[name=indicaciones]').defaultValue; pinta(); avisa(...(typeof hecho === 'function' ? ['Aprobado', hecho(r)] : ['Listo', hecho])); return; }
+    await carga(); avisa(...avisoSin(r, cuerpo));
   }
   async function carga() {
     if (ocupado) return;
@@ -204,7 +211,7 @@ export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible,
     if (!aprobar) return pide({ operation:'decide', id, aprobar }, 'Propuesta descartada.');
     const texto = tarjeta.querySelector('[data-emp-texto]')?.value.trim();
     if (!await confirmaPropuesta(p, texto, datos, { avisa, confirma })) return;
-    return pide({ operation:'decide', id, aprobar, ...(p.tipo === 'mensaje' ? { texto } : {}) }, quePasa(p) + ': hecho.');
+    return pide({ operation:'decide', id, aprobar, ...(p.tipo === 'mensaje' ? { texto } : {}) }, r => resultadoDe(r, id));
   }
   async function autonomia(tipo, solo) {
     if (datos.solo[tipo] === solo) return;

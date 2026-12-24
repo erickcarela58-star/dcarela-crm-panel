@@ -10,6 +10,9 @@ const ESTADO = {
 const NO_PUBLICAR = 'El cliente pidió que no se publicaran.';
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'], MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const VIVOS = new Set(['programada', 'preguntar', 'esperando', 'revisando']), DE_CUMPLE = new Set(['xv', 'cumpleanos', 'infantil']);
+// Sin respuesta, o con una a medias, no se sabe si salió. Es el único criterio del panel para eso.
+export const dudoso = r => !r || r.red || r.tiempo || r.abortado || r.incompleta || r.status >= 500;
+export const SIN_CONFIRMAR = Object.freeze(['Sin confirmación', 'Mire la cuenta antes de repetir.']);
 export function diaYHora(fecha, hora) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')) return '';
   const [a, m, d] = fecha.split('-').map(Number), [h, min] = String(hora || '').split(':').map(Number);
@@ -55,7 +58,7 @@ export function pintaSesiones(datos, esc, abierto = null) {
     + (h.length ? '<details' + (h.some(s => s.id === abierto?.id) ? ' open' : '') + '><summary>Anteriores · ' + h.length + '</summary><ul>' + h.map(s => tarjeta(s, esc, abierto)).join('') + '</ul></details>' : '') + '</section>';
 }
 export function creaSesiones({ llama, consulta = llama, avisa, cuadro, confirma, esc, repinta }) {
-  let datos = null, leido = 0, ocupado = false, abierto = null;
+  let datos = null, leido = 0, ocupado = false, abierto = null, preguntando = false;
   const guarda = r => { if (r?.ok) { datos = r; leido = Date.now(); } return r; };
   return {
     html: () => pintaSesiones(datos, esc, abierto),
@@ -108,12 +111,19 @@ export function creaSesiones({ llama, consulta = llama, avisa, cuadro, confirma,
         }
         b.disabled = false; return;
       }
-      if (op === 'carrusel_sin_musica' && !await confirma('Sale ahora en Instagram, sin canción. Después no se le puede poner.', { si:'Publicar sin música' })) return;
-      if (op === 'carrusel_rechaza' && !await confirma('Las fotos no saldrán en el muro. Sí salen en Estado e historias.', { si:'No usarlo' })) return;
+      const nombre = s.titulo || 'Carrusel de ' + (s.cliente || 'una sesión');
+      const pregunta = op === 'carrusel_aprueba' ? ['Va a aprobar: ' + nombre + '\n\nSi la sesión ya está publicada, al aprobar puede salir ya en Facebook.', 'Aprobar']
+        : op === 'carrusel_sin_musica' ? [nombre + '\n\nSale ahora en Instagram, sin canción. Después no se le puede poner.', 'Publicar sin música']
+        : op === 'carrusel_rechaza' ? ['Las fotos no saldrán en el muro. Sí salen en Estado e historias.', 'No usarlo'] : null;
+      if (pregunta) {
+        if (preguntando) return;
+        preguntando = true;
+        try { if (!await confirma(pregunta[0], { si:pregunta[1] })) return; } finally { preguntando = false; }
+      }
       const elegido = op === 'carrusel_prepara' ? b.closest('.sr-car')?.querySelector('#srEstilo')?.value : '';
       b.disabled = true; const antes = b.textContent; if (op === 'carrusel_prepara') b.textContent = 'Preparando…';
       const r = await pide(op, elegido && elegido !== c?.estilo ? { estilo:elegido } : {});
-      if (!r?.ok) { b.disabled = false; b.textContent = antes; if (op === 'carrusel') abierto = null; repinta(); return avisa('No se pudo', r?.error || 'Sin respuesta del servidor.'); }
+      if (!r?.ok) { b.disabled = false; b.textContent = antes; if (op === 'carrusel') abierto = null; repinta(); return ['carrusel_aprueba', 'carrusel_sin_musica'].includes(op) && dudoso(r) ? avisa(...SIN_CONFIRMAR) : avisa('No se pudo', r?.error || 'Sin respuesta del servidor.'); }
       if (abierto?.id !== s.id) return;
       abierto.ficha = r; if (r.carrusel) s.carrusel = { estado:r.carrusel.estado, estilo:r.carrusel.estilo_nombre };
       repinta();

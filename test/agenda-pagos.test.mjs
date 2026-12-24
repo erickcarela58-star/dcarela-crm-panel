@@ -29,3 +29,7 @@ test('las dos pantallas lo usan', () => {
     assert.match(t, /agCategoria \? null : PAGOS_AG/);
   }
 });
+test('los avisos no atribuyen la duda solo a las citas', () => {
+  assert.match(chipPago({ estado: 'revisar' }, esc), /No se sabe qué cobro corresponde o cuánto falta/);
+  assert.match(notaSinReserva([{ dudosas: 2 }]), /2 más sin sumar: hay que mirarlas en la Caja\./);
+});

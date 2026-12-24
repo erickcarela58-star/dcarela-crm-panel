@@ -1,6 +1,6 @@
 // El asistente del dueño (v561): conversación, el trabajo del equipo a la vista y propuestas para aprobar sin salir de donde se está.
 // Nada llega a un cliente desde aquí sin pasar por las mismas confirmaciones de «Empleado digital».
-import { confirmaPropuesta, impide, pintaDeshacer, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=573';
+import { avisoSin, confirmaPropuesta, impide, pintaDeshacer, pintaTarjeta, resultadoDe, traeFlyer } from './empleado-view.mjs?v=578';
 import { enMs, pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
 export { impide };
 
@@ -151,7 +151,7 @@ export function createAsistente({ esc, llama, avisa, confirma, abreChat, alCambi
     const inicio = r?.ok && cuerpoPedido.operation === 'trabaja' ? enMs(turnoVivo(r)?.inicio) : NaN;
     if (Number.isFinite(inicio)) desfase = inicio - Date.now();
     if (r?.ok) { alCambiar(r); return r; }
-    avisa('No se pudo completar', r?.error || 'Sin respuesta del servidor.');
+    avisa(...avisoSin(r, cuerpoPedido));
     pinta();
     return null;
   }
@@ -173,7 +173,8 @@ export function createAsistente({ esc, llama, avisa, confirma, abreChat, alCambi
     if (!p) return;
     const texto = tarjeta.querySelector('[data-emp-texto]')?.value.trim();
     if (aprobar && !await confirmaPropuesta(p, texto, datos, { avisa, confirma })) return;
-    if (await pide({ operation:'decide', id:p.id, aprobar, ...(aprobar && p.tipo === 'mensaje' ? { texto } : {}) })) avisa('Listo', aprobar ? quePasa(p) + ': hecho.' : 'Propuesta descartada.');
+    const r = await pide({ operation:'decide', id:p.id, aprobar, ...(aprobar && p.tipo === 'mensaje' ? { texto } : {}) });
+    if (r) avisa(aprobar ? 'Aprobado' : 'Listo', aprobar ? resultadoDe(r, p.id) : 'Propuesta descartada.');
   }
   // Marcar o deshacer de un toque. Si no se pudo, se vuelve a preguntar: el botón puede haber quedado viejo.
   async function marca(pedido, clave, dentro) {

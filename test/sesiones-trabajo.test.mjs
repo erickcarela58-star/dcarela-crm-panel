@@ -10,7 +10,7 @@ test('nada de un cliente o del modelo se interpreta como HTML', () => {
   const t = { id:'encargo-1', encargo:malo, informe:malo, estado:'fallido', vivo:false, usd:0, inicio:'2026-12-23T12:00:00Z', fin:'2026-12-23T12:01:00Z', plan:[], actividad:[{ quien:malo, texto:malo, detalle:malo, estado:'listo' }] };
   const p = { id:'p', turno:'encargo-1', titulo:malo, motivo:malo, tipo:'tarea', datos:{ fecha:malo, detalle:malo }, resultado:malo };
   const html = [pintaFilas(datos, filtro, '', esc), pintaEquipo(datos, filtro, esc), pintaFiltros(datos, filtro, esc), pintaFicha({ ...datos.sesiones[0], chat:malo, ir:malo, enlace:'javascript:alert(1)' }, datos.fuentes[0], esc), pintaTitular({ ...datos, aviso:malo }, esc),
-    pintaFicha({ ...datos.sesiones[0], fuente:'planificador' }, datos.fuentes[0], esc, { ok:true, imagen:malo, texto:malo, decide:true, aprobable:true }),
+    pintaFicha({ ...datos.sesiones[0], id:'planificador:'+malo, fuente:'planificador' }, datos.fuentes[0], esc, { ok:true, imagen:malo, texto:malo, decide:true, aprobable:true }),
     pintaCharla({ anteriores:0, turnos:[t], propuestas:[{ ...p, estado:'propuesta' }, { ...p, estado:'hecha' }, { ...p, estado:'descartada' }] }, esc)].join('');
   assert.doesNotMatch(html, /<img src=x/); assert.match(html, /data-trb-reintenta/); assert.equal(html.match(/data-emp-decide="si"/g).length, 1); assert.doesNotMatch(html, /data-trb-ir|javascript:/);
 });

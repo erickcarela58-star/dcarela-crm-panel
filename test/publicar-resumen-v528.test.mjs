@@ -18,7 +18,7 @@ function publicador(fuente, respuestas = {}){
     ROL_ACTUAL: 'admin', esc: String, iconoRedV239: () => '', estadoHonestoV239: () => ({ t: '' }),
     llama: async b => { llamadas.push(b); return respuestas[b.action]?.(b) ?? { ok: true }; },
     confirmaAqui: async () => true, avisa: () => {}, tieneBorradorPublicacionV250: () => false,
-    avisoPublicacionInmediataV308: () => ['', ''], vistaActual: 'contenido', cargaContenido: () => {},
+    avisoPublicacionInmediataV308: () => ['', ''], vistaActual: 'contenido', cargaContenido: () => {}, cualPiezaV575: x => x.id,
     BANCO: { cache: new Map() }, cargaBancoFlyers: () => {}, repintaBanco: () => {}, queueMicrotask: () => {},
   };
   runInNewContext(trozo(fuente, 'const RED_V528', '// ── Planificador · Resumen') + ';globalThis.api={botonesPublicarV528,publicaRedV528,PIEZAS_V528};', ctx);
