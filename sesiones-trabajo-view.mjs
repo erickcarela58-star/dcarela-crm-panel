@@ -366,7 +366,7 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     try {
       if (aprobar && !await confirmaPropuesta(p, texto, origen, { avisa, confirma })) return;
       if (elegida !== antes || (suelta ? vista !== v : !hilo?.propuestas.some(x => x.id === p.id))) return avisa('No se hizo', CAMBIO);
-      await haz({ operation:'decide', id:p.id, aprobar, ...(aprobar ? loVisto(p, texto) : {}) }, aprobar ? x => ['Aprobado', resultadoDe(x, p.id)] : 'Propuesta descartada.');
+      await haz({ operation:'decide', id:p.id, aprobar, ...(aprobar ? loVisto(p, texto, t.dataset) : {}) }, aprobar ? x => ['Aprobado', resultadoDe(x, p.id)] : 'Propuesta descartada.');
     } finally { preguntando = false; }
     await sigueCon(antes);
   }

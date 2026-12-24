@@ -173,7 +173,7 @@ export function createAsistente({ esc, llama, avisa, confirma, abreChat, alCambi
     if (!p) return;
     const texto = tarjeta.querySelector('[data-emp-texto]')?.value.trim();
     if (aprobar && !await confirmaPropuesta(p, texto, datos, { avisa, confirma })) return;
-    const r = await pide({ operation:'decide', id:p.id, aprobar, ...(aprobar ? loVisto(p, texto) : {}) });
+    const r = await pide({ operation:'decide', id:p.id, aprobar, ...(aprobar ? loVisto(p, texto, tarjeta.dataset) : {}) });
     if (r) avisa(aprobar ? 'Aprobado' : 'Listo', aprobar ? resultadoDe(r, p.id) : 'Propuesta descartada.');
   }
   // Marcar o deshacer de un toque. Si no se pudo, se vuelve a preguntar: el botón puede haber quedado viejo.

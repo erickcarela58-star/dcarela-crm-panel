@@ -18,9 +18,11 @@ test('sin flyer se sigue ofreciendo hacerlo; con flyer, el botón aprueba ese fl
 });
 test('al aprobar se dice qué flyer se estaba viendo', () => {
   const p = hecho(null), id = p.datos.flyer_pieza; assert.ok(id);
-  assert.deepEqual(loVisto(p, ''), { flyer:id });
-  assert.deepEqual(loVisto({ ...p, datos:{ ...p.datos, flyer_visto:'a'.repeat(24) } }, ''), { flyer:id, visto:'a'.repeat(24) });
-  assert.deepEqual(loVisto(propuesta(), ''), {}); assert.deepEqual(loVisto({ tipo:'mensaje', datos:{} }, 'Hola'), { texto:'Hola' });
+  // Vale lo que la tarjeta tiene pintado, aunque los datos se hayan renovado por detrás.
+  const visto = 'a'.repeat(24), h = pintaTarjeta({ ...p, datos:{ ...p.datos, flyer_visto:visto } }, esc); assert.ok(h.includes('data-flyer="' + id + '" data-visto="' + visto + '"'));
+  assert.deepEqual(loVisto({ ...p, datos:{ ...p.datos, flyer_pieza:'ce-nueva' } }, '', { flyer:id, visto }), { flyer:id, visto });
+  assert.deepEqual(loVisto(p, '', { flyer:id, visto:'' }), { flyer:id }); assert.doesNotMatch(pintaTarjeta(propuesta(), esc), /data-flyer/);
+  assert.deepEqual(loVisto(propuesta(), '', {}), {}); assert.deepEqual(loVisto({ tipo:'mensaje', datos:{} }, 'Hola'), { texto:'Hola' });
 });
 test('la revisión dice qué encontró, sin dejar pasar código, y nunca quita la decisión', () => {
   assert.match(pintaRevision({ estado:'revisado', motivos:[], avisos:[], resumen:'Quedó bien.' }, esc), /Revisado por la IA.*Quedó bien/);

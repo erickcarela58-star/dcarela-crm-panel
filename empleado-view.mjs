@@ -99,7 +99,8 @@ function detalle(p, esc, vista = false) {
 }
 
 // Lo que se manda con el sí: el texto corregido de un mensaje, o qué flyer se estaba viendo. Si cambió, el servidor no lo aprueba.
-export const loVisto = (p, texto) => p.tipo === 'mensaje' ? { texto } : p.tipo === 'publicacion' && conFlyer(p.datos) ? { flyer:p.datos.flyer_pieza, ...(p.datos.flyer_visto ? { visto:p.datos.flyer_visto } : {}) } : {};
+// Sale de la tarjeta pintada, no de los datos: pueden haberse renovado sin repintarla.
+export const loVisto = (p, texto, { flyer, visto } = {}) => p.tipo === 'mensaje' ? { texto } : p.tipo === 'publicacion' && flyer ? { flyer, ...(visto ? { visto } : {}) } : {};
 // Lo que hace el botón de aprobar. Un tipo que esta versión no conoce se enseña, pero no se puede aprobar a ciegas.
 // Lo que contestó el servidor al aprobar: puede no estar hecho todavía.
 export const resultadoDe = (r, id) => r?.propuestas?.find(x => x.id === id)?.resultado || 'Mire abajo cómo va.';
@@ -109,7 +110,7 @@ export const quePasa = p => p.tipo === 'pieza' ? ACCION_PIEZA.get(p.datos.accion
 const notaAprobar = p => p.tipo === 'publicacion' && conFlyer(p.datos) ? '<p class="emp-dato">' + (p.datos.canal === 'whatsapp_estado' ? 'Aprobar no publica y no sale solo: a su hora, pulse «Publicar ahora».' : 'Aprobar no publica ahora.') + '</p>' : p.tipo === 'publicacion' ? '<p class="emp-dato">Aprobar no publica. Después verá el flyer en ' + (p.datos.canal === 'whatsapp_estado' ? 'Estados' : 'el Planificador') + ' para aprobarlo y publicarlo.</p>' : '';
 // `vista`: la imagen ya está a la vista al lado, así que no hace falta el botón para verla.
 export function pintaTarjeta(p, esc, vista = false) {
-  return '<article class="emp-tarjeta" data-emp-id="' + esc(p.id) + '"><h3>' + esc(p.titulo) + '</h3>' + (p.motivo ? '<p class="emp-motivo">' + esc(p.motivo) + '</p>' : '') + detalle(p, esc, vista)
+  return '<article class="emp-tarjeta" data-emp-id="' + esc(p.id) + '"' + (p.tipo === 'publicacion' && conFlyer(p.datos) ? ' data-flyer="' + esc(p.datos.flyer_pieza) + '" data-visto="' + esc(p.datos.flyer_visto || '') + '"' : '') + '><h3>' + esc(p.titulo) + '</h3>' + (p.motivo ? '<p class="emp-motivo">' + esc(p.motivo) + '</p>' : '') + detalle(p, esc, vista)
     + '<footer><button type="button" class="btn-linea" data-emp-decide="no">Descartar</button>' + (quePasa(p) ? '<button type="button" class="btn-solido" data-emp-decide="si">' + quePasa(p) + '</button>' : '<span class="emp-dato">Actualice la página para aprobarla</span>') + '</footer>' + notaAprobar(p) + '</article>';
 }
 // Lo que sale hacia clientes o cambia un anuncio se confirma una vez más, con el texto exacto.
@@ -226,7 +227,7 @@ export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible,
     if (!aprobar) return pide({ operation:'decide', id, aprobar }, 'Propuesta descartada.');
     const texto = tarjeta.querySelector('[data-emp-texto]')?.value.trim();
     if (!await confirmaPropuesta(p, texto, datos, { avisa, confirma })) return;
-    return pide({ operation:'decide', id, aprobar, ...loVisto(p, texto) }, r => resultadoDe(r, id));
+    return pide({ operation:'decide', id, aprobar, ...loVisto(p, texto, tarjeta.dataset) }, r => resultadoDe(r, id));
   }
   async function autonomia(tipo, solo) {
     if (datos.solo[tipo] === solo) return;
