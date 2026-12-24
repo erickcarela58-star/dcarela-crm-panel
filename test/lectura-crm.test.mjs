@@ -6,6 +6,7 @@ import { memoriaReciente, mismasFilas } from '../panel-fluidez.mjs';
 import { puntosDelDia, estadoCita } from '../panel-vistas.mjs';
 import { avisoDeCitaHtml } from '../no-entregado.mjs';
 import { chipChoque, choquesPorFicha } from '../agenda-horas-view.mjs';
+import { chipPago } from '../agenda-pagos.mjs';
 
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const original = page.slice(page.indexOf('function instante(v)'), page.indexOf('// Un mensaje sin fecha legible'));
@@ -587,7 +588,7 @@ test('una cita de la Caja se ve en la Agenda con nombre y combo: semana, día y 
       CONVS:[{_id:'agenda-caja-1',source:'agenda_caja',customer_name:'Cliente Ficticio',wa_phone:'',lifecycle_stage:'reservado',
         selected_combo_name:'Combo Uno + Combo Dos',scheduled_at:'2026-12-20T19:00:00.000Z',session_status:'confirmada',reservation_status:'confirmado'}],
       $:()=>cuerpo,esc:v=>String(v??''),nombreDe:c=>c.customer_name,citasGoogle:()=>[],graficaAgendaHtml:()=>'',
-      LEYENDA_AGENDA:[],estadoCita,puntosDelDia,avisoDeCitaHtml,PLAZA_AG:new Set(),CHOQUES_FICHA:new Map(),chipChoque});
+      LEYENDA_AGENDA:[],estadoCita,puntosDelDia,avisoDeCitaHtml,PLAZA_AG:new Set(),CHOQUES_FICHA:new Map(),chipChoque,chipPago,PAGOS_AG:null});
     runInContext([html.match(/\nconst soloDiaAg = .*\n/)[0].replace('const ','var '),...['instanteRD','instanteAg','diaAg','claveDiaAg','mismoDia','horaAg','citasDe','filasAgenda','nombreCita','posibleDuplicada','diaYaPasado','filaCita',
       'navAgenda','pintaAgendaSemana','pintaAgendaDia','pintaAgendaCalendario'].map(funcion),
       html.match(/\nconst porHoraAg = .*\n/)[0].replace('const ','var ')].join('\n'),context);
@@ -614,7 +615,7 @@ test('la cita de la Caja en un chat de WhatsApp muestra el nombre del cajero y s
     const chat={_id:'wa1',source:'whatsapp_qr',contact_name:'~La Reina~',caja_cliente_nombre:'Josefina Perez',
       caja_cita:futura,scheduled_at:futura,caja_posible_duplicado:['wa2']};
     const context=createContext({CONVS:[chat,{_id:'wa2',session_status:'confirmada'}],CONVS_OCULTAS:[],CONVS_REDES:[],
-      nombreDe:c=>c.contact_name,esc:v=>String(v??''),horaAg:()=>'3:00',estadoCita,avisoDeCitaHtml,canalDe:()=>'',CANALES:{},filaGoogle:()=>'',PLAZA_AG:new Set(['wa9']),chipChoque,
+      nombreDe:c=>c.contact_name,esc:v=>String(v??''),horaAg:()=>'3:00',estadoCita,avisoDeCitaHtml,canalDe:()=>'',CANALES:{},filaGoogle:()=>'',PLAZA_AG:new Set(['wa9']),chipChoque,chipPago,PAGOS_AG:null,
       CHOQUES_FICHA:choquesPorFicha([{firme:true,citas:[{conversation_id:'wa1',nombre:'Josefina Perez',desde:futura},{conversation_id:'wa7',nombre:'Ana Prueba',desde:futura}]}])});
     runInContext(['nombreCita','posibleDuplicada','filaCita'].map(funcion).join('\n')+'\nfunction instanteRD(v){return new Date(v);}',context);
     const fila=c=>context.filaCita({c,iso:c.scheduled_at,firme:true,tipo:'sesion'});

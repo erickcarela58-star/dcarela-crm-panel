@@ -3954,7 +3954,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 <link rel="stylesheet" href="./crm-chat.css?v=567">
 <link rel="stylesheet" href="./config-view.css?v=561">
 <link rel="stylesheet" href="./factura-envio.css?v=554">
-<link rel="stylesheet" href="./agenda-horas.css?v=565">
+<link rel="stylesheet" href="./agenda-horas.css?v=576">
 <!-- Capa «Erikc Premium» (estética, tema claro y oscuro). Quitar estas tres líneas devuelve el aspecto anterior. -->
 <link rel="preload" href="./fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="./fonts/instrument-serif-italic.woff2" as="font" type="font/woff2" crossorigin>
@@ -4056,11 +4056,13 @@ import { createColaView } from './cola-view.mjs?v=572';
 import { noEntregado, queHacer, motivoNoEntregado, pieNoEntregado, sinEntregarDe, marcaSinEntregar, ultimoSinEntregar, textoSinEntregar, porReenviar, venceAcuse, avisoDeCitaHtml, salidasHtml } from './no-entregado.mjs?v=566';
 import { creaBuscador, pintaResultados, chatsDe } from './busqueda-chats.mjs?v=566';
 import { creaEnvios, pieEnvio, globoDeEnvio, citaParaEnvio } from './envios-web.mjs?v=567';
+import { sinCopias } from './copias-hd.mjs?v=576';
 import { creaPendientes, esAnterior, pieReaccion, textoReintento, MOTIVOS_SERVIDOR } from './reintentos-chat.mjs?v=567';
 import { createConfigView } from './config-view.mjs?v=569';
 import { createAvisosView } from './avisos-view.mjs?v=569';
 import { createPublicacionesView } from './publicaciones-view.mjs?v=573';
 import { creaPuenteRedes } from './redes-app-puente.mjs?v=573';
+import { chipPago, sumaSinReserva, notaSinReserva } from './agenda-pagos.mjs?v=576';
 import { creaSelectorHoras, choquesPorFicha, chipChoque, avisoChoques } from './agenda-horas-view.mjs?v=565';
 import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=575';
 import { createClienteContacto, nuevoPedido } from './cliente-contacto.mjs?v=554';
@@ -5360,7 +5362,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-24-crm-v575-factura-sin-repetir';
+const VERSION_CARGADA = '2026-12-24-crm-v576-video-pagos-reservas';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -8714,7 +8716,8 @@ function cableaEnvioManualWeb(c){
           if(sigue>=0)COLA.splice(sigue,1);
           const fila={id:r.id,status:r.status};
           if(r.estado==='aceptado'&&sel===chat){
-            apuntaEnviando({conv:conversation,tipo:a.tipo,body:pie,mime:a.mime,datos:a.tipo==='image'?a.datos:''});
+            // Con su identificador: sin él, el globo de un video se comparaba por el texto, no coincidía y seguía «En cola» diez minutos después de enviado.
+            apuntaEnviando({conv:conversation,tipo:a.tipo,body:pie,mime:a.mime,datos:a.tipo==='image'?a.datos:'',requestId:r.id});
             fila.globo=ENVIANDO.at(-1);
             fila.globo.envio={id:r.id,estado:'cola',at:fila.globo.created_at,vence:VENCE_ARCHIVO_MS,sinLinea:r.linea===false};
             pintaMensajes();
@@ -13942,7 +13945,7 @@ function pintaMensajes(conservaLugar = false){
   // Un mensaje eliminado NO desaparece del hilo: se queda, marcado, con quien lo elimino y por
   // que (ver infoEliminado). Antes se filtraba y quien borraba algo no dejaba rastro. La marca
   // vive DENTRO de metadata, no en el primer nivel.
-  const ordenados = MSGS.concat(globosEnviando(sel && (sel.id || sel._id)), globosPendientes(sel && (sel.id || sel._id)))
+  const ordenados = sinCopias(MSGS).concat(globosEnviando(sel && (sel.id || sel._id)), globosPendientes(sel && (sel.id || sel._id)))
     .sort((a, b) => instanteMsg(a) - instanteMsg(b));
   const reacciones = reaccionesDelHilo(ordenados);
   const originales = new Map([...citasLeidas].map(([id, entrada]) => [id, entrada.fila]));
@@ -16686,7 +16689,7 @@ function filaCita(fila){
     + '<span class="agh">' + esc(horaAg(iso) || '—') + '</span>'
     + '<span class="agn"><b>' + esc(nombreCita(c)) + '</b>'
     +   '<small>' + esc(c.interested_category || 'sin categoría')
-    +   (c.selected_combo_name ? ' · ' + esc(c.selected_combo_name) : '') + '</small>' + avisoDeCitaHtml(c, esc) + '</span>'
+    +   (c.selected_combo_name ? ' · ' + esc(c.selected_combo_name) : '') + '</small>' + avisoDeCitaHtml(c, esc) + chipPago(PAGOS_AG?.citas?.[c._id], esc) + '</span>'
     + (c.caja_sucursal === 'plaza-artesanal' ? '<i class="chip medio" title="Sesión facturada en la Caja de Plaza Artesanal">Plaza</i>'
       : PLAZA_AG.has(c._id) ? '<i class="chip medio" title="La sesión es en Plaza Artesanal">Plaza</i>' : '')
     + chipChoque(CHOQUES_FICHA.get(c._id), esc)
@@ -16791,7 +16794,8 @@ function datosGraficaAgenda(conversaciones, mesFinal, categoria = '', periodo = 
 }
 function graficaAgendaHtml(){
   // La Agenda conserva citas de canales ocultos, pero nunca cuenta fichas ignoradas.
-  const meses = datosGraficaAgenda([...CONVS,...CONVS_OCULTAS,...CONVS_REDES], agMes, agCategoria, agPeriodo);
+  // Una venta de la Caja no dice la categoría del CRM: con ese filtro solo se cuentan las citas.
+  const meses = sumaSinReserva(datosGraficaAgenda([...CONVS,...CONVS_OCULTAS,...CONVS_REDES], agMes, agCategoria, agPeriodo), agCategoria ? null : PAGOS_AG);
   const maximo = Math.max(1,...meses.flatMap(m => [m.agendadas,m.hechas]));
   const total = k => meses.reduce((n,m) => n + m[k],0);
   const barras = (k, clase) => meses.map(m => '<div class="ag-metrica-mes ' + clase + '"><span>' + esc(m.nombre) + '</span>'
@@ -16805,7 +16809,7 @@ function graficaAgendaHtml(){
     + '<div class="ag-metrica-totales"><div><b>' + total('agendadas') + '</b><small>Agendadas</small></div>'
     + '<div><b>' + total('hechas') + '</b><small>Hechas</small></div></div>'
     + '<p class="cfgnota">Agendadas</p>' + barras('agendadas','agendadas')
-    + '<p class="cfgnota" style="margin-top:16px">Hechas</p>' + barras('hechas','hechas')
+    + '<p class="cfgnota" style="margin-top:16px">Hechas</p>' + barras('hechas','hechas') + notaSinReserva(meses)
     + '</aside>';
 }
 function pintaAgendaCalendario(todas){
@@ -16978,14 +16982,14 @@ function selectorDeHoras({ campo, donde, ficha, alElegir }){
   return creaSelectorHoras({ campo, donde, ficha, alElegir, llama, esc, confirma:confirmaAqui, locales:() => CONVS, nombre:nombreDe });
 }
 // Las citas ya guardadas que caen a la misma hora: el servidor las cuenta y aquí solo se señalan.
-let CHOQUES_AG = [], CHOQUES_FICHA = new Map(), PLAZA_AG = new Set(), choquesAt = 0;
+let CHOQUES_AG = [], CHOQUES_FICHA = new Map(), PLAZA_AG = new Set(), PAGOS_AG = null, choquesAt = 0;
 async function refrescaChoques({ siempre = true } = {}){
   if (!siempre && Date.now() - choquesAt < 60000) return;
   choquesAt = Date.now();
   const r = await llama({ action:'agendaHoras', operation:'choques' });
   if (!r.ok) choquesAt += 540000;      // un servidor anterior no lo sabe: no se le pregunta cada minuto
-  if (!r.ok || !Array.isArray(r.choques) || JSON.stringify([r.choques, r.plaza]) === JSON.stringify([CHOQUES_AG, [...PLAZA_AG]])) return;
-  CHOQUES_AG = r.choques; PLAZA_AG = new Set(r.plaza || []); CHOQUES_FICHA = choquesPorFicha(r.choques);
+  if (!r.ok || !Array.isArray(r.choques) || JSON.stringify([r.choques, r.plaza || [], r.pagos || null]) === JSON.stringify([CHOQUES_AG, [...PLAZA_AG], PAGOS_AG])) return;
+  PAGOS_AG = r.pagos || null; CHOQUES_AG = r.choques; PLAZA_AG = new Set(r.plaza || []); CHOQUES_FICHA = choquesPorFicha(r.choques);
   if (vistaActual === 'agenda') pintaAgenda();
 }
 function abreAgendar(c){
