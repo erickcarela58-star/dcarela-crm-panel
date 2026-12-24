@@ -2,14 +2,18 @@
 // sesión de la persona y le devuelve la respuesta. Solo existe dentro de la app (chrome.webview) y solo pasan estas cuatro acciones.
 // Contrato: escritorio/CrmEscritorio/Redes/CONTRATO-APP.md.
 export const DE_LA_APP = Object.freeze(['redesAppReclamar', 'redesAppLatido', 'redesAppResultado', 'redesAppLista']);
+const REDES = new Set(['instagram', 'facebook', 'tiktok']), SITUACIONES = new Set(['sin_abrir', 'cargando', 'fuera', 'caducada', 'sin_confirmar', 'otra_cuenta', 'verificacion', 'dentro']);
 const llano = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
-export function creaPuenteRedes({ llama, web = globalThis.chrome?.webview, puede }) {
-  if (!web?.postMessage || !web.addEventListener) return { enApp:false, saluda:async () => false, abre:() => false };
-  let abierto = false;
+export function creaPuenteRedes({ llama, web = globalThis.chrome?.webview, puede, alCambiar = () => {} }) {
+  if (!web?.postMessage || !web.addEventListener) return { enApp:false, saluda:async () => false, abre:() => false, redes:() => null };
+  // Cómo está cada red en esta PC. null = la app todavía no lo ha dicho (o es anterior a la 1.0.16).
+  let abierto = false, redes = null;
+  const lee = l => Array.isArray(l) ? l.filter(c => llano(c) && REDES.has(c.red) && SITUACIONES.has(c.situacion) && c.sucursal === 'dcarela').slice(0, 12).map(c => ({ red:c.red, situacion:c.situacion, usuario:String(c.usuario || '').slice(0, 60) })) : null;
   const contesta = m => web.postMessage({ tipo:'dcarela.redes.respuesta', ...m });
   web.addEventListener('message', async ev => {
     const m = ev.data;
+    if (llano(m) && m.tipo === 'dcarela.redes.estado') { if (abierto && puede()) { redes = lee(m.cuentas); alCambiar(); } return; }
     if (!llano(m) || m.tipo !== 'dcarela.redes.peticion' || typeof m.id !== 'string') return;
     const no = (error, codigo = '') => contesta({ id:m.id, ok:false, error, codigo });
     if (!abierto || !puede() || !DE_LA_APP.includes(m.accion) || !llano(m.datos)) return no('El CRM no aceptó la petición.');
@@ -28,6 +32,7 @@ export function creaPuenteRedes({ llama, web = globalThis.chrome?.webview, puede
       if (abierto) web.postMessage({ tipo:'dcarela.redes.hola' });
       return abierto;
     },
-    abre() { web.postMessage({ tipo:'dcarela.redes.abrir' }); return true; },
+    abre(red) { web.postMessage({ tipo:'dcarela.redes.abrir', ...(REDES.has(red) ? { red } : {}) }); return true; },
+    redes:() => abierto && puede() ? redes : null,
   };
 }

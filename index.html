@@ -12,11 +12,11 @@
      guardar copias de si mismo, porque una version vieja en cache es justo lo que ya costo caro. -->
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./crm-diagnostics.css?v=513">
-<link rel="stylesheet" href="./bot-view.css?v=565">
+<link rel="stylesheet" href="./bot-view.css?v=573">
 <link rel="stylesheet" href="./sesiones-trabajo-view.css?v=570">
-<link rel="stylesheet" href="./cola-view.css?v=549">
+<link rel="stylesheet" href="./cola-view.css?v=572">
 <link rel="stylesheet" href="./avisos-view.css?v=569">
-<link rel="stylesheet" href="./publicaciones-view.css?v=571">
+<link rel="stylesheet" href="./publicaciones-view.css?v=573">
 <link rel="apple-touch-icon" href="./icono-192.png">
 <meta name="theme-color" content="#4a86e8">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2820,7 +2820,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
   /* v320 · cierre visual: pasos, resumen y cola se leen como una herramienta, no como un formulario largo. */
   .campanas-hoja>h1{display:flex;align-items:center;gap:10px;}
   .campanas-hoja>h1:before{content:'↗';display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:var(--accent);color:#fff;font-size:20px;box-shadow:0 5px 14px rgba(74,134,232,.24)}
-  .campanas-hoja .bc-pasos{position:sticky;top:8px;z-index:8;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:var(--sombra-suave)}
+  .campanas-hoja .bc-pasos{padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:var(--sombra-suave)}
   .campanas-hoja .bc-pasos span{flex:1 1 160px;text-align:center;transition:background .15s var(--curva),color .15s var(--curva),border-color .15s var(--curva)}
   .campanas-hoja .bc-snapshot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 14px}
   .campanas-hoja .bc-snapshot[hidden]{display:none}
@@ -2898,7 +2898,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
     .cw3 .cw3-t td:last-child{grid-column:3;grid-row:1}
     .cw3 .cw3-masivas{margin-left:0}
   }
-  @media(max-width:760px){.campanas-hoja .bc-snapshot{grid-template-columns:repeat(2,minmax(0,1fr))}.campanas-hoja .bc-pasos{position:static}}
+  @media(max-width:760px){.campanas-hoja .bc-snapshot{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .plan239{border:1px solid color-mix(in srgb,var(--e-acc) 12%,var(--e-borde));border-radius:10px;box-shadow:0 18px 48px rgba(37,99,235,.08)}
   .plan239 .p239-cabecera{position:sticky;top:8px;z-index:7;padding:6px 0;background:color-mix(in srgb,var(--e-bg) 88%,transparent);}
   .plan239 .p239-titulo{border-color:#c7d2fe;background:var(--panel)}
@@ -3950,7 +3950,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
-<link rel="stylesheet" href="./crm-rediseno.css?v=554">
+<link rel="stylesheet" href="./crm-rediseno.css?v=572">
 <link rel="stylesheet" href="./crm-chat.css?v=567">
 <link rel="stylesheet" href="./config-view.css?v=561">
 <link rel="stylesheet" href="./factura-envio.css?v=554">
@@ -4050,17 +4050,17 @@ import { initializeFirestore, collection, query, where, onSnapshot, doc, setDoc,
 import { installCrmCopy, isCopyToken } from './crm-copy-view.mjs?v=513';
 import { createAvisoSinConexion, esCorteDelServidor, guardaIdentidad, identidadGuardada, olvidaIdentidad } from './sin-conexion.mjs?v=553';
 import { installVersionUpdater } from './crm-version.mjs?v=513';
-import { createBotView } from './bot-view.mjs?v=570';
+import { createBotView } from './bot-view.mjs?v=573';
 import { citaEnPalabras, llevaFechaDeSistema, variablesMasivas } from './plantilla-variables.mjs?v=564';
-import { createColaView } from './cola-view.mjs?v=561';
+import { createColaView } from './cola-view.mjs?v=572';
 import { noEntregado, queHacer, motivoNoEntregado, pieNoEntregado, sinEntregarDe, marcaSinEntregar, ultimoSinEntregar, textoSinEntregar, porReenviar, venceAcuse, avisoDeCitaHtml, salidasHtml } from './no-entregado.mjs?v=566';
 import { creaBuscador, pintaResultados, chatsDe } from './busqueda-chats.mjs?v=566';
 import { creaEnvios, pieEnvio, globoDeEnvio, citaParaEnvio } from './envios-web.mjs?v=567';
 import { creaPendientes, esAnterior, pieReaccion, textoReintento, MOTIVOS_SERVIDOR } from './reintentos-chat.mjs?v=567';
 import { createConfigView } from './config-view.mjs?v=569';
 import { createAvisosView } from './avisos-view.mjs?v=569';
-import { createPublicacionesView } from './publicaciones-view.mjs?v=571';
-import { creaPuenteRedes } from './redes-app-puente.mjs?v=571';
+import { createPublicacionesView } from './publicaciones-view.mjs?v=573';
+import { creaPuenteRedes } from './redes-app-puente.mjs?v=573';
 import { creaSelectorHoras, choquesPorFicha, chipChoque, avisoChoques } from './agenda-horas-view.mjs?v=565';
 import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=554';
 import { createClienteContacto, nuevoPedido } from './cliente-contacto.mjs?v=554';
@@ -4070,9 +4070,9 @@ import { humaniza } from './textos-claros.mjs?v=554';
 import { agrupaMenu, entradaDe, puntosDelDia, estadoCita, LEYENDA_AGENDA, teclaEnChats, encierraFoco } from './panel-vistas.mjs?v=571';
 import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos, horaCorta, cuandoEnLista, rotuloDia } from './panel-fluidez.mjs?v=513';
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
-import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=513';
+import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=574';
 import { creaMiniaturas } from './contenido-minis.mjs?v=524';
-import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja, PRECIO_VIGENTE, sigueViva, textoParaLaCaja, tieneGemela } from './cotiza-caja.mjs?v=554';
+import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja, PRECIO_VIGENTE, sigueViva, textoParaLaCaja, tieneGemela } from './cotiza-caja.mjs?v=574';
 import { creaCanales } from './canales-view.mjs?v=529';
 import { creaPublicador, MAX_PIEZAS, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePersona } from './estados-publica.mjs?v=562';
 import { creaAtajos } from './atajos-respuesta.mjs?v=562';
@@ -4080,7 +4080,7 @@ import { creaSesiones } from './sesiones-redes-view.mjs?v=568';
 import { creaAsistente } from './editor-asistente.mjs?v=570';
 import { creaPlantillas, estadoMeta } from './plantillas-view.mjs?v=562';
 import { comoQuedo, pendientesDelBuzon } from './buzon-view.mjs?v=561';
-import { createAsistente } from './asistente-view.mjs?v=562';
+import { createAsistente } from './asistente-view.mjs?v=573';
 import { leeEntrega, pasoDelChat, preguntaDe, nombrePaso, sesionesPorCerrar, entregaVencida, desconocePasos, esPasoConfirmado, textoSaldo } from './sesion-pasos-view.mjs?v=553';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=542';
@@ -5360,7 +5360,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-24-crm-v571-tiktok-marketplace';
+const VERSION_CARGADA = '2026-12-24-crm-v574-parte-del-dia-y-permiso';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5844,12 +5844,12 @@ const montaBot = createBotView({ irA: id => ve(id), abreEditor: (pieza, alGuarda
     abre(chat);
   } });
 const montaAvisos = createAvisosView({ esc, llama, avisa, hueco, abreChat: id => abreConversacionAgenda(id), ir: id => ve(id) });
-const puenteRedes = creaPuenteRedes({ llama, puede: () => ROL_ACTUAL === 'admin' && NEGOCIO === NEGOCIO_PRINCIPAL });
-const montaPublicaciones = createPublicacionesView({ esc, llama, avisa, hueco, cuadro: cuadroAqui, confirma: confirmaAqui, enApp: () => puenteRedes.enApp, abreApp: () => puenteRedes.abre(),
+const puenteRedes = creaPuenteRedes({ llama, puede: () => ROL_ACTUAL === 'admin' && NEGOCIO === NEGOCIO_PRINCIPAL, alCambiar: () => montaPublicaciones.refresca() });
+const montaPublicaciones = createPublicacionesView({ esc, llama, avisa, hueco, cuadro: cuadroAqui, confirma: confirmaAqui, enApp: () => puenteRedes.enApp, abreApp: red => puenteRedes.abre(red), redesApp: () => puenteRedes.redes(),
   visible: () => !document.hidden && vistaActual === 'publicaciones' });
 // La cola de seguimiento del servidor (en sombra: no envia nada). Si no esta, «Hoy» sigue con su calculo local.
 colaSrv = createColaView({ esc, llama, avisa, confirma: confirmaAqui, visible: () => !document.hidden, aLaVista: () => vistaActual === 'hoy',
-  abreChat: id => abreConversacionAgenda(id),
+  abreChat: id => abreConversacionAgenda(id), irA: v => ve(v === 'trabajos' ? 'bot' : v),
   copia: texto => navigator.clipboard.writeText(texto),
   marcada: (id, campos) => { const c = buscaConv(id); if (c) Object.assign(c, campos); },
   cambio: () => { pintaCuentas(); if (vistaActual === 'hoy') pintaHoy(); } });
@@ -5901,7 +5901,7 @@ function monta(id){
   if (id === 'planning') return montaPlanificacion();
   if (id === 'plantillas') return montaPlantillasVista();
   if (id === 'combos') return montaCombos();
-  if (id === 'campanas') return montaBroadcast();
+  if (id === 'campanas') { montaBroadcast(); return void cargaCampanasServidor(); }
   if (id === 'limpieza') return montaLimpieza();
   if (id === 'anuncios') return montaAnuncios();
   if (id === 'funnel') return montaFunnel();
@@ -6490,10 +6490,11 @@ function stgElementos(){
     const avance = faltan && destinatarios ? { falta: faltan, automatico: f.automatico === true,
       texto: f.automatico === true ? 'Enviando por lotes · ' + (Number(f.enviados) || 0) + ' de ' + destinatarios
         : 'Faltan ' + faltan + ' de ' + destinatarios + ' por enviar' } : null;
+    if (avance?.automatico && !(Number(f.enviados) > 0)) avance.texto = 'En fila · sale solo a ' + destinatarios.toLocaleString('en-US');
     const anillo = ['failed', 'expired'].includes(f.status) ? 'mal' : ['pending', 'sending'].includes(f.status) ? 'espera'
       : avance ? (avance.automatico ? 'espera' : 'mal') : visto || desdeTelefono ? 'visto' : 'sinver';
     return { clave: f.id, fuente: desdeTelefono ? 'telefono' : 'crm', fila: f, t, anillo,
-      tipo: f.kind === 'video' ? 'video' : f.kind === 'image' ? 'foto' : f.kind === 'audio' ? 'audio' : 'texto', thumb: f.media_thumb || '', color: f.color || '#128c7e',
+      tipo: f.kind === 'video' ? 'video' : f.kind === 'image' ? 'foto' : f.kind === 'audio' ? 'audio' : 'texto', thumb: f.media_thumb || '', foto: f.kind === 'image' ? f.media_id || '' : '', color: f.color || '#128c7e',
       titulo: lineas[0] || (f.kind === 'video' ? 'Video' : f.kind === 'image' ? 'Foto' : f.kind === 'audio' ? 'Nota de voz' : 'Estado de texto'), texto: f.body || '',
       chip: desdeTelefono ? ['Publicado desde WhatsApp', 'ok']
         : avance && ['sent', 'published'].includes(f.status) ? [avance.texto, avance.automatico ? 'espera' : 'mal']
@@ -6523,8 +6524,28 @@ function stgRedes(redes){
   const bien = de(['publicada']), mal = de(['fallo', 'revisar']), va = de(['pendiente', 'procesando', 'enviando']);
   return (bien ? '<span>También en ' + bien + '</span>' : '') + (va ? '<span>Publicando en ' + va + '</span>' : '') + (mal ? '<span class="stg-como mal">Revisar ' + mal + '</span>' : '');
 }
+// La miniatura guardada pesa unos 2 KB y se ve borrosa: en cuanto la tarjeta está a la vista se pide la foto que salió de verdad.
+// Lo publicado desde el teléfono no deja esa foto y se queda con su miniatura.
+let OBS_ESTADOS = null;
+async function stgFotoNitida(img){
+  const url = await urlDeMedio(img.dataset.stgfoto).catch(() => '');
+  if (url && img.isConnected) { img.src = url; img.removeAttribute('data-stgfoto'); }
+}
+function stgFotosNitidas(caja){
+  const faltan = [...caja.querySelectorAll('[data-stgfoto]')];
+  if (!('IntersectionObserver' in window)) return void faltan.slice(0, 12).forEach(stgFotoNitida);
+  OBS_ESTADOS ||= new IntersectionObserver(vistas => {
+    for (const v of vistas) if (v.isIntersecting) { OBS_ESTADOS.unobserve(v.target); void stgFotoNitida(v.target); }
+  }, { rootMargin: '150px' });
+  OBS_ESTADOS.disconnect();
+  faltan.forEach(img => OBS_ESTADOS.observe(img));
+}
+function stgImg(e, clase = ''){
+  const lista = e.foto && MEDIOS.get(e.foto);
+  return '<img' + (clase ? ' class="' + clase + '"' : '') + ' src="' + esc(lista || e.thumb) + '" alt=""' + (e.foto && !lista ? ' data-stgfoto="' + esc(e.foto) + '"' : '') + '>';
+}
 function stgTarjeta(e){
-  const media = e.thumb ? '<img src="' + esc(e.thumb) + '" alt="" loading="lazy">'
+  const media = e.thumb ? stgImg(e)
     : e.tipo === 'texto' ? '<span class="stg-texto">' + esc(e.texto || e.titulo) + '</span>'
     : '<span class="stg-sinmini">' + (STG_ICO[e.tipo] || STG_ICO.foto) + '<small>' + (e.tipo === 'audio' ? 'Nota de voz' : 'Sin miniatura') + '</small></span>';
   const f = e.fila, fallo = f.delete_error ? 'No se pudo eliminar: ' + f.delete_error : e.anillo === 'mal' ? f.error : '';
@@ -6557,12 +6578,13 @@ function stgPinta(){
       : STG.cargando ? '<p class="stg-vacio">Cargando tus estados…</p>'
       : STG.error ? '<p class="stg-vacio"><button type="button" class="btn-linea" data-stgrelee>Volver a intentar</button></p>'
       : '<p class="stg-vacio"><b>No tienes estados activos</b>Cada estado dura 24 horas. Aquí verás a cuántos contactos llegó y quién lo vio.</p>');
+  stgFotosNitidas(g);
 }
 // El detalle de un estado: lo que se sabe de verdad (enviado ≠ visto) y, si quedó cola o falló, qué hacer.
 function stgDetalle(clave){
   const e = stgElementos().find(x => x.clave === clave); if (!e) return;
   const f = e.fila; const hora = v => v ? esCuando(v) : '—';
-  const media = e.thumb ? '<img class="stg-det-img" src="' + esc(e.thumb) + '" alt="">' : e.tipo === 'texto'
+  const media = e.thumb ? stgImg(e, 'stg-det-img') : e.tipo === 'texto'
     ? '<div class="stg-det-img stg-det-texto" style="--stg-color:' + esc(e.color) + '">' + esc(e.texto) + '</div>' : '';
   // Con varios lotes: a cuántos les llegó ya, de cuántos, y cómo va cada lote.
   const lotes = Array.isArray(f.lotes) && f.lotes.length > 1 ? f.lotes : null;
@@ -6587,6 +6609,7 @@ function stgDetalle(clave){
     + (f.resto_total && !['pending', 'sending'].includes(f.status) ? '<button class="btn-solido" id="stgResto">Publicar los ' + Number(f.resto_total) + ' que faltan</button>' : '')
     + '</div>');
   $('modal').querySelectorAll('[data-cerrar]').forEach(b => { b.onclick = cierraModal; });
+  $('modal').querySelectorAll('[data-stgfoto]').forEach(stgFotoNitida);
   if ($('stgVerEstado')) $('stgVerEstado').onclick = () => {
     cierraModal();
     if (!(stVencePublicacion(f.sent_at) > Date.now())) return avisa('Este estado caducó.');
@@ -7825,7 +7848,6 @@ function pintaEntrega(c){
     : e.estado === 'en_produccion' ? (jefe || esColab ? '<button type="button" class="btn-solido" data-entrega="produccion">Producción completada</button>' : '<small>Lo marca un colaborador designado.</small>')
     : e.estado === 'listo' ? (jefe || esColab ? '<button type="button" class="btn-solido" data-entrega="entregado">Trabajo entregado</button>' : '')
     : '<small>Entregado el ' + esc(fechaLocal(e.entregado_at || '').replace('T', ' ')) + '</small>';
-  const accion = CRM_WEB_RECUPERADO && e.estado !== 'entregado' ? '<small>Marcar la entrega todavía no está abierto en este servidor.</small>' : boton;
   caja.hidden = false;
   caja.className = 'entrega-caja est-' + e.estado + (vencida ? ' vencida' : '');
   caja.innerHTML = '<b>Entrega · ' + esc(ENTREGA_NOMBRES[e.estado]) + '</b>'
@@ -7833,12 +7855,14 @@ function pintaEntrega(c){
     + (e.estado === 'digitales_pendientes' && e.requiere_produccion && ROL_ACTUAL === 'admin' ? '<span>Después de las digitales habrá producción' + (CRM_WEB_RECUPERADO ? '' : ' · <button type="button" class="btn-linea cmb-chico" data-entrega-colabs="1">Configurar colaboradores</button>') + '</span>' : '')
     + (e.estado === 'en_produccion' ? '<span>Con ' + esc((e.colaboradores || []).map(telefonoLegible).join(', ') || 'el equipo') + (e.codigo ? ' · código ' + esc(e.codigo) : '') + (ROL_ACTUAL === 'admin' && !CRM_WEB_RECUPERADO ? ' · <button type="button" class="btn-linea cmb-chico" data-entrega-colabs="1">Colaboradores</button>' : '') + '</span>' : '')
     + (e.estado !== 'entregado' ? '<span class="entrega-nota">La encuesta de satisfacción espera a la entrega.</span>' : '')
-    + accion;
+    + boton;
 }
 async function avanzaEntrega(paso){
   const c = sel; if (!c) return;
   const textos = { digitales: '¿Ya entregaste las fotos digitales de ' + nombreDe(c) + '?' + (c.entrega?.requiere_produccion ? ' Pasará a producción con los colaboradores.' : ''), produccion: '¿Los impresos / cuadros de ' + nombreDe(c) + ' están terminados?', entregado: '¿Se entregó todo el trabajo a ' + nombreDe(c) + '? Después de esto puede salir la encuesta.' };
   if (!await confirmaAqui(textos[paso])) return;
+  // Este servidor guarda la entrega con los pasos de la sesión: marca la ficha y no le escribe a nadie.
+  if (CRM_WEB_RECUPERADO) { await daPasoSesion(c, paso); if (sel === c) pintaEntrega(c); return; }
   const r = await llama({ action: 'entregaAvanza', conversation_id: c.id || c._id, paso });
   if (!r?.ok) {
     avisa('No se pudo marcar', r?.error || '');
@@ -26951,7 +26975,7 @@ async function mandaALaCaja(q){
     if (!x.ok) return avisa('No se mandó', 'No se pudo comprobar si ya estaba en la Caja. Inténtelo de nuevo.');
     const suyas = lasDeLaFila(q, x.lista), ya = suyas.find(estadoEnCaja);
     COTZ.enCaja = [...x.lista, ...COTZ.enCaja.filter(c => c.conversacionId !== q.conversation_id)];
-    if (ya) return avisa('Ya está en la Caja', 'No se mandó otra vez. Estado: ' + estadoEnCaja(ya) + '.');
+    if (ya) return avisa(sigueViva(ya) ? 'Ya se mandó a la Caja' : 'Ya está facturada', 'No se mandó otra vez. Estado: ' + estadoEnCaja(ya) + '.');
     const { lineas, desglose } = lineasParaCaja(q);
     if (!await confirmaAqui('Va a mandar a la Caja la cotización ' + (q.folio || '') + ' de ' + (q.cliente || 'este cliente') + ' por ' + cotzDinero(q.total) + '.\n\n'
       + (desglose ? 'Lleva ' + lineas.length + (lineas.length === 1 ? ' renglón.' : ' renglones.') : 'Llega como un solo renglón con el total, porque su desglose tiene descuentos o no suma exacto.')
@@ -27757,7 +27781,7 @@ function montaBroadcast(){
     // misma simulación y mismo envío protegido de antes; lo nuevo es elegir a quién ANTES de redactar, con sus motivos.
     '<div class="hoja campanas-hoja cw3"><header class="cw3-cab"><h1>Campañas</h1>'
     + '<p class="bajada">Filtra, revisa y elige a quién le llega. Nada sale hasta que confirmes en «Revisar y enviar».</p></header>'
-    + (CRM_WEB_RECUPERADO ? '<p class="aviso">Los envíos masivos todavía no están abiertos en este servidor: no se pueden buscar ni revisar destinatarios.</p>' : '')
+    + '<div id="bcServidor" role="status"></div>'
     + '<nav class="bc-pasos" aria-label="Pasos de campaña">'
     +   [['1','Seleccionar'],['2','Redactar'],['3','Revisar y enviar'],['4','Resultados']].map(([n, t]) =>
           '<button type="button" class="cw3-paso' + (n === '1' ? ' on' : '') + '" data-cwpaso="' + n + '"><span class="cw3-num">' + n + '</span><b>' + t + '</b></button>').join('')
@@ -27920,6 +27944,42 @@ function montaBroadcast(){
   cableaPublicarEstado();
   cableaAsistenteCampana();
   pintaCampanaPendiente();
+  $('bcServidor').onclick = mueveCampana;
+}
+
+// Lo que el servidor tiene en marcha y si el envío real está encendido. Revisar destinatarios siempre se puede.
+let CAMPANAS_SRV = null;
+const CAMPANA_ESTADO = { activa:'Saliendo', pausada:'En pausa' };
+function pintaCampanasServidor(){
+  const caja = $('bcServidor'); if (!caja) return;
+  const v = CAMPANAS_SRV;
+  if (!v) { caja.innerHTML = ''; return; }
+  const vivas = (v.campanas || []).filter(c => Object.hasOwn(CAMPANA_ESTADO, c.estado) && Number(c.pendientes) > 0);
+  caja.innerHTML = (v.envio_real ? '' : '<p class="aviso">Puede buscar y revisar destinatarios. El envío real está apagado hasta que usted lo encienda.</p>')
+    + (vivas.length ? '<ul class="bc-vivas">' + vivas.map(c => '<li><span><b>' + (v.envio_real ? CAMPANA_ESTADO[c.estado] : 'En espera') + ' · ' + (c.canal === 'oficial' ? 'Número oficial' : 'Segundo número (5644)') + '</b>'
+      + '<small>Faltan ' + Number(c.pendientes) + ' de ' + Number(c.total) + (c.motivo ? ' · ' + esc(c.motivo) : '') + '</small></span>'
+      + (c.estado === 'pausada' && v.puede_enviar ? '<button type="button" class="btn-linea" data-bcmueve="seguir" data-id="' + esc(c.id) + '">Seguir</button>' : '')
+      + (ROL_ACTUAL === 'admin' ? '<button type="button" class="btn-linea" data-bcmueve="detener" data-id="' + esc(c.id) + '">Detener</button>' : '') + '</li>').join('') + '</ul>' : '');
+}
+async function cargaCampanasServidor(){
+  const r = await llamaInterna({ action:'crmCampanas', operation:'vista' });
+  CAMPANAS_SRV = r?.ok ? r : null;
+  pintaCampanasServidor();
+}
+async function mueveCampana(ev){
+  const b = ev.target.closest('[data-bcmueve]'); if (!b) return;
+  const para = b.dataset.bcmueve === 'detener';
+  if (!await confirmaAqui(para ? 'Lo que falta de esta campaña no saldrá. Lo que ya se envió no se puede deshacer. ¿La detengo?' : 'La campaña sigue con quienes faltan. ¿Continúo?')) return;
+  b.disabled = true;
+  const r = await llama({ action:'crmCampanas', operation:b.dataset.bcmueve, campaign_key:b.dataset.id });
+  avisa(r?.ok ? para ? 'Campaña detenida' : 'La campaña sigue' : 'No se pudo cambiar', r?.ok ? '' : r?.error || 'Sin respuesta del servidor.');
+  void cargaCampanasServidor();
+}
+// Con el envío apagado se avisa antes de confirmar nada y no se deja ninguna campaña a medias en este equipo.
+function envioDeCampanasApagado(){
+  if (CAMPANAS_SRV?.envio_real !== false) return false;
+  avisa('El envío está apagado', 'La lista quedó revisada y no salió ningún mensaje. Usted decide cuándo encenderlo.');
+  return true;
 }
 
 // ===== Fase 3 · asistente de Campañas (referencia 1) =====
@@ -28647,8 +28707,6 @@ function idsQuitadosEnSeleccion(r, cuerpo){
   return new Set((r.targets || []).map(t => String(t.id)).filter(id => !CW.sel.elegidos.has(id)));
 }
 async function simulaBroadcast(){
-  // También llega aquí «preparar» una propuesta del agente, sin pasar por el botón oculto.
-  if (CRM_WEB_RECUPERADO) return avisa('No se puede revisar destinatarios', 'Los envíos masivos todavía no están abiertos en este servidor.');
   if (AUDIENCIA?.enviando || AUDIENCIA?.puenteEnviando || AUDIENCIA?.reanalizando) return;
   const cuerpo = cuerpoBc(true);
   if (!cuerpo) return avisa('Elige una plantilla');
@@ -28890,6 +28948,7 @@ async function enviaPorPuente(){
   // 'reasons' caia al respaldo y se confirmaba el total de la AUDIENCIA, no los que de
   // verdad iban a recibirlo -- y los excluidos no se enseñaban nunca.
   const entran = previo.elegibles;
+  if (previo.envio_real === false) return avisa('El envío está apagado', entran + ' contacto(s) podrían recibirla. No salió ningún mensaje.');
   if (!entran) return avisa('Sin destinatarios elegibles', 'Revisa los motivos y prepara otra selección antes de enviar.');
   const fuera = Object.entries(previo.motivos || {})
     .map(([k, v]) => v + ' por ' + k).join(', ');
@@ -29020,6 +29079,7 @@ function avisoAntibloqueo(cuantos){
 
 async function enviaBroadcast(){
   if (!AUDIENCIA || AUDIENCIA.enviando || AUDIENCIA.puenteEnviando || AUDIENCIA.reanalizando) return;
+  if (envioDeCampanasApagado()) return;
   const revisionActual = AUDIENCIA;
   const contexto = claveCampanaPendiente();
   // Una campaña restaurada tras recargar no depende del formulario: se continúa exactamente con lo revisado.

@@ -55,7 +55,8 @@ export function createCotizacionesDeCaja({ esc, llama, abreModal, cierraModal, e
 // ---- Una cotización aprobada del panel pasa a la Caja (crmCotizacion). El panel y esa función guardan en sitios distintos y sus números no son
 // los mismos: el pedido lleva el id de la fila del panel (así repetirlo no crea otra) y se reconoce por el chat y los renglones.
 const centavos = n => Math.round(Number(n) * 100), junto = v => String(v ?? '').replace(/\s+/g, ' ').trim();
-const VIVAS = ['borrador', 'enviada', 'aprobada'], EN_CAJA = Object.freeze({ borrador:'en la Caja', enviada:'en la Caja', aprobada:'en la Caja', convertida:'ya facturada' });
+const VIVAS = ['borrador', 'enviada', 'aprobada'], MANDADA = 'mandada; la Caja no ha confirmado que la recibió',
+  EN_CAJA = Object.freeze({ borrador:MANDADA, enviada:MANDADA, aprobada:MANDADA, convertida:'ya facturada' });   // «en la Caja» solo se diría con su acuse (dueño, 21/12/2026)
 export const estadoEnCaja = c => EN_CAJA[c?.estado] || '';
 export const sigueViva = c => VIVAS.includes(c?.estado);
 // Renglones en centavos. Si hay descuentos o no suman el total va un solo renglón con el total: nunca se inventa un desglose.

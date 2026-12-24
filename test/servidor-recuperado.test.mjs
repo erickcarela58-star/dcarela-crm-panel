@@ -127,7 +127,7 @@ test('en lote y en Ajustes no se ofrecen desinterés, análisis con IA ni apagar
     exige([['[data-lote="desinteres"]', 'data-lote="desinteres"'], ['[data-lote="analizar"]', 'data-lote="analizar"'],
       ['[data-lote="apagar"]', 'data-lote="apagar"'], ['#anPrevia', 'id="anPrevia"'], ['#anLoteCfg', 'id="anLoteCfg"']], html);
     conserva(['[data-lote="atendido"]', '[data-lote="etq"]', '[data-lote="ignorar"]', '[data-lote="nada"]']);
-    assert.match(html, /crm-rediseno\.css\?v=554/);
+    assert.match(html, /crm-rediseno\.css\?v=572/);
     assert.match(trozo(html, 'function analisisCfg(){', 'async function pintaUsoAnalisis(){'), /CRM_WEB_RECUPERADO/);
   }
 });
@@ -283,27 +283,34 @@ test('Plantillas no ofrece añadir referencias ni pedir variaciones con IA, y lo
   }
 });
 
-test('Campañas no ofrece buscar, revisar ni reanalizar destinatarios, y lo explica', async () => {
+test('Campañas deja buscar y revisar destinatarios, avisa si el envío está apagado y no lo intenta', async () => {
+  const css = readFileSync(new URL('../crm-rediseno.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /wa-web-recuperado (\.cw3-atajos|#cwBuscarBtn|#bcSimular)/);
   for (const file of paginas) {
     const html = lee(file);
-    exige([['.cw3-atajos', 'class="cw3-atajos"'], ['#cwBuscarBtn', 'id="cwBuscarBtn"'], ['#bcSimular', 'id="bcSimular"'],
-      ['#bcReanalizaLote', 'id="bcReanalizaLote"'], ['[data-bcreanaliza]', 'data-bcreanaliza=']], html);
-    assert.match(trozo(html, 'function montaBroadcast(){', 'atajosCampanaHtmlV528()'),
-      /CRM_WEB_RECUPERADO \? '<p class="aviso">Los envíos masivos todavía no están abiertos/, file);
-    // «Preparar campaña» de una propuesta del agente llama a la revisión sin pasar por el botón.
-    const inicio = html.indexOf('async function simulaBroadcast(){');
-    const codigo = html.slice(inicio, html.indexOf('\n}\n', inicio) + 3);
-    const simula = async recuperado => {
-      const avisos = [];
-      const context = createContext({ CRM_WEB_RECUPERADO:recuperado, AUDIENCIA:null, cuerpoBc:() => null, avisa:(...a) => avisos.push(a.join(' ')) });
-      runInContext(codigo, context);
-      const r = await context.simulaBroadcast();
-      return { r, avisos };
-    };
-    const cerrado = await simula(true);
-    assert.ok(!cerrado.r?.ok);
-    assert.match(cerrado.avisos[0], /envíos masivos todavía no están abiertos/i);
-    assert.deepEqual((await simula(false)).avisos, ['Elige una plantilla']);
+    exige([['#bcReanalizaLote', 'id="bcReanalizaLote"'], ['[data-bcreanaliza]', 'data-bcreanaliza=']], html);
+    assert.doesNotMatch(html, /envíos masivos todavía no están abiertos/i, file);
+    assert.doesNotMatch(html, /\.bc-pasos\{position:sticky/, 'la barra de pasos no tapa la lista');
+    const codigo = trozo(html, 'let CAMPANAS_SRV = null;', '\n// ===== Fase 3 · asistente');
+    const caja = { innerHTML:'' }, avisos = [], pedidos = [];
+    let vista = { ok:true, envio_real:false, puede_enviar:true, campanas:[{ id:'bc-demo-1', canal:'web', estado:'activa', total:9, pendientes:4 }, { id:'bc-demo-2', canal:'web', estado:'activa', total:9, pendientes:0 }] };
+    const context = createContext({ esc, ROL_ACTUAL:'admin', $:() => caja, avisa:(...a) => avisos.push(a.join(' ')), confirmaAqui:async () => true,
+      llamaInterna:async () => vista, llama:async c => { pedidos.push(c); return { ok:true }; } });
+    runInContext(codigo, context);
+    await context.cargaCampanasServidor();
+    assert.match(caja.innerHTML, /El envío real está apagado hasta que usted lo encienda/);
+    assert.match(caja.innerHTML, /Faltan 4 de 9/);
+    assert.doesNotMatch(caja.innerHTML, /bc-demo-2/, 'la que ya terminó no sale');
+    assert.equal(context.envioDeCampanasApagado(), true);
+    assert.match(avisos[0], /no salió ningún mensaje/);
+    await context.mueveCampana({ target:{ closest:() => ({ dataset:{ bcmueve:'detener', id:'bc-demo-1' } }) } });
+    assert.equal(JSON.stringify(pedidos[0]), JSON.stringify({ action:'crmCampanas', operation:'detener', campaign_key:'bc-demo-1' }));
+    vista = { ok:true, envio_real:true, puede_enviar:true, campanas:[] };
+    await context.cargaCampanasServidor();
+    assert.equal(caja.innerHTML, '');
+    assert.equal(context.envioDeCampanasApagado(), false);
+    for (const [desde, hasta] of [['async function enviaBroadcast(){', 'const revisionActual'], ['const entran = previo.elegibles;', 'if (!entran)']])
+      assert.match(trozo(html, desde, hasta), /envioDeCampanasApagado|envio_real === false/);
   }
 });
 
@@ -347,11 +354,11 @@ test('no se ofrecen botones de Plantillas, iPhone, Planificador, Combos de la Pl
     // Quitar un grupo sí lo admite el servidor; las campañas se quedan como estaban.
     conserva(['[data-cgquita]', '[data-mkacc="preparar"]', '[data-mkacc="meta"]', '[data-mkacc="ver"]', '[data-mkacc="linea"]',
       '[data-bpanel="colab"]', '[data-bpanel="flyer"]', '[data-hcrear]', '[data-cmuestra]', '[data-cmbsuc="central"]', '#btnRecargaTpl', '[data-tpl-propia]']);
-    assert.match(html, /crm-rediseno\.css\?v=554/);
+    assert.match(html, /crm-rediseno\.css\?v=572/);
   }
 });
 
-test('la entrega se lee, pero no ofrece marcarla ni configurar colaboradores', () => {
+test('la entrega se marca con los pasos de la sesión, sin configurar colaboradores', async () => {
   for (const file of paginas) {
     const codigo = funcion(lee(file), 'function pintaEntrega(c){');
     const pinta = (recuperado, entrega) => {
@@ -365,11 +372,18 @@ test('la entrega se lee, pero no ofrece marcarla ni configurar colaboradores', (
     };
     for (const entrega of [{ estado:'digitales_pendientes', requiere_produccion:true }, { estado:'en_produccion' }, { estado:'listo' }]) {
       const cerrado = pinta(true, entrega);
-      assert.doesNotMatch(cerrado, /<button/, file);
-      assert.match(cerrado, /Marcar la entrega todavía no está abierto/);
+      assert.match(cerrado, /data-entrega=/, file);
+      assert.doesNotMatch(cerrado, /data-entrega-colabs/);
       assert.match(pinta(false, entrega), /data-entrega=/);
     }
     assert.match(pinta(false, { estado:'en_produccion' }), /data-entrega-colabs/);
+    const pasos = [], sel = { id:'demo', entrega:{ estado:'listo' } };
+    let si = true;
+    const context = createContext({ CRM_WEB_RECUPERADO:true, sel, nombreDe:() => 'Cliente demo', confirmaAqui:async () => si,
+      daPasoSesion:async (c, p) => { pasos.push(c.id + ':' + p); }, pintaEntrega(){}, llama:() => assert.fail('no usa la acción cerrada') });
+    runInContext(funcion(lee(file), 'async function avanzaEntrega(paso){'), context);
+    await context.avanzaEntrega('entregado'); si = false; await context.avanzaEntrega('entregado');
+    assert.deepEqual(pasos, ['demo:entregado'], 'sin confirmar no marca nada');
   }
 });
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {confirmaPropuesta, pintaEmpleado, pintaTarjeta, quePasa} from '../empleado-view.mjs';
+import {confirmaPropuesta, createEmpleado, pintaEmpleado, pintaTarjeta, quePasa} from '../empleado-view.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const malo = '</textarea><img src=x onerror=alert(1)>';
@@ -50,4 +50,24 @@ test('solo publicar una pieza se confirma otra vez, con la red y el texto exacto
   assert.equal(dicho[0][1], 'Publicar');
   for (const a of ['aprobar','rechazar','cambiar']) assert.equal(await confirmaPropuesta(pieza(a), undefined, {}, hace), true);
   assert.equal(dicho.length, 1);
+});
+
+test('el interruptor sale si el servidor lo ofrece; encender se confirma y apagar no', async () => {
+  const solo = {mensaje:false,campana:false,estado:false,marketplace:false,publicacion:true,segmento:true,tarea:true}, libre = ['segmento','publicacion','tarea'];
+  assert.doesNotMatch(pintaEmpleado(datos({pideSiempre:true}), esc), /data-emp-libre/, 'un servidor anterior no lo tiene');
+  const apagado = pintaEmpleado(datos({pideSiempre:true,puedeLibre:true,libre:false}), esc), encendido = pintaEmpleado(datos({pideSiempre:false,puedeLibre:true,libre:true,solo}), esc);
+  assert.match(apagado, /data-emp-libre>/); assert.doesNotMatch(apagado, /data-emp-solo=/); assert.match(encendido, /data-emp-libre checked>/);
+  assert.match(encendido, /data-emp-solo="mensaje" data-emp-valor="false" aria-pressed="true"/); assert.match(encendido, /data-emp-solo="tarea" data-emp-valor="true" aria-pressed="true"/);
+  assert.match(encendido, /Publicaciones en redes.*siempre pide permiso/);
+  const oye = {}, pedidos = [], dicho = []; let acepta = false;
+  const campo = {value:'',defaultValue:''}, raiz = {innerHTML:'',addEventListener:(t, f) => { oye[t] = f; },querySelector:() => campo,querySelectorAll:() => [],contains:() => false}, intervalo = globalThis.setInterval;
+  globalThis.document = {activeElement:null}; globalThis.setInterval = () => 0;
+  try {
+    const e = createEmpleado({esc,llama:async c => { pedidos.push(c); return {ok:true,...datos({puedeLibre:true,libre:false,libreDeEntrada:libre})}; },avisa(){},confirma:async t => { dicho.push(t); return acepta; },abreChat(){},visible:() => true,sinPermiso(){}});
+    e.monta(raiz); await e.carga(); pedidos.length = 0;
+    const toca = async checked => { oye.change({target:{dataset:{empLibre:''},checked}}); await new Promise(r => setTimeout(r, 5)); };
+    await toca(true); assert.equal(pedidos.length, 0, 'sin confirmar no cambia nada'); assert.match(dicho[0], /segmentos, ideas para el planificador y tareas del equipo/);
+    acepta = true; await toca(true); assert.deepEqual(pedidos, [{action:'crmEmpleado',operation:'solo',tipo:'todo',solo:true}]);
+    await toca(false); assert.equal(dicho.length, 2, 'apagar no se confirma'); assert.equal(pedidos[1].solo, false);
+  } finally { globalThis.setInterval = intervalo; delete globalThis.document; }
 });

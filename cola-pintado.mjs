@@ -36,8 +36,40 @@ function pintaFichas(resumen, activa, esc) {
   }).join('') + '</div>';
 }
 
+const CLASES = Object.freeze({
+  responder: ['Responder', 'Nadie espera respuesta.'], cobrar: ['Cobrar', 'Nadie habló de pagar.'],
+  entregar: ['Entregar', 'No hay entregas pendientes.'], aprobar: ['Aprobar', 'Nada espera su aprobación.'],
+});
+const VISTAS = ['trabajos', 'publicaciones'];
+const pesos = centavos => 'RD$' + (centavos / 100).toLocaleString('en-US', { minimumFractionDigits: centavos % 100 ? 2 : 0, maximumFractionDigits: 2 });
+const horaRD = at => new Date(at).toLocaleTimeString('es-DO', { timeZone: 'America/Santo_Domingo', hour: 'numeric', minute: '2-digit' });
+function pintaAsunto(x, esc, cuandoFue) {
+  const datos = x.conversation_id ? 'data-cola-abre="' + esc(x.conversation_id) + '"' : VISTAS.includes(x.vista) ? 'data-cola-vista="' + x.vista + '"' : 'disabled';
+  return '<li><button type="button" ' + datos + '><b>' + esc(x.nombre || 'Cliente') + '</b><span>' + esc(x.dice || '') + '</span>'
+    + (cuandoFue ? '<time>' + esc(cuandoFue) + '</time>' : '') + '</button></li>';
+}
+// Lo de hoy en el orden en que toca hacerlo. Lo que no se pudo leer se dice: nunca sale como cero.
+function pintaParte(parte, esc, ahora) {
+  const asuntos = items => (Array.isArray(items) ? items : []).map(x => pintaAsunto(x, esc, x.at ? hace(x.at, ahora) : '')).join('');
+  const clases = parte.clases.filter(c => c.clase in CLASES).map(c => {
+    const [nombre, nada] = CLASES[c.clase], total = numero(c.total), filas = asuntos(c.items), vencidas = numero(c.vencidas) || 0;
+    const nota = c.saldos ? pesos(c.saldos.centavos) + ' por cobrar en la Caja · ' + c.saldos.clientes + (c.saldos.clientes === 1 ? ' cliente' : ' clientes')
+      : vencidas ? vencidas + (vencidas === 1 ? ' vencida' : ' vencidas') : '';
+    return '<section class="parte-clase" data-parte="' + c.clase + '"><h3>' + nombre + '<b>' + (total == null ? '—' : total + (c.al_menos ? '+' : '')) + '</b></h3>'
+      + (nota ? '<p class="parte-nota' + (vencidas ? ' alerta' : '') + '">' + esc(nota) + '</p>' : '')
+      + (filas ? '<ul class="cola-urgentes">' + filas + '</ul>' : '<p class="parte-nada">' + (total == null || c.al_menos ? 'No se pudo leer completo.' : nada) + '</p>') + '</section>';
+  }).join('');
+  const citas = Array.isArray(parte.hoy) ? parte.hoy : null, fallos = parte.fallos, sin = Array.isArray(parte.sin_dato) ? parte.sin_dato : [];
+  return '<section class="fe-lista cola-bloque" id="colaDueno"><div class="fe-cab"><h2>Parte del día</h2><span>Solo lo ve usted</span></div><div class="parte-clases">' + clases + '</div>'
+    + (citas ? '<section class="parte-extra"><h3>Citas de hoy<b>' + citas.length + '</b></h3>' + (citas.length ? '<ul class="cola-urgentes">'
+      + citas.map(c => pintaAsunto({ ...c, dice: [c.confirmada ? 'Confirmada' : 'Sin confirmar', c.sucursal].filter(Boolean).join(' · ') }, esc, c.at ? horaRD(c.at) : 'Sin hora')).join('')
+      + '</ul>' : '<p class="parte-nada">No queda ninguna cita hoy.</p>') + '</section>' : '')
+    + (fallos?.total ? '<section class="parte-extra alerta"><h3>Falló<b>' + Number(fallos.total) + '</b></h3><ul class="cola-urgentes">' + asuntos(fallos.items) + '</ul></section>' : '')
+    + (sin.length ? '<p class="cola-texto" role="status">No se pudo leer: ' + esc(sin.join(', ')) + '.</p>' : '') + '</section>';
+}
 function pintaDueno(dueno, esc, ahora) {
   if (!dueno) return '';
+  if (Array.isArray(dueno.parte?.clases)) return pintaParte(dueno.parte, esc, ahora);
   const urgentes = (Array.isArray(dueno.urgentes) ? dueno.urgentes : []).slice(0, 3).map(u =>
     '<li><button type="button" data-cola-abre="' + esc(u.conversation_id) + '"><b>' + esc(u.nombre_pila || 'Contacto') + '</b>'
     + '<span>' + esc(rotulo(Object.fromEntries(Object.entries(BANDEJAS).map(([k, v]) => [k, v[0]])), u.bandeja)) + ' · ' + esc(legible(u.motivo)) + '</span>'

@@ -549,16 +549,34 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 test('Hoy monta la cola, ya no marca los viejos en bloque y solo suma «entrega» a los campos', () => {
   assert.doesNotMatch(html, /omiteViejosEnHoy|data-hviejos|viejos como atendidos/);
-  assert.match(html, /import \{ createColaView \} from '\.\/cola-view\.mjs\?v=561'/);
+  assert.match(html, /import \{ createColaView \} from '\.\/cola-view\.mjs\?v=572'/);
   assert.match(html, /id="hoyCola"/);
   const campos = html.match(/const CAMPOS_CRM_WEB = \[([^\]]*)\];/)[1].split(',');
   assert.equal(campos.length, 99);
 });
 
-test('la versión v571 es la misma en el archivo y en la página', () => {
+test('la versión v574 es la misma en el archivo y en la página', () => {
   const { version } = JSON.parse(readFileSync(new URL('../app-version.json', import.meta.url), 'utf8'));
-  assert.match(version, /-v571-/);
+  assert.match(version, /-v574-/);
   assert.ok(html.includes("const VERSION_CARGADA = '" + version + "'"));
-  assert.match(html, /bot-view\.mjs\?v=570/);
-  assert.match(html, /cola-view\.css\?v=549/);
+  assert.match(html, /bot-view\.mjs\?v=573/);
+  assert.match(html, /cola-view\.css\?v=572/);
+});
+
+test('el parte del día sale en su orden, lleva a su sitio y no llama cero a lo que no se leyó', async () => {
+  const cita = (id, at, confirmada) => ({ conversation_id: id, nombre: 'Persona ' + id, at, confirmada, sucursal: 'Central' });
+  const parte = { clases: [
+    { clase: 'responder', total: 5, items: [{ conversation_id: 'c1', nombre: MALO, dice: 'Escribió y nadie contestó', at: hace(2) }] },
+    { clase: 'cobrar', total: 0, items: [], saldos: { clientes: 2, centavos: 1250050 } },
+    { clase: 'entregar', total: null, vencidas: null, items: [] },
+    { clase: 'aprobar', total: 2, al_menos: true, items: [{ vista: 'publicaciones', nombre: 'TikTok y Marketplace', dice: '2 publicaciones esperan su aprobación', at: null }, { vista: 'otra', nombre: 'X', dice: '', at: null }] },
+  ], hoy: [cita('h1', '2026-12-07T19:00:00Z', true), cita('h2', null, false)], fallos: { total: 1, items: [{ vista: 'trabajos', nombre: 'Lote de prueba', dice: 'No terminó', at: hace(1) }] }, sin_dato: ['Entregas'] };
+  const html = pintaResumen({ resumen: resumen({ dueno: { texto: 'viejo', urgentes: [], parte } }), ocultas: [], listas: {}, antesAbierto: {} }, esc, AHORA);
+  assert.deepEqual([...html.matchAll(/data-parte="(\w+)"/g)].map(m => m[1]), ['responder', 'cobrar', 'entregar', 'aprobar']);
+  assert.match(html, /Responder<b>5<\/b>/); assert.match(html, /Entregar<b>—<\/b>/); assert.match(html, /Aprobar<b>2\+<\/b>/);
+  assert.match(html, /RD\$12,500\.5 por cobrar|RD\$12,500\.50 por cobrar/);
+  assert.match(html, /No se pudo leer: Entregas\./);
+  assert.match(html, /3:00\sp\.\sm\./); assert.match(html, /Sin hora/);
+  assert.match(html, /data-cola-vista="publicaciones"/); assert.match(html, /data-cola-vista="trabajos"/);
+  assert.doesNotMatch(html, /data-cola-vista="otra"|<img src=x|viejo/);
 });

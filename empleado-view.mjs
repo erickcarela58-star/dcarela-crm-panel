@@ -129,8 +129,14 @@ function pintaHecha(p, esc) {
   return '<li class="emp-hecha"><b>' + esc(p.titulo) + '</b><span>' + (p.solo ? '<i class="chip medio">decidió solo</i> ' : '') + esc(a ? avanceDe(a) : p.resultado || 'Haciéndose…') + '</span><time>' + esc(cuando(p.decidida_at)) + '</time>'
     + (a?.faltan ? '<button type="button" class="btn-linea" data-emp-detiene="' + esc(p.id) + '">Detener</button>' : '') + pintaDeshacer(p, esc) + '</li>';
 }
+// El interruptor sale cuando el servidor lo ofrece (`puedeLibre`): uno anterior, o solo con la IA gratuita, sigue pidiendo permiso siempre.
+export function pintaLibre(datos) {
+  if (!datos.puedeLibre) return '';
+  return '<label class="emp-libre"><span><b>Trabajar sin pedir permiso</b><small>' + (datos.libre ? 'Encendido. Abajo elige qué decide solo.' : 'Apagado: todo espera su aprobación.') + '</small></span>'
+    + '<input type="checkbox" role="switch" class="emp-sw" data-emp-libre' + (datos.libre ? ' checked' : '') + '></label>';
+}
 function pintaAutonomia(datos, esc) {
-  return '<section class="bot-linea emp-grupo emp-autonomia"><header><div><h2>Qué puede decidir solo</h2></div></header><ul>'
+  return '<section class="bot-linea emp-grupo emp-autonomia"><header><div><h2>Qué puede decidir solo</h2></div></header>' + pintaLibre(datos) + '<ul>'
     // Las plantillas se nombran cuando el servidor ya propuso alguna: uno anterior no las prepara.
     + Object.entries(TIPOS).filter(([tipo]) => tipo !== 'plantilla' || (datos.propuestas || []).some(p => p.tipo === tipo)).map(([tipo, info]) => info.siempre || datos.pideSiempre ? '<li><div><b>' + info.grupo + '</b><span>' + (info.siempre || info.solo.replace(/^\S+/, v => EN_PRESENTE[v] || v)) + '</span></div><i class="chip medio">siempre pide permiso</i></li>' : '<li><div><b>' + info.grupo + '</b><span>' + info.solo + ' Máximo ' + (tipo === 'campana' ? datos.campanaDia + ' mensajes' : Number(datos.soloDia[tipo])) + ' al día.</span></div>'
       + '<div class="segmento" role="group" aria-label="' + info.grupo + '">' + [[false, 'Pide permiso'], [true, 'Decide solo']].map(([solo, nombre]) => '<button type="button" data-emp-solo="' + tipo + '" data-emp-valor="' + solo + '" aria-pressed="' + (datos.solo[tipo] === solo) + '"' + (datos.solo[tipo] === solo ? ' class="on"' : '') + '>' + nombre + '</button>').join('') + '</div></li>').join('')
@@ -206,6 +212,12 @@ export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible,
     if (solo && A_LA_CALLE.has(tipo) && !await confirma(info.grupo + ': ' + info.solo + '\n\nNo le pedirá permiso antes. ¿Dejar que decida solo?', { si:'Decide solo' })) return;
     return pide({ operation:'solo', tipo, solo }, info.grupo + (solo ? ': decide solo.' : ': pide permiso.'));
   }
+  // Encender deja solo lo que no sale del CRM; lo que llega a clientes se pasa a «Decide solo» uno por uno.
+  async function libre(si) {
+    const entrada = seguidos((datos.libreDeEntrada || []).map(t => TIPOS[t]?.grupo.toLowerCase()).filter(Boolean));
+    if (si && !await confirma('Hará sin preguntarle: ' + entrada + '.\n\nMensajes, campañas, Estados y Marketplace siguen pidiendo permiso hasta que usted los cambie abajo.', { si:'Encender' })) return pinta();
+    return pide({ operation:'solo', tipo:'todo', solo:si }, si ? 'Ya no pide permiso para: ' + entrada + '.' : 'Lo nuevo vuelve a pedirle permiso. Una campaña que ya empezó sigue hasta que toque «Detener».');
+  }
   return {
     carga,
     monta(nodo) {
@@ -222,6 +234,7 @@ export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible,
         if ('empReintenta' in b.dataset) void carga();
       });
       raiz.addEventListener('change', ev => {
+        if ('empLibre' in ev.target.dataset) return void libre(ev.target.checked);
         if ('empActivo' in ev.target.dataset) void pide({ operation:'activo', activo: ev.target.checked }, ev.target.checked ? 'Trabajará cada mañana.' : 'Ya no hará turnos solo.');
       });
       raiz.addEventListener('submit', ev => { ev.preventDefault(); if ('empIndicaciones' in ev.target.dataset) return void pide({ operation:'indicaciones', texto: ev.target.indicaciones.value.trim() }, 'Indicaciones guardadas.'); void pide({ operation:'trabaja', encargo: ev.target.encargo.value.trim() }, 'Ya está trabajando.'); });

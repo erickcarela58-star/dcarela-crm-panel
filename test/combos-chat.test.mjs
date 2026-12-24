@@ -19,6 +19,7 @@ test('el texto de varios combos los nombra una sola vez con su precio', () => {
   const t = textoDeVarios(filas);
   assert.match(t, /• Reina — RD\$12,500\n• Pequeña Estrella — RD\$3,500/);
   assert.doesNotMatch(t, /https?:/);
+  assert.match(t, /^Le comparto/); assert.doesNotMatch(t, /\b(?:te|tu|dime)\b/i);
 });
 
 test('los flyers se piden de pocos en pocos, una vez cada uno, y un fallo se puede reintentar', async () => {

@@ -17,3 +17,10 @@ test('las del teléfono del chat salen primero', () => {
   assert.deepEqual(filas.map(f => [f.folio, f.suya]), [[7, true], [9, false]]);
   assert.equal(ordenaParaElChat([{ folio: 9, telefono: '' }], '')[0].suya, false);
 });
+
+test('sin el acuse de la Caja no se afirma que la cotización ya está allá', async () => {
+  const { estadoEnCaja } = await import('../cotiza-caja.mjs');
+  for (const estado of ['borrador', 'enviada', 'aprobada']) { assert.match(estadoEnCaja({ estado }), /no ha confirmado/); assert.doesNotMatch(estadoEnCaja({ estado }), /en la Caja/); }
+  assert.equal(estadoEnCaja({ estado:'convertida' }), 'ya facturada');assert.equal(estadoEnCaja({ estado:'cancelada' }), '');
+  for (const f of ['index.html', 'v2.html']) assert.doesNotMatch(await (await import('node:fs/promises')).readFile(new URL('../' + f, import.meta.url), 'utf8'), /Ya está en la Caja/);
+});

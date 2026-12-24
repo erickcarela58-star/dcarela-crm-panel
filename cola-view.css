@@ -42,6 +42,28 @@
 .cola-urgentes span{grid-column:1;color:var(--mut);font-size:13px}
 .cola-urgentes time{grid-column:2;grid-row:1;color:var(--mut);font-size:12px}
 
+/* Parte del día: cuatro columnas en el orden en que toca hacerlo; en el teléfono, una debajo de otra. */
+.parte-clases{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:.5px solid var(--line)}
+.parte-clase{min-width:0;padding-bottom:6px}
+.parte-clase+.parte-clase{border-left:.5px solid var(--line)}
+.parte-clase h3,.parte-extra h3{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0;padding:14px 20px 4px;font-size:14px;font-weight:600}
+.parte-clase h3 b{font-size:22px;font-variant-numeric:tabular-nums}
+.parte-nota,.parte-nada{margin:0;padding:0 20px 8px;color:var(--mut);font-size:13px;line-height:1.4}
+.parte-nota.alerta,.parte-extra.alerta h3{color:var(--bad)}
+.parte-extra{border-top:.5px solid var(--line)}
+#colaDueno .cola-urgentes button{min-height:44px}
+#colaDueno .cola-urgentes b{overflow-wrap:anywhere}
+@media (max-width:1100px){
+  .parte-clases{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .parte-clase:nth-child(odd){border-left:0}
+  .parte-clase:nth-child(n+3){border-top:.5px solid var(--line)}
+}
+@media (max-width:720px){
+  .parte-clases{grid-template-columns:minmax(0,1fr)}
+  .parte-clase+.parte-clase{border-left:0;border-top:.5px solid var(--line)}
+  .parte-clase h3,.parte-extra h3,.parte-nota,.parte-nada{padding-left:14px;padding-right:14px}
+}
+
 /* Como las demás filas de «Hoy»: con ratón, las acciones salen al señalar la fila. En el teléfono están siempre. */
 @media (hover:hover) and (min-width:721px){
   #hoyCola .cola-acc .btn-linea{visibility:hidden}

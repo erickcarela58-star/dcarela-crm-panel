@@ -1,6 +1,6 @@
 // Sesiones de trabajo: a la izquierda, todo lo que está en marcha (asistente, Estados, carruseles, redes y Planificador);
 // a la derecha, lo que se abre: la conversación, el carrusel o la publicación, para seguirlo, detenerlo o decidirlo ahí mismo, uno tras otro. Aprobar pasa por las mismas confirmaciones de «Trabajo».
-import { confirmaPropuesta, pintaDeshacer, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=562';
+import { confirmaPropuesta, pintaDeshacer, pintaTarjeta, quePasa, traeFlyer } from './empleado-view.mjs?v=573';
 import { pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
 import { creaSesiones, pintaCarrusel } from './sesiones-redes-view.mjs?v=568';
 
@@ -84,7 +84,7 @@ export function pintaFicha(s, fuente, esc, v = null, conEditor = true) {
     + (pieza ? '' : ir) + (s.chat ? '<button type="button" class="btn-linea" data-emp-chat="' + esc(s.chat) + '">Abrir chat</button>' : '')
     + (ENLACE.test(s.enlace || '') ? '<a class="btn-linea" href="' + esc(s.enlace) + '" target="_blank" rel="noopener">Abrir la sesión</a>' : '') + '</div></div></div>';
 }
-const BIENVENIDA = '<div class="trb-ficha"><h2>Sesión nueva</h2><p>Diga qué necesita y verá aquí cada paso. Lo que prepare para clientes o redes espera su aprobación.</p></div>';
+const BIENVENIDA = '<div class="trb-ficha"><h2>Sesión nueva</h2><p>Diga qué necesita y verá aquí cada paso. Lo que prepare para clientes o redes espera su aprobación, salvo lo que usted le dejó decidir solo.</p></div>';
 
 export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, visible, sinServidor, alCambiar = () => {}, abreEditor = null }) {
   let raiz = null, datos = null, hilo = null, vista = null, carrusel = null, trayendo = false, elegida = '', filtro = { estado:'', fuente:'' }, pedido = 0, ocupado = false, editando = false, guardando = '', reloj = 0, segundero = 0;

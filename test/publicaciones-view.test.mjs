@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { diaHora, diceCuenta, leeCampos, pintaCampos, pintaCuenta, pintaMaterial, pintaPieza, pintaPiezas } from '../publicaciones-view.mjs';
+import { diaHora, diceCuenta, leeCampos, pintaCampos, pintaCuenta, pintaMaterial, pintaPieza, pintaPiezas, diceVinculo, pintaVinculos } from '../publicaciones-view.mjs';
 import { creaPuenteRedes, DE_LA_APP } from '../redes-app-puente.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]), MALO = '"><img src=x onerror=1>';
@@ -45,7 +45,22 @@ test('el puente solo pasa las cuatro acciones de la app, después del saludo y c
   mandados.length = 0; await oye({ data:{ tipo:'dcarela.sujeto.capacidad' } });await oye({ data:null });assert.equal(mandados.length, 0, 'lo del recorte no es suyo');
   assert.equal(creaPuenteRedes({ web:undefined, llama:null, puede:null }).enApp, false);
 });
+test('las redes se vinculan desde el CRM: cada una dice qué falta y su botón abre esa red en la app', async () => {
+  const redes = [{ red:'instagram', situacion:'dentro', usuario:MALO }, { red:'facebook', situacion:'caducada', usuario:'1' }], h = pintaVinculos(redes, true, esc);
+  assert.deepEqual([...h.matchAll(/data-pub-vincula="(\w+)" aria-label="(\w+)/g)].map(m => m[1] + ':' + m[2]), ['instagram:Abrir', 'facebook:Vincular', 'tiktok:Vincular']);
+  assert.ok(!h.includes('<img'));assert.match(h, /código QR/);assert.equal(diceVinculo('facebook', { situacion:'sin_abrir', usuario:'1' })[3], 'Abrir');
+  for (const s of ['cargando', 'fuera', 'caducada', 'sin_confirmar', 'otra_cuenta', 'verificacion', 'dentro']) assert.equal(diceVinculo('tiktok', { situacion:s }).length, 4, s);
+  assert.match(pintaVinculos(null, false, esc), /app de Windows/);assert.ok(!pintaVinculos(null, false, esc).includes('button'), 'en la Mac no hay botón que no haga nada');assert.match(pintaVinculos(null, true, esc), /Abrir Redes/);
+  let oye, avisos = 0, admin = true; const mandados = [], web = { postMessage:m => mandados.push(m), addEventListener:(_, f) => { oye = f; } };
+  const p = creaPuenteRedes({ web, puede:() => admin, llama:async () => ({ ok:true }), alCambiar:() => avisos++ }), manda = cuentas => oye({ data:{ tipo:'dcarela.redes.estado', cuentas } });
+  const ig = { red:'instagram', sucursal:'dcarela', usuario:'estudio', situacion:'dentro' };
+  await manda([ig]);assert.equal(p.redes(), null, 'antes del saludo no se cree nada');await p.saluda();mandados.length = 0;
+  await manda([ig, { ...ig, sucursal:'plaza-artesanal' }, { ...ig, red:'whatsapp' }, { ...ig, situacion:'constructor' }, null]);
+  assert.deepEqual(p.redes(), [{ red:'instagram', situacion:'dentro', usuario:'estudio' }]);assert.equal(avisos, 1);assert.equal(mandados.length, 0, 'un estado no se contesta');
+  p.abre('tiktok');p.abre();p.abre('https://otra');assert.deepEqual(mandados, [{ tipo:'dcarela.redes.abrir', red:'tiktok' }, { tipo:'dcarela.redes.abrir' }, { tipo:'dcarela.redes.abrir' }]);
+  admin = false;assert.equal(p.redes(), null);
+});
 test('la pantalla está conectada en el índice y en el menú', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /publicaciones-view\.mjs\?v=571/);assert.match(html, /publicaciones-view\.css\?v=571/);assert.match(html, /redes-app-puente\.mjs\?v=571/);assert.match(html, /if \(id === 'publicaciones'\) return montaPublicaciones\(\);/);assert.match(html, /puenteRedes\.saluda\(\)/);
+  assert.match(html, /publicaciones-view\.mjs\?v=573/);assert.match(html, /publicaciones-view\.css\?v=573/);assert.match(html, /redes-app-puente\.mjs\?v=573/);assert.match(html, /if \(id === 'publicaciones'\) return montaPublicaciones\(\);/);assert.match(html, /puenteRedes\.saluda\(\)/);
 });

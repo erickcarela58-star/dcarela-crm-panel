@@ -15,6 +15,28 @@ export function diceCuenta(c) {
   if (a.usuario && a.usuario !== c.usuario) return ['medio', c.usuario ? 'Otra cuenta' : 'Sin confirmar', 'En la app está abierta «' + a.usuario + '».'];
   return ['ok', 'Lista', 'Hasta ' + c.tope + ' al día.'];
 }
+// Las redes del estudio en esta PC. Se entra una vez en la página de la propia red y la sesión se queda en la app, como WhatsApp Web.
+const VINCULABLES = Object.freeze([['instagram', 'Instagram'], ['facebook', 'Facebook'], ['tiktok', 'TikTok']]);
+const VINCULO = Object.freeze({
+  dentro:['ok', 'Vinculada', 'La sesión está abierta en esta PC.', 'Abrir'], cargando:['', 'Mirando…', '', 'Abrir'], sin_confirmar:['medio', 'Confirme', 'En «Redes», diga si es su cuenta.', 'Confirmar'],
+  fuera:['medio', 'Sin vincular', 'Entre con su usuario; queda guardada en esta PC.', 'Vincular'], caducada:['mal', 'Se cerró', 'Vuelva a entrar en su cuenta.', 'Vincular'],
+  otra_cuenta:['mal', 'Otra cuenta', 'Entre con la cuenta que confirmó.', 'Abrir'], verificacion:['mal', 'Pide verificar', 'Complétela usted en la página de la red.', 'Abrir'],
+});
+/** [color, qué pasa, qué hacer, botón] de una red. */
+export function diceVinculo(red, c) {
+  if (!c || c.situacion === 'sin_abrir') return c?.usuario ? ['', 'Sin abrir', 'Ábrala para saber si la sesión sigue.', 'Abrir'] : ['medio', 'Sin vincular', red === 'tiktok' ? 'Escanee el código QR con su teléfono.' : 'Entre con su usuario; queda guardada en esta PC.', 'Vincular'];
+  const d = VINCULO[c.situacion]; return red === 'tiktok' && c.situacion === 'fuera' ? [d[0], d[1], 'Escanee el código QR con su teléfono.', d[3]] : d;
+}
+export function pintaVinculos(redes, enApp, esc) {
+  const cab = t => '<section class="pub-vinculos"><h2>Redes vinculadas</h2>' + t + '</section>';
+  if (!enApp) return cab('<p class="pub-vacio">Se vinculan en la app de Windows del estudio. La sesión se queda en esa PC.</p>');
+  if (!redes) return cab('<p class="pub-vacio">Toque «Abrir Redes» y entre en cada cuenta.</p>');
+  return cab('<ul class="pub-cuentas">' + VINCULABLES.map(([red, nombre]) => {
+    const c = redes.find(x => x.red === red), [color, dice, nota, boton] = diceVinculo(red, c);
+    return '<li class="pub-cuenta"><div><b>' + nombre + '</b><span>' + (c?.usuario ? esc(c.usuario) : 'Sin cuenta') + '</span></div><i class="chip ' + color + '">' + dice + '</i><p>' + nota + '</p><div class="pub-acc"><button type="button" class="'
+      + (boton === 'Abrir' ? 'btn-linea' : 'btn-solido') + '" data-pub-vincula="' + red + '" aria-label="' + boton + ' ' + nombre + '">' + boton + '</button></div></li>';
+  }).join('') + '</ul>');
+}
 export function pintaCuenta(c, esc, ocupado) {
   const [color, dice, nota] = diceCuenta(c), confirmar = !c.parada && c.app?.abierta && c.app.sesion === 'ok' && c.app.usuario && c.app.usuario !== c.usuario, no = ocupado ? ' disabled' : '';
   return '<li class="pub-cuenta"><div><b>' + esc(c.nombre) + '</b><span>' + (c.usuario ? esc(c.usuario) : 'Sin cuenta confirmada') + '</span></div><i class="chip ' + color + '">' + dice + '</i><p>' + esc(nota) + '</p><div class="pub-acc">'
@@ -71,13 +93,13 @@ export function pintaMaterial(lista, elegido, esc) {
     + '<b>' + esc(m.nombre) + '</b><small>' + esc(m.ya ? 'Ya está en la lista' : m.categoria_nombre + (m.laminas ? ' · ' + m.laminas + ' láminas' : '')) + '</small></button></li>').join('') + '</ul>' : '<p class="pub-vacio">No hay nada aprobado para esto.</p>';
 }
 
-export function createPublicacionesView({ esc, llama, avisa, hueco, cuadro, confirma, enApp = () => false, abreApp = () => {}, visible = () => true, uuid = () => crypto.randomUUID() }) {
+export function createPublicacionesView({ esc, llama, avisa, hueco, cuadro, confirma, enApp = () => false, abreApp = () => {}, redesApp = () => null, visible = () => true, uuid = () => crypto.randomUUID() }) {
   let raiz = null, datos = null, fallo = '', ocupado = false, pedido = 0, nueva = null, reloj = 0;
   const $ = s => raiz.querySelector(s), pieza = id => datos?.piezas.find(p => p.id === id);
   function pinta() {
     $('.pub-app').hidden = !enApp(); $('.pub-nueva').hidden = !nueva; $('.pub-lista').hidden = !!nueva; $('[data-pub-nueva]').hidden = !!nueva || !datos;
     if (!datos) { $('.pub-lista').innerHTML = fallo ? '<div class="pub-vacio" role="alert"><p>' + esc(fallo) + '</p><button type="button" class="btn-linea" data-pub-recarga>Reintentar</button></div>' : '<p class="pub-vacio"><span class="cargando"></span> Consultando…</p>'; return; }
-    if (!nueva) $('.pub-lista').innerHTML = '<ul class="pub-cuentas">' + datos.cuentas.map(c => pintaCuenta(c, esc, ocupado)).join('') + '</ul>' + pintaPiezas(datos.piezas, esc, ocupado);
+    if (!nueva) $('.pub-lista').innerHTML = pintaVinculos(redesApp(), enApp(), esc) + '<h2>Publicar solo</h2><ul class="pub-cuentas">' + datos.cuentas.map(c => pintaCuenta(c, esc, ocupado)).join('') + '</ul>' + pintaPiezas(datos.piezas, esc, ocupado);
   }
   async function carga() {
     clearTimeout(reloj);
@@ -154,6 +176,7 @@ export function createPublicacionesView({ esc, llama, avisa, hueco, cuadro, conf
     const d = b.dataset, cuenta = c => datos.cuentas.find(x => x.red === c);
     if ('pubRecarga' in d) { fallo = ''; if (!datos) pinta(); return void carga(); }
     if ('pubAbre' in d) return abreApp();
+    if (d.pubVincula) return abreApp(d.pubVincula);
     if ('pubNueva' in d) { nueva = { id:uuid(), red:'tiktok', categoria:'' }; pinta(); return void buscaMaterial(); }
     if ('pubCierra' in d) { nueva = null; pinta(); return void carga(); }
     if (d.pubRed) { nueva.red = d.pubRed; nueva.id = uuid(); return void buscaMaterial(); }
@@ -170,12 +193,15 @@ export function createPublicacionesView({ esc, llama, avisa, hueco, cuadro, conf
     if (d.pubRepite) return void repite(p);
     void (async () => { if (await confirma('¿Descartar esta publicación?', { si:'Descartar' })) await haz({ operation:'rechaza', id:p.id }, () => ['Descartada', 'No saldrá.']); })();
   }
-  return function montaPublicaciones() {
+  function montaPublicaciones() {
     if (!raiz) {
       raiz = hueco('publicaciones', '<div class="hoja pub"><header class="pub-cab"><div><h1>TikTok y Marketplace</h1><p class="bajada">Usted aprueba y su app de Windows lo sube.</p></div><div class="pub-acc"><button type="button" class="btn-linea pub-app" data-pub-abre hidden>Abrir Redes</button><button type="button" class="btn-solido" data-pub-nueva hidden>Nueva</button></div></header><div class="pub-nueva" hidden></div><div class="pub-lista"></div></div>');
       raiz.addEventListener('click', pulsa);
       raiz.addEventListener('submit', ev => { ev.preventDefault(); if (nueva?.elegido) void crea(ev.target); });
     }
     pinta(); void carga();
-  };
+  }
+  // La app avisa cuando una red cambia: se repinta si la pantalla está delante y nadie la está usando.
+  montaPublicaciones.refresca = () => { if (raiz && datos && visible() && !nueva && !ocupado && !raiz.querySelector('.pub-lista button:active')) pinta(); };
+  return montaPublicaciones;
 }

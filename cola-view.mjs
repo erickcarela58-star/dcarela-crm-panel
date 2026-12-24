@@ -1,10 +1,10 @@
 // La cola de seguimiento del servidor dentro de «Hoy». En SOMBRA: lee, abre chats, marca como atendido y pospone.
 // No manda nada a nadie. Si el servidor no la tiene (o falla), «Hoy» sigue con su vista local y se dice por qué.
 import { clasificaFallo, fechaDentroDe, seguimientoEl } from './cola-textos.mjs?v=561';
-import { pintaResumen, sinOcultas, cuentaEnContador } from './cola-pintado.mjs?v=561';
+import { pintaResumen, sinOcultas, cuentaEnContador } from './cola-pintado.mjs?v=572';
 import { pintaSombra } from './cola-sombra.mjs?v=561';
 
-export { pintaResumen, pintaVigilancia } from './cola-pintado.mjs?v=561';
+export { pintaResumen, pintaVigilancia } from './cola-pintado.mjs?v=572';
 export { pintaSombra };
 
 const REFRESCO_MS = 120_000;           // cuida el cupo de Cloudflare
@@ -18,7 +18,7 @@ const inicial = () => ({
   ocultas: [], pospone: '', fecha: '', sombra: null, registro: null, errorSombra: '',
 });
 
-export function createColaView({ esc, llama, avisa, confirma, abreChat, copia, marcada = () => {}, visible = () => true, aLaVista = () => true, cambio = () => {}, ahora = Date.now }) {
+export function createColaView({ esc, llama, avisa, confirma, abreChat, irA = () => {}, copia, marcada = () => {}, visible = () => true, aLaVista = () => true, cambio = () => {}, ahora = Date.now }) {
   let estado = inicial(), raiz = null, reloj = null, turno = 0, intento = 0;
   const ocupadas = new Set();
 
@@ -204,7 +204,7 @@ export function createColaView({ esc, llama, avisa, confirma, abreChat, copia, m
   }
 
   const PULSA = {
-    colaBandeja: v => elige(v), colaMas: () => mas(), colaAntes: () => antes(), colaParte: v => parte(v), colaAbre: v => abreChat(v),
+    colaBandeja: v => elige(v), colaMas: () => mas(), colaAntes: () => antes(), colaParte: v => parte(v), colaAbre: v => abreChat(v), colaVista: v => irA(v),
     colaAtiende: v => atiende(v), colaPospone: v => pon({ pospone: estado.pospone === v ? '' : v, fecha: '' }),
     colaDias: v => pospone(estado.pospone, { dias: Number(v) }), colaGuardaFecha: () => pospone(estado.pospone, { fecha: estado.fecha }),
     colaCierra: () => pon({ pospone: '', fecha: '' }), colaBorradores: v => borradores(v === 'si'),

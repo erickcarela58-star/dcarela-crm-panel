@@ -18,8 +18,8 @@ export function gruposDeCombos(filas, catalogos = []) {
 
 // Con varios combos el texto los nombra una vez: el detalle de cada uno ya va dibujado en su imagen.
 export function textoDeVarios(combos) {
-  return ['Te comparto estas opciones:', ...combos.map(c => '• ' + c.nombre + (c.precio ? ' — ' + c.precio : '')),
-    '', 'Si te interesa alguna, dime tu fecha tentativa y te confirmamos disponibilidad.'].join('\n');
+  return ['Le comparto estas opciones:', ...combos.map(c => '• ' + c.nombre + (c.precio ? ' — ' + c.precio : '')),
+    '', 'Si le interesa alguna, dígame su fecha tentativa y le confirmamos disponibilidad.'].join('\n');
 }
 
 // Pide de pocos en pocos y guarda lo que llegó. `clave` cambia si cambia el combo, así nunca se reutiliza un precio viejo.
