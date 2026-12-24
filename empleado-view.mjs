@@ -98,13 +98,15 @@ function detalle(p, esc, vista = false) {
   return (d.detalle ? '<p class="emp-texto">' + esc(d.detalle) + '</p>' : '') + '<p class="emp-dato">Para el ' + esc(d.fecha) + '</p>';
 }
 
+// Lo que se manda con el sí: el texto corregido de un mensaje, o qué flyer se estaba viendo. Si cambió, el servidor no lo aprueba.
+export const loVisto = (p, texto) => p.tipo === 'mensaje' ? { texto } : p.tipo === 'publicacion' && conFlyer(p.datos) ? { flyer:p.datos.flyer_pieza, ...(p.datos.flyer_visto ? { visto:p.datos.flyer_visto } : {}) } : {};
 // Lo que hace el botón de aprobar. Un tipo que esta versión no conoce se enseña, pero no se puede aprobar a ciegas.
 // Lo que contestó el servidor al aprobar: puede no estar hecho todavía.
 export const resultadoDe = (r, id) => r?.propuestas?.find(x => x.id === id)?.resultado || 'Mire abajo cómo va.';
 export const avisoSin = (r, cuerpo) => cuerpo.operation === 'decide' && cuerpo.aprobar && dudoso(r) ? ['Sin confirmación', 'No llegó la respuesta. Mire cómo quedó antes de repetir.'] : ['No se pudo completar', r?.error || 'Sin respuesta del servidor.'];
 export const quePasa = p => p.tipo === 'pieza' ? ACCION_PIEZA.get(p.datos.accion) || '' : p.tipo === 'cierre' && p.datos.como === 'espera' ? 'Poner en espera' : p.tipo === 'publicacion' && conFlyer(p.datos) ? 'Aprobar flyer' : TIPOS[p.tipo]?.aprobar || '';
 // «Aprobar» una publicación solo hace el flyer: se dice junto al botón.
-const notaAprobar = p => p.tipo === 'publicacion' && conFlyer(p.datos) ? '<p class="emp-dato">Aprobar no publica: a su hora se publica desde ' + (p.datos.canal === 'whatsapp_estado' ? 'Estados' : 'el Planificador') + '.</p>' : p.tipo === 'publicacion' ? '<p class="emp-dato">Aprobar no publica. Después verá el flyer en ' + (p.datos.canal === 'whatsapp_estado' ? 'Estados' : 'el Planificador') + ' para aprobarlo y publicarlo.</p>' : '';
+const notaAprobar = p => p.tipo === 'publicacion' && conFlyer(p.datos) ? '<p class="emp-dato">' + (p.datos.canal === 'whatsapp_estado' ? 'Aprobar no publica y no sale solo: a su hora, pulse «Publicar ahora».' : 'Aprobar no publica ahora.') + '</p>' : p.tipo === 'publicacion' ? '<p class="emp-dato">Aprobar no publica. Después verá el flyer en ' + (p.datos.canal === 'whatsapp_estado' ? 'Estados' : 'el Planificador') + ' para aprobarlo y publicarlo.</p>' : '';
 // `vista`: la imagen ya está a la vista al lado, así que no hace falta el botón para verla.
 export function pintaTarjeta(p, esc, vista = false) {
   return '<article class="emp-tarjeta" data-emp-id="' + esc(p.id) + '"><h3>' + esc(p.titulo) + '</h3>' + (p.motivo ? '<p class="emp-motivo">' + esc(p.motivo) + '</p>' : '') + detalle(p, esc, vista)
@@ -224,7 +226,7 @@ export function createEmpleado({ esc, llama, avisa, confirma, abreChat, visible,
     if (!aprobar) return pide({ operation:'decide', id, aprobar }, 'Propuesta descartada.');
     const texto = tarjeta.querySelector('[data-emp-texto]')?.value.trim();
     if (!await confirmaPropuesta(p, texto, datos, { avisa, confirma })) return;
-    return pide({ operation:'decide', id, aprobar, ...(p.tipo === 'mensaje' ? { texto } : {}) }, r => resultadoDe(r, id));
+    return pide({ operation:'decide', id, aprobar, ...loVisto(p, texto) }, r => resultadoDe(r, id));
   }
   async function autonomia(tipo, solo) {
     if (datos.solo[tipo] === solo) return;

@@ -1,6 +1,6 @@
 // Sesiones de trabajo: a la izquierda, todo lo que está en marcha (asistente, Estados, carruseles, redes y Planificador);
 // a la derecha, lo que se abre: la conversación, el carrusel o la publicación, para seguirlo, detenerlo o decidirlo ahí mismo, uno tras otro. Aprobar pasa por las mismas confirmaciones de «Trabajo».
-import { confirmaPropuesta, pintaDeshacer, pintaRevision, pintaTarjeta, resultadoDe, traeFlyer } from './empleado-view.mjs?v=579';
+import { confirmaPropuesta, loVisto, pintaDeshacer, pintaRevision, pintaTarjeta, resultadoDe, traeFlyer } from './empleado-view.mjs?v=579';
 import { pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
 import { creaSesiones, dudoso, pintaCarrusel } from './sesiones-redes-view.mjs?v=578';
 
@@ -200,6 +200,7 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     pinta(); await charla; programa();
   }
   // Las fotos de la lista llegan después, por tandas, y se guardan mientras la sesión no cambie.
+  const marcaFoto = s => s.at + '|' + (s.foto_de || '') + '|' + (s.cambio || '');
   async function traeFotos() {
     if (trayendo) return;
     trayendo = true;
@@ -207,12 +208,13 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     try {
       for (;;) {
         // Solo las de las filas a la vista, y cada una se pide una vez por vuelta.
-        const faltan = filtra(datos, filtro).filter(s => s.foto && !pedidas.has(s.id) && fotos.get(s.id)?.at !== s.at).slice(0, FOTOS_POR_VEZ);
+        const faltan = filtra(datos, filtro).filter(s => s.foto && !pedidas.has(s.id) && fotos.get(s.id)?.at !== marcaFoto(s)).slice(0, FOTOS_POR_VEZ);
         if (!faltan.length || !visible()) return;
         faltan.forEach(s => pedidas.add(s.id));
         const r = await pide({ operation:'sesiones_fotos', ids:[...new Set(faltan.map(s => s.foto_de || s.id))] });
         if (!r?.ok) return;
-        faltan.forEach(s => fotos.set(s.id, { at:s.at, foto:r.fotos?.[s.foto_de || s.id] })); pinta();
+        // La que no llegó se pide otra vez en la próxima carga.
+        faltan.forEach(s => { const foto = r.fotos?.[s.foto_de || s.id]; if (foto) fotos.set(s.id, { at:marcaFoto(s), foto }); else fotos.delete(s.id); }); pinta();
       }
     } finally { trayendo = false; }
   }
@@ -260,7 +262,7 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
   }
   // Lo que se va a decidir. Se vuelve a pedir si cambió, para que nunca se apruebe algo distinto de lo que se ve.
   async function traeVista() {
-    const f = fila(), marca = f && f.id + '|' + f.at + '|' + f.estado;
+    const f = fila(), marca = f && [f.id, f.at, f.estado, f.foto_de, f.cambio, f.detalle].join('|');
     if (!f || !(f.foto || es(f.id, 'propuesta')) || editando || vista?.marca === marca) return;
     // Al reintentar se sigue viendo el error hasta que llegue la respuesta.
     const v = vista = vista?.ok === false && vista.id === f.id ? { ...vista, marca } : { id:f.id, marca, cargando:true };
@@ -364,7 +366,7 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     try {
       if (aprobar && !await confirmaPropuesta(p, texto, origen, { avisa, confirma })) return;
       if (elegida !== antes || (suelta ? vista !== v : !hilo?.propuestas.some(x => x.id === p.id))) return avisa('No se hizo', CAMBIO);
-      await haz({ operation:'decide', id:p.id, aprobar, ...(aprobar && p.tipo === 'mensaje' ? { texto } : {}) }, aprobar ? x => ['Aprobado', resultadoDe(x, p.id)] : 'Propuesta descartada.');
+      await haz({ operation:'decide', id:p.id, aprobar, ...(aprobar ? loVisto(p, texto) : {}) }, aprobar ? x => ['Aprobado', resultadoDe(x, p.id)] : 'Propuesta descartada.');
     } finally { preguntando = false; }
     await sigueCon(antes);
   }

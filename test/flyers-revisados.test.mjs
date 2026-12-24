@@ -1,7 +1,7 @@
 // El flyer hecho y su revisión, a la vista antes de aprobar; y la tarea que los revisa, en «IA conectada». Datos inventados.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pintaRevision, pintaTarjeta, quePasa } from '../empleado-view.mjs';
+import { loVisto, pintaRevision, pintaTarjeta, quePasa } from '../empleado-view.mjs';
 import { pintaFicha } from '../sesiones-trabajo-view.mjs';
 import { pintaIa } from '../ia-conectada-view.mjs';
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
@@ -13,8 +13,14 @@ const fila = { id:'propuesta:' + ID, fuente:'estados', titulo:'x', estado:'esper
 test('sin flyer se sigue ofreciendo hacerlo; con flyer, el botón aprueba ese flyer y dice que no publica', () => {
   assert.equal(quePasa(propuesta()), 'Aprobar y hacer el flyer'); assert.match(pintaTarjeta(propuesta(), esc), /Foto o video: Quinceañera/);
   const h = pintaTarjeta(hecho(null), esc);
-  assert.equal(quePasa(hecho(null)), 'Aprobar flyer'); assert.match(h, /data-emp-flyer/); assert.match(h, /Aprobar no publica: a su hora se publica desde Estados/); assert.doesNotMatch(h, /Foto o video/);
+  assert.equal(quePasa(hecho(null)), 'Aprobar flyer'); assert.match(h, /data-emp-flyer/); assert.match(h, /Aprobar no publica y no sale solo: a su hora, pulse «Publicar ahora»/); assert.doesNotMatch(h, /Foto o video/);
   assert.match(pintaTarjeta(propuesta({ flyer_estado:'haciendo' }), esc), /se está haciendo/);
+});
+test('al aprobar se dice qué flyer se estaba viendo', () => {
+  const p = hecho(null), id = p.datos.flyer_pieza; assert.ok(id);
+  assert.deepEqual(loVisto(p, ''), { flyer:id });
+  assert.deepEqual(loVisto({ ...p, datos:{ ...p.datos, flyer_visto:'a'.repeat(24) } }, ''), { flyer:id, visto:'a'.repeat(24) });
+  assert.deepEqual(loVisto(propuesta(), ''), {}); assert.deepEqual(loVisto({ tipo:'mensaje', datos:{} }, 'Hola'), { texto:'Hola' });
 });
 test('la revisión dice qué encontró, sin dejar pasar código, y nunca quita la decisión', () => {
   assert.match(pintaRevision({ estado:'revisado', motivos:[], avisos:[], resumen:'Quedó bien.' }, esc), /Revisado por la IA.*Quedó bien/);
@@ -27,6 +33,7 @@ test('en Sesiones de trabajo el flyer sale grande, una vez, junto a su propuesta
   assert.equal(h.match(/class="trb-grande"/g).length, 1); assert.match(h, /trb-pieza/); assert.doesNotMatch(h, /data-emp-flyer/); assert.match(h, /Aprobar flyer/);
   const pieza = pintaFicha({ ...fila, id:'planificador:ce-2' }, null, esc, { ok:true, id:'planificador:ce-2', decide:true, aprobable:true, imagen:'data:x', texto:'t', canal:'Instagram', fecha:'2026-12-26', hora:'10:00', revision:{ estado:'no_pasa', motivos:['Texto cortado'], avisos:[] } });
   assert.match(pieza, /Texto cortado/); assert.match(pieza, /data-trb-pieza="si"/);
+  assert.match(pintaFicha({ ...fila, ir:'contenido' }, null, esc, { ok:true, id:fila.id, decide:true, imagen:'data:x', propuesta:hecho(null) }), /Abrir el Planificador/);
   assert.match(pintaFicha(fila, null, esc, { ok:true, id:fila.id, decide:true, imagen:null, propuesta:hecho(null) }), /data-emp-flyer/, 'si la imagen no llegó, queda el botón');
 });
 test('revisar flyers solo ofrece modelos que ven y avisa de que salen las fotos', () => {

@@ -1,6 +1,6 @@
 // El asistente del dueño (v561): conversación, el trabajo del equipo a la vista y propuestas para aprobar sin salir de donde se está.
 // Nada llega a un cliente desde aquí sin pasar por las mismas confirmaciones de «Empleado digital».
-import { avisoSin, confirmaPropuesta, impide, pintaDeshacer, pintaTarjeta, resultadoDe, traeFlyer } from './empleado-view.mjs?v=579';
+import { avisoSin, confirmaPropuesta, impide, loVisto, pintaDeshacer, pintaTarjeta, resultadoDe, traeFlyer } from './empleado-view.mjs?v=579';
 import { enMs, pintaProceso, textoReloj } from './asistente-proceso.mjs?v=558';
 export { impide };
 
@@ -173,7 +173,7 @@ export function createAsistente({ esc, llama, avisa, confirma, abreChat, alCambi
     if (!p) return;
     const texto = tarjeta.querySelector('[data-emp-texto]')?.value.trim();
     if (aprobar && !await confirmaPropuesta(p, texto, datos, { avisa, confirma })) return;
-    const r = await pide({ operation:'decide', id:p.id, aprobar, ...(aprobar && p.tipo === 'mensaje' ? { texto } : {}) });
+    const r = await pide({ operation:'decide', id:p.id, aprobar, ...(aprobar ? loVisto(p, texto) : {}) });
     if (r) avisa(aprobar ? 'Aprobado' : 'Listo', aprobar ? resultadoDe(r, p.id) : 'Propuesta descartada.');
   }
   // Marcar o deshacer de un toque. Si no se pudo, se vuelve a preguntar: el botón puede haber quedado viejo.
