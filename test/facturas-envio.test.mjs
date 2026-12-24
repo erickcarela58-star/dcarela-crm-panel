@@ -13,7 +13,7 @@ function arma({ responde = {}, modo = 'encendido', si = true, cambio } = {}) {
     if (b.operation === 'lista') return { ok:true, envios:[envio()] };
     if (b.operation === 'detalle') return { ok:true, envio:{ ...envio(), telefonoCompleto:'809-555-0101', mensaje:LARGO, lineas:[1, 2], vendidaEn:'2026-12-20T15:00:00Z' } };
     return { ok:true, estado:'enviando' }; };
-  const f = createFacturaEnvio({ esc, llama, avisa(){}, copia: async () => {}, modo, cambio, ahora: () => reloj, confirma: async t => { preguntas.push(t); await pausa(); return si; } });
+  const f = createFacturaEnvio({ esc, llama, avisa(){}, copia: async () => {}, modo, cambio, ahora: () => reloj, confirma: async t => { preguntas.push(t); await pausa(); return typeof si === 'function' ? si() : si; } });
   f.monta(hoy); f.monta(propia, { propia:true });
   const toca = (accion, id = 'venta-prueba-1:v1') => f.clic({ target:{ closest: () => ({ disabled:false, dataset:{ fx:accion, fxId:id } }) } });
   return { f, pedidos, preguntas, hoy, propia, toca, avanza: ms => { reloj += ms; }, de: op => pedidos.filter(p => p.operation === op) };
@@ -107,4 +107,13 @@ test('la baja total pide una confirmación aparte y la manda al servidor', async
   const x = arma({ responde:{ detalle } }); await x.f.entra(); await x.toca('ver'); assert.match(x.propia.innerHTML, /pidió que no le escriban/); await x.toca('confirmar');
   assert.equal(x.preguntas.length, 2); assert.match(x.preguntas[0], /El propio cliente/); assert.equal(x.de('confirmar')[0].confirmaBajaTotal, true);
   const no = arma({ si:false, responde:{ detalle } }); await no.f.entra(); await no.toca('ver'); await no.toca('confirmar'); assert.equal(no.preguntas.length, 1); assert.equal(no.de('confirmar').length, 0);
+});
+
+test('Reintentar una factura dudosa pregunta si no está en el chat, y solo entonces la repite', async () => {
+  const mala = envio({ estado:'fallido', motivo:'revision_manual' });
+  const responde = { lista:{ ok:true, envios:[mala] }, detalle:{ ok:true, envio:{ ...mala, mensaje:LARGO, telefonoCompleto:'809-555-0101' } }, reintentar: b => b.confirmaPosibleDuplicado ? { ok:true, estado:'confirmado' } : { ok:false, code:'posible_duplicado' } };
+  const x = arma({ responde }); await x.f.entra(); await x.toca('ver'); await x.toca('reintentar');
+  assert.equal(x.preguntas.length, 2); assert.match(x.preguntas[1], /Mire primero su chat/); assert.deepEqual(x.de('reintentar').map(p => p.confirmaPosibleDuplicado), [undefined, true]);
+  let veces = 0; const no = arma({ responde, si: () => ++veces === 1 }); await no.f.entra(); await no.toca('ver'); await no.toca('reintentar');
+  assert.equal(no.preguntas.length, 2); assert.equal(no.de('reintentar').length, 1); assert.match(no.propia.innerHTML, /No se mandó otra/);
 });

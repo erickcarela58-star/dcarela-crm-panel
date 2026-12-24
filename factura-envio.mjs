@@ -31,6 +31,7 @@ const MOTIVOS = Object.freeze({
 const ERRORES = Object.freeze({
   no_contactar:'Este contacto pidió no recibir mensajes. No se envió.', baja_total:'Este cliente pidió que no le escriban. No se envió: confirme aparte que él mismo pidió su factura.', sin_telefono:'Falta el teléfono: escríbalo y vuelva a intentar.',
   sin_conversacion:AVISOS.sin_conversacion, expirado:'Pasaron 72 horas y venció. Pídala de nuevo desde la Caja.', venta_anulada:'La venta está anulada. No se envió.',
+  posible_duplicado:'No se sabe si esta factura ya salió. No se mandó otra: mire el chat y, si está ahí, use «Ya la mandé yo».', factura_saliendo:'Está saliendo ahora mismo. Espere un momento.',
   factura_estado:'Este envío ya cambió. La lista se actualizó.', factura_texto:'El mensaje debe tener de 1 a ' + TOPE_TEXTO + ' caracteres.', factura_no_existe:'Ese envío ya no existe.',
   wa_web_offline:'La línea de WhatsApp Web no está conectada.', wa_web_access:'Esta cuenta no puede enviar mensajes.', wa_web_blocked:'Este contacto tiene bloqueados los mensajes.',
   canal_no_disponible:'Esta sucursal no tiene WhatsApp Web propio.', telefono_invalido:'Ese teléfono no es válido.',
@@ -165,7 +166,12 @@ export function createFacturaEnvio({ esc, llama, sondea = llama, avisa, confirma
       if (d.bajaTotal && !await confirma((e.cliente || 'Este cliente') + ' pidió que no le escriban.\n\n¿El propio cliente pidió que le mandaran esta factura? Si no la pidió, no la envíe.', { si:'Sí, la pidió', no:'No enviar' })) return;
       if (await confirma('Se enviará por WhatsApp la factura' + (e.folio ? ' #' + e.folio : '') + (e.cliente ? ' de ' + e.cliente : '') + ' al ' + d.telefono + ', con el mensaje que acaba de leer.', { si:'Sí, enviar', no:'Volver' })) extra = { ...editado(id), ...(d.bajaTotal ? { confirmaBajaTotal:true } : {}) };
     } finally { preguntando.delete(id); }
-    if (extra) await manda(id, operation, extra, alSalir);
+    const r = extra && await manda(id, operation, extra, alSalir);
+    // WhatsApp no confirmó el intento anterior: solo se repite si alguien miró el chat y no estaba.
+    if (r?.code !== 'posible_duplicado' || !busca(id) || preguntando.has(id)) return;
+    preguntando.add(id); let repite = false;
+    try { repite = await confirma('No se sabe si esta factura ya le llegó al cliente.\n\nMire primero su chat de WhatsApp. ¿Ya lo miró y la factura no está?', { si:'No está: enviarla otra vez', no:'No enviar' }); } finally { preguntando.delete(id); }
+    if (repite) await manda(id, operation, { ...extra, confirmaPosibleDuplicado:true }, alSalir);
   }
   const AHORA = ['destinatarioMascara', 'avisos', 'puedeConfirmar', 'motivo', 'conversacionId'];   // el detalle dice cómo está hoy; la lista, cómo estaba al llegar
   async function leeDetalle(id, denuevo = false) {
@@ -187,6 +193,7 @@ export function createFacturaEnvio({ esc, llama, sondea = llama, avisa, confirma
     detalles.delete(id); if (r?.ok) borradores.delete(id);
     await actualiza();
     if (abiertos.has(id) && busca(id)) { await leeDetalle(id); pinta(); }
+    return r;
   }
   const editado = id => { const t = borradores.get(id), d = detalles.get(id); return t !== undefined && d && t.trim() !== String(d.mensaje || '').trim() ? { texto:t.trim() } : {}; };
   function alSalir(r) {
