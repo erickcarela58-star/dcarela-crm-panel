@@ -3954,7 +3954,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
 <link rel="stylesheet" href="./crm-rediseno.css?v=572">
 <link rel="stylesheet" href="./crm-chat.css?v=567">
-<link rel="stylesheet" href="./config-view.css?v=561">
+<link rel="stylesheet" href="./config-view.css?v=582">
 <link rel="stylesheet" href="./factura-envio.css?v=554">
 <link rel="stylesheet" href="./agenda-horas.css?v=576">
 <!-- Capa «Erikc Premium» (estética, tema claro y oscuro). Quitar estas tres líneas devuelve el aspecto anterior. -->
@@ -4060,7 +4060,7 @@ import { creaBuscador, pintaResultados, chatsDe } from './busqueda-chats.mjs?v=5
 import { creaEnvios, pieEnvio, globoDeEnvio, citaParaEnvio } from './envios-web.mjs?v=567';
 import { sinCopias } from './copias-hd.mjs?v=576';
 import { creaPendientes, esAnterior, pieReaccion, textoReintento, MOTIVOS_SERVIDOR } from './reintentos-chat.mjs?v=567';
-import { createConfigView } from './config-view.mjs?v=579';
+import { createConfigView } from './config-view.mjs?v=582';
 import { createAvisosView } from './avisos-view.mjs?v=569';
 import { createPublicacionesView } from './publicaciones-view.mjs?v=573';
 import { creaPuenteRedes } from './redes-app-puente.mjs?v=573';
@@ -5370,7 +5370,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-24-crm-v579-flyers-revisados';
+const VERSION_CARGADA = '2026-12-24-crm-v582-estudios-marketing';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -17963,6 +17963,7 @@ const montaConfig = createConfigView({
   negocio: () => ({ marca: CFG.brandName, numero: CFG.businessDisplayNumber || CFG.businessNumber, catalogo: CFG.publicCatalogUrl,
     correo: auth.currentUser?.email || '', rol: ROL_ACTUAL }),
   ir: destino => ve(destino),
+  copia: texto => navigator.clipboard.writeText(texto), visible: () => vistaActual === 'config' && !document.hidden,
 });
 
 // ---- Portafolio de la web: subir fotos (o una carpeta) desde el CRM. El servidor valida y guarda (portafolio-store.js); la web las pide a crmPortafolio. ----

@@ -1,6 +1,7 @@
 // Configuración: filas, y solo ajustes que el servidor guarda y aplica. Los valores del negocio van por
 // «crmAjustes»; el modo del bot por «crmBot»; los límites de WhatsApp Web por «bridgeLimits».
 import { createIaConectada } from './ia-conectada-view.mjs?v=579';
+import { createEstudios } from './estudios-view.mjs?v=582';
 
 const SECCIONES = Object.freeze([
   ['atencion', 'Bot y horario'], ['automatico', 'Automatizaciones'], ['ia', 'IA conectada'], ['avisos', 'Avisos y sonidos'], ['chats', 'Chats y envíos'],
@@ -88,6 +89,8 @@ export function createConfigView(d) {
   const { esc, llama, avisa, confirma } = d;
   let raiz = null, seccion = 'atencion', busca = '', datos = null, turno = 0;
   try { seccion = localStorage.getItem('crm_cfg_cat') || seccion; } catch (e) {}
+  // Uno solo para toda la vida del panel: así no quedan relojes de pintados anteriores.
+  const estudios = createEstudios({ esc, llama, avisa, confirma, copia:d.copia, visible:d.visible });
 
   const fila = creaFila(esc);
   const bloque = (id, titulo, cuerpo) => '<section class="cf-sec" data-sec="' + id + '"><h2>' + esc(titulo) + '</h2>' + cuerpo + '</section>';
@@ -177,12 +180,14 @@ export function createConfigView(d) {
     });
     raiz.querySelectorAll('[data-cf-sec]').forEach(b => { const on = !q && b.dataset.cfSec === seccion; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
     raiz.querySelector('[data-cf-nada]').hidden = [...raiz.querySelectorAll('.cf-sec')].some(s => !s.hidden);
+    estudios.revisa();
   }
   function pinta() {
     const cuerpo = raiz.querySelector('[data-cf-cuerpo]');
-    const partes = { atencion, automatico, ia:() => '<div data-cf-ia></div>', avisos:() => '<div id="avisosLocal"></div>', chats, equipo, ignorados:d.ignoradosHtml, negocio };
+    const partes = { atencion, automatico, ia:() => '<div data-cf-ia></div><div data-cf-estudios></div>', avisos:() => '<div id="avisosLocal"></div>', chats, equipo, ignorados:d.ignoradosHtml, negocio };
     cuerpo.innerHTML = SECCIONES.map(([id, titulo]) => bloque(id, titulo, partes[id]())).join('') + '<p class="cf-aviso" data-cf-nada hidden>Ningún ajuste coincide.</p>';
     createIaConectada({ esc, llama, avisa, confirma }).monta(raiz.querySelector('[data-cf-ia]'));
+    estudios.monta(raiz.querySelector('[data-cf-estudios]'));
     d.pintaAvisos();
     d.cableaIgnorados();
     d.pintaUsuarios(!!datos.ajustes?.puedeCambiar);
