@@ -34,6 +34,22 @@ export function creaBuscador({ pide, pinta, espera = ESPERA_MS, pausa = setTimeo
   };
 }
 
+/** El filtro de la bandeja mientras se busca: al empezar a escribir pasa a «Todos» y al borrar vuelve al que había, o al último tocado. */
+export function creaFiltroDeBusqueda(){
+  let antes = null;
+  const hay = texto => !!String(texto || '').trim();
+  return {
+    escribe(texto, filtro){
+      if (hay(texto) === (antes !== null)) return filtro;
+      if (antes === null) { antes = filtro; return 'todos'; }
+      const vuelve = antes;
+      antes = null;
+      return vuelve;
+    },
+    elige(texto, filtro){ if (hay(texto)) antes = filtro; return filtro; },
+  };
+}
+
 const limpia = c => c.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 /** Marca en el fragmento las palabras buscadas, sin importar tildes ni mayúsculas; un teléfono, aunque lleve guiones o espacios. */
 export function resalta(fragmento, consulta, esc){

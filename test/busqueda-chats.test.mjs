@@ -1,7 +1,8 @@
 // El buscador de personas y mensajes de la bandeja. Datos ficticios.
 import test from 'node:test';
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { chatsDe, creaBuscador, pintaResultados, resalta } from '../busqueda-chats.mjs';
+import { chatsDe, creaBuscador, pintaResultados, resalta, creaFiltroDeBusqueda } from '../busqueda-chats.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
 const tras = () => new Promise(s => setImmediate(s));
@@ -52,4 +53,40 @@ test('los resultados van por chat, con su fecha y el salto al mensaje; quien ya 
 test('con el servidor anterior también se agrupa', () => {
   const chats = chatsDe({ resultados:[{ id:'1', conversation_id:'a', contacto:'Ana', texto:'x' }, { id:'2', conversation_id:'a', contacto:'Ana', texto:'y' }] });
   assert.equal(chats.length, 1); assert.equal(chats[0].total, 2);
+});
+
+test('al escribir se pasa a «Todos» y al borrar vuelve el filtro que había', () => {
+  const f = creaFiltroDeBusqueda();
+  assert.equal(f.escribe('m', 'can:whatsapp_cloud'), 'todos');
+  assert.equal(f.escribe('ma', 'todos'), 'todos');
+  assert.equal(f.escribe('', 'todos'), 'can:whatsapp_cloud');
+  assert.equal(f.escribe('', 'sinleer'), 'sinleer');
+});
+test('un filtro tocado mientras se busca manda, y se queda al borrar', () => {
+  const f = creaFiltroDeBusqueda();
+  f.escribe('maria', 'sinleer');
+  assert.equal(f.elige('maria', 'can:instagram'), 'can:instagram');
+  assert.equal(f.escribe('maria r', 'can:instagram'), 'can:instagram');
+  assert.equal(f.escribe('  ', 'can:instagram'), 'can:instagram');
+});
+
+// La lista de verdad, sacada del panel, con chats inventados.
+const PANEL = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const trozo = (desde, hasta) => { const i = PANEL.indexOf(desde), j = PANEL.indexOf(hasta, i); assert.ok(i > 0 && j > i, desde); return PANEL.slice(i, j); };
+function lista({ filtro, texto }){
+  const chat = (_id, customer_name, source, extra = {}) => ({ _id, customer_name, source, last_message_at:'2026-12-2' + extra.dia, ...extra });
+  const CONVS = [chat('fijo', 'Pedro', 'whatsapp_cloud', { dia:4, pin:true, last_message_preview:'dile a maria' }), chat('web', 'María Web', 'whatsapp_qr', { dia:3 }), chat('ofi', 'Maria Oficial', 'whatsapp_cloud', { dia:2 }), chat('otro', 'Luis', 'whatsapp_cloud', { dia:1 })];
+  const codigo = trozo('function sinTildes(v){', 'function telefonoParaChat') + trozo('function filtradas(){', '/* ---- Buscar dentro de los mensajes');
+  return new Function('filtro', '$', 'CONVS', 'CONVS_IGNORADAS', 'CONVS_OCULTAS', 'CONVS_REDES', 'canalDe', 'claveOculta', 'anclado', codigo + ';return filtradas().map(c => c._id);')(
+    filtro, () => ({ value:texto }), CONVS, [chat('ign', 'Maria Ignorada', 'whatsapp_qr', { dia:0 })], [chat('ocu', 'Maria Oculta', 'whatsapp_qr', { dia:0 })], [], c => c.source, () => 'x', c => c.pin === true);
+}
+test('buscar en «Todos» trae las dos líneas, ignorados y desvinculados; primero quien se llama así', () => {
+  assert.deepEqual(lista({ filtro:'todos', texto:'maria' }), ['web', 'ofi', 'ign', 'ocu', 'fijo']);
+  assert.deepEqual(lista({ filtro:'can:whatsapp_cloud', texto:'maria' }), ['ofi', 'fijo']);
+  assert.equal(lista({ filtro:'todos', texto:'' })[0], 'fijo');
+});
+test('al escribir, la lista vuelve al primer resultado', () => {
+  const oyente = trozo("$('buscaChat').addEventListener('input'", "$('buscaChat').addEventListener('keydown'");
+  const orden = ['FILTRO_BUSCA.escribe', 'pintaChats()', "$('chats').scrollTop = 0", 'BUSCADOR.busca'].map(x => oyente.indexOf(x));
+  assert.ok(orden[0] > 0 && orden.every((n, i) => !i || n > orden[i - 1]));
 });

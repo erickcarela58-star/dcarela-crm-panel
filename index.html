@@ -4056,7 +4056,7 @@ import { createBotView } from './bot-view.mjs?v=579';
 import { citaEnPalabras, llevaFechaDeSistema, variablesMasivas } from './plantilla-variables.mjs?v=564';
 import { createColaView } from './cola-view.mjs?v=572';
 import { noEntregado, queHacer, motivoNoEntregado, pieNoEntregado, sinEntregarDe, marcaSinEntregar, ultimoSinEntregar, textoSinEntregar, porReenviar, venceAcuse, avisoDeCitaHtml, salidasHtml } from './no-entregado.mjs?v=566';
-import { creaBuscador, pintaResultados, chatsDe } from './busqueda-chats.mjs?v=566';
+import { creaBuscador, creaFiltroDeBusqueda, pintaResultados, chatsDe } from './busqueda-chats.mjs?v=582';
 import { creaEnvios, pieEnvio, globoDeEnvio, citaParaEnvio } from './envios-web.mjs?v=567';
 import { sinCopias } from './copias-hd.mjs?v=576';
 import { creaPendientes, esAnterior, pieReaccion, textoReintento, MOTIVOS_SERVIDOR } from './reintentos-chat.mjs?v=567';
@@ -4392,7 +4392,7 @@ $('nav')?.addEventListener('click', ev => {
   const b = ev.target.closest('[data-acordeon]');
   if (b) return despliegaMenu(b.dataset.acordeon, b.getAttribute('aria-expanded') !== 'true');
   const bandeja = ev.target.closest('[data-bandeja]');
-  if (bandeja) { ev.preventDefault(); filtro = 'can:' + bandeja.dataset.bandeja; ve('conversations'); }
+  if (bandeja) { ev.preventDefault(); saltaAFiltro('can:' + bandeja.dataset.bandeja); ve('conversations'); }
 });
 
 // El menu se ve entero siempre: de eso se encarga ahora el CSS de .nav .secundarias, sin
@@ -7161,7 +7161,10 @@ function montaConversaciones(){
     + '<aside class="ficha" id="ficha" style="display:none"></aside>');
   $('buscaChat').addEventListener('input', () => {
     // La lista se filtra al instante con lo cargado; a la vez se busca en el servidor, que tiene todos los chats y todos los mensajes.
+    filtro = FILTRO_BUSCA.escribe($('buscaChat').value, filtro);
     pintaChats();
+    // Los resultados se leen desde el primero: la lista guardaba el sitio por donde se iba bajando.
+    $('chats').scrollTop = 0;
     BUSCADOR.busca($('buscaChat').value);
   });
   $('buscaChat').addEventListener('keydown', ev => { if (ev.key === 'Enter') BUSCADOR.busca($('buscaChat').value, { ya:true }); });
@@ -7197,7 +7200,8 @@ function montaConversaciones(){
     if (ev.target.closest('#masEtq')) { abreEtiquetasBarra(); return; }
     const b = ev.target.closest('[data-filtro]');
     if (!b) return;
-    filtro = b.dataset.filtro; pintaChats();
+    filtro = FILTRO_BUSCA.elige($('buscaChat').value, b.dataset.filtro); pintaChats();
+    if (BUSQUEDA.r?.ok) pintaBusqueda({ ...BUSQUEDA, buscando:false });
   });
   arrastraFiltros($('filtros'));
   // v332: los aros de estado de la lista necesitan saber quién tiene estado, sin entrar en Estados: lectura ligera al
@@ -7652,14 +7656,11 @@ function filtradas(){
   // encuentra, marcadas: si el dueno busca a alguien por su nombre tiene que ver que esta ignorado
   // (y poder deshacerlo) en vez de creer que esa conversacion no existe.
   //
-  // Escribir en el buscador busca en TODAS las conversaciones, no dentro del filtro elegido.
-  // Antes, con «Sin leer» o una etiqueta puesta, buscar a un cliente que no estaba en ese
-  // filtro decía que no existía; es la primera causa de «no me aparece». Solo las vistas de
-  // salida --ignorados, otra línea, una red apagada-- se buscan por dentro, porque ahí lo que
-  // se mira es esa lista. Las redes apagadas no entran en la búsqueda general: se apagaron para
-  // no verlas.
-  const vistaDeSalida = filtro === 'ignorados' || lin !== null || red;
-  const buscandoEnTodo = !!t && !vistaDeSalida;
+  // Escribir en el buscador pasa solo a «Todos» (FILTRO_BUSCA), así que se busca en TODAS las conversaciones.
+  // Antes, con «Sin leer» o una etiqueta puesta, buscar a un cliente que no estaba en ese filtro decía que no
+  // existía. Si después se toca un filtro, los resultados se reducen a él. Las redes apagadas no entran en la
+  // lista: se apagaron para no verlas; el servidor las encuentra igual, abajo, en «Otros chats».
+  const buscandoEnTodo = !!t && filtro === 'todos';
   const base = filtro === 'ignorados' ? CONVS_IGNORADAS
     : lin !== null ? CONVS_OCULTAS.filter(c => claveOculta(c) === lin)
     : red ? CONVS_REDES
@@ -7688,7 +7689,9 @@ function filtradas(){
   })
   // Los anclados arriba, como en WhatsApp. La ordenación es estable: entre los anclados, y
   // entre los demás, se mantiene el orden que ya traían (lo más reciente primero).
-  .sort((a, b) => (anclado(b) ? 1 : 0) - (anclado(a) ? 1 : 0));
+  // Buscando, primero quien se llama así o tiene ese número, y después a quien solo se le menciona en el último mensaje.
+  .map(c => ({ c, peso: t ? (coincideContacto(c, t) ? 1 : 0) : (anclado(c) ? 1 : 0) }))
+  .sort((a, b) => b.peso - a.peso).map(x => x.c);
 }
 /* ---- Buscar dentro de los mensajes --------------------------------------- */
 // La lista de arriba solo conoce lo cargado; esto pregunta al servidor por todas las personas y todos los mensajes, también los
@@ -7696,6 +7699,14 @@ function filtradas(){
 let BUSQUEDA = { texto:'', r:null };
 const BUSCADOR = creaBuscador({ pide: texto => llama({ action:'searchMessages', texto }), pinta: pintaBusqueda });
 function cierraBusquedaMensajes(){ BUSCADOR.cancela(); pintaBusqueda({ texto:'', r:null, buscando:false }); }
+const FILTRO_BUSCA = creaFiltroDeBusqueda();
+// Se llega a una lista desde otra pantalla: un texto olvidado en el buscador la dejaría vacía.
+function saltaAFiltro(f){
+  const caja = $('buscaChat');
+  if (caja?.value) { caja.value = ''; cierraBusquedaMensajes(); }
+  filtro = FILTRO_BUSCA.escribe('', filtro);
+  filtro = f;
+}
 function pintaBusqueda({ texto, r, buscando }){
   const caja = $('resBusca'); if (!caja) return;
   caja.hidden = !buscando && (!r || r.corto === true);
@@ -8135,8 +8146,8 @@ function sugerenciasDeBusqueda(){
   const t = ($('buscaChat')?.value || '').trim();
   if (!t) return '';
   let html = '';
-  if (filtro !== 'todos' && !['ignorados'].includes(filtro) && !filtro.startsWith('lin:'))
-    html += '<div class="bushint">Buscando en todas las conversaciones, no solo en este filtro.</div>';
+  if (filtro !== 'todos')
+    html += '<div class="bushint">Solo se ve lo de este filtro. Toque «Todos» para ver el resto.</div>';
   const conChat = new Set(CONVS_TODAS.map(c => soloDigitos(c.wa_phone)).filter(Boolean));
   const tel = telefonoParaChat(t);
   if (tel && !conChat.has(tel)) {
@@ -8224,7 +8235,7 @@ async function iniciaChat(tel, nombre = '', linea = ''){
     const c = await esperaConversacion(r.conversation_id);
     if (!c) return avisa('Chat creado', 'Aparecerá en la bandeja en unos segundos.');
     const caja = $('buscaChat');
-    if (caja && caja.value) { caja.value = ''; cierraBusquedaMensajes(); pintaChats(); }
+    if (caja && caja.value) { caja.value = ''; filtro = FILTRO_BUSCA.escribe('', filtro); cierraBusquedaMensajes(); pintaChats(); }
     abre(c);
     if (r.nueva && linea === 'oficial') avisa('Chat nuevo por el 849', 'El primer mensaje tiene que ser una plantilla (botón «+»). Cuando la persona conteste podrás mandar texto y documentos.');
     else if (r.nueva) avisa('Chat nuevo abierto', r.verificado === false
@@ -19236,10 +19247,10 @@ function pintaDashboard(){
     const a = b.dataset.ir;
     if (a === 'Seguimientos vencidos') return ve('reminders');
     if (a === 'Clientes') { filtro = 'todos'; ve('funnel'); return; }
-    if (a === 'Sin leer') { filtro = 'sinleer'; ve('conversations'); pintaChats(); return; }
-    if (a === 'Esperando a una persona') { filtro = 'humano'; ve('conversations'); pintaChats(); return; }
+    if (a === 'Sin leer') { saltaAFiltro('sinleer'); ve('conversations'); pintaChats(); return; }
+    if (a === 'Esperando a una persona') { saltaAFiltro('humano'); ve('conversations'); pintaChats(); return; }
     if (a === 'Dormidos') return ve('limpieza');
-    if (a === 'Ignoradas') { filtro = 'ignorados'; ve('conversations'); pintaChats(); return; }
+    if (a === 'Ignoradas') { saltaAFiltro('ignorados'); ve('conversations'); pintaChats(); return; }
     ve('conversations');
   };
 
