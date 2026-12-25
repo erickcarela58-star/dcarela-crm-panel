@@ -45,7 +45,7 @@ export function informeHtml(texto, esc) {
 }
 
 function pintaInterruptor(d) {
-  return '<div class="cf-fila"><div class="cf-que"><b>Estudios de marketing</b><span>Apagado, no se estudia ninguna página.</span></div>'
+  return '<div class="cf-fila"><div class="cf-que"><b>Permitir estudios</b><span>' + (d.encendido ? 'Encendido: se estudian las páginas que usted pida.' : 'Apagado: no se estudia ninguna página.') + '</span></div>'
     + '<div class="cf-control"><input type="checkbox" role="switch" class="cf-sw" data-es-sw aria-label="Estudios de marketing"' + (d.encendido ? ' checked' : '') + (d.puede_cambiar ? '' : ' disabled') + '></div></div>'
     + (d.puede_cambiar ? '' : '<p class="cf-nota">Solo el dueño puede encender, pedir o cancelar estudios.</p>');
 }

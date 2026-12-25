@@ -315,3 +315,9 @@ test('está montada en Configuración, debajo de IA conectada y con las versione
   assert.match(html, /config-view\.css\?v=582/);
   assert.match(html, /copia: texto => navigator\.clipboard\.writeText\(texto\), visible: \(\) => vistaActual === 'config' && !document\.hidden/);
 });
+
+test('la frase del interruptor dice lo mismo que el interruptor', () => {
+  const frase = d => HTML(DATOS(d)).querySelector('.cf-que span').textContent;
+  assert.match(frase({ encendido:false }), /^Apagado/);
+  assert.match(frase({ encendido:true }), /^Encendido/);
+});
