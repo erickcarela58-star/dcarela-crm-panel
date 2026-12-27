@@ -1,5 +1,6 @@
 // Configuración: filas, y solo ajustes que el servidor guarda y aplica. Los valores del negocio van por
 // «crmAjustes»; el modo del bot por «crmBot»; los límites de WhatsApp Web por «bridgeLimits».
+import { createClaveClaude } from './clave-claude-view.mjs?v=583b';
 import { createIaConectada } from './ia-conectada-view.mjs?v=579';
 import { createEstudios } from './estudios-view.mjs?v=583';
 
@@ -184,8 +185,9 @@ export function createConfigView(d) {
   }
   function pinta() {
     const cuerpo = raiz.querySelector('[data-cf-cuerpo]');
-    const partes = { atencion, automatico, ia:() => '<div data-cf-ia></div><div data-cf-estudios></div>', avisos:() => '<div id="avisosLocal"></div>', chats, equipo, ignorados:d.ignoradosHtml, negocio };
+    const partes = { atencion, automatico, ia:() => '<div data-cf-clave></div><div data-cf-ia></div><div data-cf-estudios></div>', avisos:() => '<div id="avisosLocal"></div>', chats, equipo, ignorados:d.ignoradosHtml, negocio };
     cuerpo.innerHTML = SECCIONES.map(([id, titulo]) => bloque(id, titulo, partes[id]())).join('') + '<p class="cf-aviso" data-cf-nada hidden>Ningún ajuste coincide.</p>';
+    createClaveClaude({ esc, llama, avisa, confirma }).monta(raiz.querySelector('[data-cf-clave]'));
     createIaConectada({ esc, llama, avisa, confirma }).monta(raiz.querySelector('[data-cf-ia]'));
     estudios.monta(raiz.querySelector('[data-cf-estudios]'));
     d.pintaAvisos();
