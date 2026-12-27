@@ -1,7 +1,7 @@
 // Configuración: filas, y solo ajustes que el servidor guarda y aplica. Los valores del negocio van por
 // «crmAjustes»; el modo del bot por «crmBot»; los límites de WhatsApp Web por «bridgeLimits».
 import { createIaConectada } from './ia-conectada-view.mjs?v=579';
-import { createEstudios } from './estudios-view.mjs?v=582';
+import { createEstudios } from './estudios-view.mjs?v=583';
 
 const SECCIONES = Object.freeze([
   ['atencion', 'Bot y horario'], ['automatico', 'Automatizaciones'], ['ia', 'IA conectada'], ['avisos', 'Avisos y sonidos'], ['chats', 'Chats y envíos'],

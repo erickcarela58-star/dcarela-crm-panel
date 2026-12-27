@@ -21,6 +21,10 @@ test('las del teléfono del chat salen primero', () => {
 test('sin el acuse de la Caja no se afirma que la cotización ya está allá', async () => {
   const { estadoEnCaja } = await import('../cotiza-caja.mjs');
   for (const estado of ['borrador', 'enviada', 'aprobada']) { assert.match(estadoEnCaja({ estado }), /no ha confirmado/); assert.doesNotMatch(estadoEnCaja({ estado }), /en la Caja/); }
+  for (const acuseCaja of [null, {}, { recibidaEn:'no es fecha' }]) assert.match(estadoEnCaja({ estado:'aprobada', acuseCaja }), /no ha confirmado/);
+  const acuseCaja = { recibidaEn:'2026-12-26T06:48:00.000Z' };
+  assert.match(estadoEnCaja({ estado:'aprobada', acuseCaja }), /^la Caja la recibió · 26 dic.*2:48/); assert.equal(estadoEnCaja({ estado:'cancelada', acuseCaja }), '');
+  assert.equal(estadoEnCaja({ estado:'convertida', acuseCaja }), 'ya facturada');
   assert.equal(estadoEnCaja({ estado:'convertida' }), 'ya facturada');assert.equal(estadoEnCaja({ estado:'cancelada' }), '');
   for (const f of ['index.html', 'v2.html']) assert.doesNotMatch(await (await import('node:fs/promises')).readFile(new URL('../' + f, import.meta.url), 'utf8'), /Ya está en la Caja/);
 });

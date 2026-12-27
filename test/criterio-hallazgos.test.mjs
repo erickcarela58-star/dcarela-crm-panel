@@ -101,7 +101,7 @@ test('al agendar se dice quién avisa de verdad: el panel, el sistema en unos mi
   assert.match(nota({ ...oficial, source:'whatsapp_qr', last_customer_reply_at:hace(90) }), /al guardar/);
   for (const c of [{ ...oficial, last_customer_reply_at:hace(30) }]) { assert.match(nota(c), /avisa solo por WhatsApp Web en unos minutos/); assert.doesNotMatch(nota(c, { firme:false }), /en unos minutos/); assert.match(nota(c, { firme:false }), /tentativa/); assert.match(nota(c, { editando:true }), /^Si cambia la fecha/); }
   for (const f of [{}, { firme:false }, { editando:true }]) assert.match(nota({ ...oficial, last_customer_reply_at:'' }, f), /nunca le ha escrito[\s\S]*Llámele/);
-  assert.match(nota({ ...oficial, source:'whatsapp_qr' }), /nunca le ha escrito[\s\S]*Llámele/);
+  assert.match(nota({ ...oficial, source:'whatsapp_qr' }), /No consta que le haya escrito[\s\S]*puede que no le llegue/);
   for (const c of [null, oficial, { ...oficial, wa_phone:'' }, { ...oficial, do_not_contact:true }, { ...oficial, reminders_opt_in:false }, { ...oficial, ignored_at:hace(1) }, { ...oficial, source:'instagram' }]) assert.doesNotMatch(nota(c), /en unos minutos|al guardar/);
 });
 test('los textos de la reserva tratan de usted y el servidor los reconoce como aviso de esa cita', () => {

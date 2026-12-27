@@ -9,7 +9,7 @@ export const REDES = [
   { id: 'facebook_muro', red: 'facebook', nombre: 'Facebook', como: 'Publicación' },
   { id: 'tiktok', red: 'tiktok', nombre: 'TikTok', como: '' },
 ];
-const COMO = { pendiente: 'en cola', procesando: 'preparando', enviando: 'publicando', publicada: 'publicada', fallo: 'no salió', revisar: 'sin confirmar' };
+const COMO = { pendiente: 'en cola', retenida: 'esperando el permiso del cliente', procesando: 'preparando', enviando: 'publicando', publicada: 'publicada', fallo: 'no salió', revisar: 'sin confirmar' };
 // Lo que se lee debajo de un Estado ya publicado.
 /* ---- Fotos del chat que se pueden publicar ---- */
 // Solo las que enviamos nosotros. La línea 5644 no distingue al bot, así que también se miran el nombre y el texto: un combo, un flyer o un recibo no es una foto de sesión.
@@ -35,7 +35,7 @@ export function avisoDePersona(chat, fichas = []) {
 
 export const textoDeRedes = redes => (redes || []).map(r => {
   const x = REDES.find(y => y.id === r.red);
-  return x ? x.nombre + ' (' + x.como.toLowerCase() + '): ' + (COMO[r.estado] || r.estado) + (r.error && ['fallo', 'revisar'].includes(r.estado) ? '. ' + r.error : '') : '';
+  return x ? x.nombre + ' (' + x.como.toLowerCase() + '): ' + (COMO[r.estado] || r.estado) + (r.error && ['fallo', 'revisar', 'retenida'].includes(r.estado) ? '. ' + r.error : '') : '';
 }).filter(Boolean);
 
 // Por qué una casilla no se puede marcar. Vacío = se puede.
@@ -50,6 +50,21 @@ export function motivoDeRed(x, { redes, piezas }) {
   return '';
 }
 
+/* ---- Programar ---- */
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const ANTES_MS = 10 * 60000, DESPUES_MS = 30 * 86400000;   // lo que admite el servidor
+// República Dominicana: UTC-4 todo el año.
+const local = ms => new Date(ms - 4 * 3600000).toISOString();
+const doce = h => { const [a, m] = h.split(':').map(Number); return (a % 12 || 12) + ':' + String(m).padStart(2, '0') + (a < 12 ? ' a. m.' : ' p. m.'); };
+export function cuandoRD(iso) {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '';
+  const t = local(ms), d = new Date(t);
+  return DIAS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' de ' + MESES[d.getUTCMonth()] + ' a las ' + doce(t.slice(11, 16));
+}
+const HORAS = Array.from({ length: 96 }, (_, i) => String(Math.floor(i / 4)).padStart(2, '0') + ':' + String(i % 4 * 15).padStart(2, '0'));
+
 const CLAVE = 'dcarela-estado-redes';
 const ICO = {
   instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><path d="M17.3 6.7h.01"/>',
@@ -60,11 +75,27 @@ const ICO = {
 };
 const svg = n => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICO[n] + '</svg>';
 
-export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, problemaVideo, encola, paleta, fuentes }) {
-  let S = null, entrada = null;
+export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, problemaVideo, encola, permiso, paleta, fuentes,
+  programable = async () => false, confirma = async () => false, ahora = () => Date.now() }) {
+  let S = null, entrada = null, pendiente = null;
   const raiz = () => S && document.querySelector('.ep[data-ep="' + S.id + '"]');
   const guardadas = () => { try { return JSON.parse(localStorage.getItem(CLAVE)) || []; } catch { return []; } };
   const puestas = () => REDES.filter(x => S.marcadas.has(x.id) && !motivoDeRed(x, S)).map(x => x.id);
+
+  function pintaCuando() {
+    const c = raiz()?.querySelector('.ep-cuando'); if (!c) return;
+    const programar = S.modo === 'programar';
+    if (!S.puede) {
+      c.innerHTML = !programar ? '' : '<p class="ep-nota" role="status">' + (S.puede === null ? 'Comprobando si se puede programar…'
+        : 'El servidor no permite programar ahora. Para publicar al momento, cierre y abra «Publicar».') + '</p>';
+      return;
+    }
+    const opcion = (v, t) => '<label><input type="radio" name="ep-cuando" data-ep-cuando="' + v + '"' + (S.modo === v ? ' checked' : '') + '> ' + t + '</label>';
+    c.innerHTML = '<fieldset><legend>¿Cuándo sale?</legend>' + opcion('ahora', 'Ahora') + opcion('programar', 'Programar') + '</fieldset>'
+      + (programar ? '<div class="ep-fecha"><label>Día<input type="date" data-ep-dia value="' + esc(S.dia) + '" min="' + local(ahora()).slice(0, 10) + '" max="' + local(ahora() + DESPUES_MS).slice(0, 10) + '"></label>'
+        + '<label>Hora<select data-ep-hora>' + HORAS.map(h => '<option value="' + h + '"' + (h === S.hora ? ' selected' : '') + '>' + doce(h) + '</option>').join('') + '</select></label></div>'
+        + '<p class="ep-nota">Hora de República Dominicana.' + (S.piezas.length > 1 ? ' Las ' + S.piezas.length + ' se programan a la misma hora. Cada una sale como un Estado aparte.' : '') + '</p>' : '');
+  }
 
   const limpia = () => { for (const p of S?.piezas || []) URL.revokeObjectURL(p.url); S = null; };
 
@@ -84,11 +115,12 @@ export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, prob
       + '<span><b>' + esc(nombre) + (como ? ' · ' + esc(como) : '') + '</b>' + (motivo ? '<small>' + esc(motivo) + '</small>' : '') + '</span>'
       + '<input type="checkbox" ' + attr + (marca ? ' checked' : '') + (motivo ? ' disabled' : '') + '></label>';
     r.querySelector('.ep-redes').innerHTML = '<label class="ep-red">' + svg('whatsapp') + '<span><b>WhatsApp · Estado</b><small>'
-      + (S.error ? esc(S.error) : n == null ? 'Contando contactos…' : n.toLocaleString('en-US') + (n === 1 ? ' contacto' : ' contactos') + (S.conteo.listo ? '' : ' · sale al reconectar WhatsApp')) + '</small></span><input type="checkbox" checked disabled></label>'
+      + (S.error ? esc(S.error) : n == null ? 'Contando contactos…' : n.toLocaleString('en-US') + (n === 1 ? ' contacto' : ' contactos') + (S.conteo.listo ? '' : S.modo === 'programar' ? ' · WhatsApp debe estar conectado a esa hora' : ' · sale al reconectar WhatsApp')) + '</small></span><input type="checkbox" checked disabled></label>'
       + (S.tipo === 'foto' ? REDES.filter(x => x.red !== 'tiktok' || S.redes?.tiktok?.lista).map(x => { const m = motivoDeRed(x, S); return fila(x.red, x.nombre, x.como, !m && S.marcadas.has(x.id), m, 'data-ep-red="' + x.id + '"'); }).join('') : '');
     const total = 1 + (S.tipo === 'foto' ? puestas().length : 0), b = r.parentElement.querySelector('[data-ep-publica]');
-    b.disabled = S.ocupado || !n || Boolean(S.error);
-    b.textContent = S.ocupado ? 'Preparando…' : total > 1 ? 'Publicar en ' + total + ' sitios' : 'Publicar';
+    const programar = S.modo === 'programar';
+    b.disabled = S.ocupado || !n || Boolean(S.error) || (programar && !S.puede);
+    b.textContent = S.ocupado ? 'Preparando…' : programar ? 'Programar' : total > 1 ? 'Publicar en ' + total + ' sitios' : 'Publicar';
   }
   function pintaTexto() {
     const t = raiz()?.querySelector('.ep-lienzo'); if (!t) return;
@@ -119,7 +151,7 @@ export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, prob
           + '<button type="button" class="btn-linea" data-ep-fuente>' + svg('letra') + 'Cambiar letra</button></div>'
         : '<div class="ep-minis"></div><textarea class="ep-pie" rows="3" maxlength="700" placeholder="Escribe un texto (opcional)" aria-label="Texto que acompaña"></textarea>'
           + '<p class="ep-nota">En las historias de Instagram y Facebook el texto no se ve.</p>')
-      + '<div class="ep-redes"></div></div></div>'
+      + '<div class="ep-cuando"></div><div class="ep-redes"></div></div></div>'
       + '<div class="mpatas"><button class="btn-linea" data-cerrar>Cancelar</button><button class="btn-solido" data-ep-publica>Publicar</button></div>');
     const caja = (m?.querySelector ? m : document.getElementById('modal')).querySelector('.caja'); caja.classList.add('ep-caja');
     // Sobre el contenido y no sobre la caja: la caja se reutiliza en otras ventanas y acumularía escuchas.
@@ -128,8 +160,10 @@ export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, prob
       const t = caja.querySelector('textarea'); t.value = datos.texto || '';
       pintaTexto(); t.focus();
     } else pintaMedio();
-    pintaRedes();
+    pintaCuando(); pintaRedes();
     void cuenta(S);
+    const s = S;
+    void Promise.resolve(programable()).catch(() => false).then(si => { if (S !== s) return; s.puede = si === true; pintaCuando(); pintaRedes(); });
   }
   function alPulsar(ev) {
     const b = ev.target.closest('button'); if (!b || !S || S.ocupado) return;
@@ -137,7 +171,7 @@ export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, prob
     if (b.dataset.epQuita) {
       const [p] = S.piezas.splice(Number(b.dataset.epQuita), 1); URL.revokeObjectURL(p.url);
       if (!S.piezas.length) return cierraModal();
-      pintaMedio(); return pintaRedes();
+      pintaMedio(); pintaCuando(); return pintaRedes();
     }
     if ('epElige' in b.dataset) return elige();
     if (b.dataset.epColor) { S.color = Number(b.dataset.epColor); return pintaTexto(); }
@@ -145,7 +179,13 @@ export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, prob
     if ('epPublica' in b.dataset) void publica();
   }
   function alMarcar(ev) {
-    const id = ev.target.dataset?.epRed; if (!id || !S) return;
+    const d = ev.target.dataset || {};
+    if (!S) return;
+    // Al repintar se pierde el control que tenía el foco: se le devuelve.
+    if (d.epCuando) { S.modo = d.epCuando; pintaCuando(); raiz()?.querySelector('[data-ep-cuando="' + S.modo + '"]')?.focus(); return pintaRedes(); }
+    if ('epDia' in d) { S.dia = ev.target.value; return; }
+    if ('epHora' in d) { S.hora = ev.target.value; return; }
+    const id = d.epRed; if (!id) return;
     if (ev.target.checked) S.marcadas.add(id); else S.marcadas.delete(id);
     try { localStorage.setItem(CLAVE, JSON.stringify([...S.marcadas])); } catch { /* sin memoria entre visitas */ }
     pintaRedes();
@@ -157,7 +197,16 @@ export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, prob
     else s.error = r.error || 'No se pudo contar';
     pintaRedes();
   }
-  const nuevo = tipo => { limpia(); S = { id: crypto.randomUUID(), tipo, piezas: [], sel: 0, color: 0, fuente: 0, conteo: null, redes: null, error: '', ocupado: false, marcadas: new Set(guardadas()) }; return S; };
+  const nuevo = (tipo, cuando) => {
+    limpia();
+    // Hoy: el cuarto de hora que viene, con media hora de margen. Otro día: a las 9 de la mañana.
+    const hoy = local(ahora()).slice(0, 10), pronto = local(Math.ceil((ahora() + 30 * 60000) / 900000) * 900000);
+    // Casi a medianoche «lo que viene» ya es mañana: el día de hoy no vale.
+    const dia = cuando?.dia > hoy ? cuando.dia : pronto.slice(0, 10), hora = cuando?.dia > hoy ? '09:00' : pronto.slice(11, 16);
+    S = { id: crypto.randomUUID(), tipo, piezas: [], sel: 0, color: 0, fuente: 0, conteo: null, redes: null, error: '', ocupado: false, marcadas: new Set(guardadas()),
+      puede: null, modo: cuando?.programar ? 'programar' : 'ahora', dia, hora };
+    return S;
+  };
 
   // El campo de archivos vive siempre en la página: creado al vuelo, Edge perdía la primera selección.
   function elige() {
@@ -167,10 +216,10 @@ export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, prob
         const elegidos = [...entrada.files]; entrada.value = '';
         if (!elegidos.length) return;
         const yaAbierta = Boolean(raiz()) && document.getElementById('modal')?.classList.contains('on') && S.tipo === 'foto';
-        if (!yaAbierta) nuevo('foto');
+        if (!yaAbierta) nuevo('foto', pendiente);
         await suma(elegidos);
         if (!S?.piezas.length) return;
-        if (yaAbierta) { pintaMedio(); pintaRedes(); } else abre('foto');
+        if (yaAbierta) { pintaMedio(); pintaCuando(); pintaRedes(); } else abre('foto');
       };
       document.body.append(entrada);
     }
@@ -181,11 +230,36 @@ export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, prob
     const s = S, r = raiz(); if (!s || s.ocupado || !r) return;
     const texto = r.querySelector('textarea').value.trim();
     if (s.tipo === 'texto' && !texto) return avisa('Falta el texto', 'Escriba algo para publicar.');
+    let publicarAt = '';
+    if (s.modo === 'programar') {
+      if (!s.puede) return;
+      const ms = Date.parse(s.dia + 'T' + s.hora + ':00-04:00'), falta = ms - ahora();
+      if (!(falta >= ANTES_MS && falta <= DESPUES_MS)) return avisa('Elija otro día u otra hora', 'Se puede programar entre 10 minutos y 30 días desde ahora.');
+      publicarAt = new Date(ms).toISOString();
+    }
     s.ocupado = true; pintaRedes();
     try {
+      // Las fotos de un chat se vuelven a comprobar al publicar: el permiso pudo cambiar con la ventana abierta.
+      const chats = [...new Set((s.tipo === 'foto' ? s.piezas : []).map(p => p.origen?.permiso_conversacion).filter(Boolean))];
+      for (const chat of chats) {
+        if (await permiso(chat)) continue;
+        s.ocupado = false; if (S === s) pintaRedes();
+        return;
+      }
+      // Cancelar y abrir otro cuadro no es seguir en esta ventana.
+      const sigueAqui = () => S === s && r.isConnected && document.getElementById('modal')?.classList.contains('on');
+      if (chats.length && !sigueAqui()) { s.ocupado = false; return; }
+      if (publicarAt) {
+        const otras = REDES.filter(x => puestas().includes(x.id)).map(x => x.nombre);
+        const si = await confirma('¿Programar ' + (s.piezas.length > 1 ? 'estas ' + s.piezas.length + ' publicaciones' : 'esta publicación') + ' para el ' + cuandoRD(publicarAt)
+          + '? Sale a todos los contactos (' + s.conteo.conteo.todos.total.toLocaleString('en-US') + ')' + (otras.length ? ' y en ' + otras.join(', ') : '') + '.');
+        if (!si || !sigueAqui()) { s.ocupado = false; if (S === s) pintaRedes(); return; }
+      }
       const redes = s.tipo === 'foto' ? puestas() : [], piezas = s.tipo === 'foto' ? s.piezas : [null], grupo = crypto.randomUUID();
       await encola(piezas.map((p, i) => ({ id: crypto.randomUUID(), created_at: new Date(Date.now() + i).toISOString(), kind: p ? p.video ? 'video' : 'image' : 'text',
-        blob: p?.blob || null, text: texto, audience: { audience: 'todos' }, ...(redes.length ? { redes, grupo: { id: grupo, n: piezas.length, i } } : {}),
+        blob: p?.blob || null, ...p?.origen, text: texto,
+        // Dentro de «audience» viaja al servidor aunque lo mande una pestaña con el código anterior.
+        audience: { audience: 'todos', ...(publicarAt && { publicar_at: publicarAt }) }, ...(publicarAt && { publicar_at: publicarAt }), ...(redes.length ? { redes, grupo: { id: grupo, n: piezas.length, i } } : {}),
         audience_label: 'Todos los contactos', number: s.conteo.linea, total: s.conteo.conteo.todos.total, color: paleta[s.color], font: s.fuente })));
       if (S === s) { cierraModal(); limpia(); }
     } catch (e) {
@@ -195,11 +269,14 @@ export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, prob
   }
 
   return {
-    foto(blobs) {
+    /** `origen`: de qué chat y de qué mensajes salieron, en el mismo orden que las fotos. Viaja hasta el servidor. */
+    foto(blobs, origen, cuando) {
+      pendiente = cuando || null;
       if (!blobs?.length) return elige();
-      nuevo('foto'); S.piezas = blobs.slice(0, MAX_PIEZAS).map(b => ({ blob: b, url: URL.createObjectURL(b), video: /^video\//.test(b.type) }));
+      nuevo('foto', cuando); S.piezas = blobs.slice(0, MAX_PIEZAS).map((b, i) => ({ blob: b, url: URL.createObjectURL(b), video: /^video\//.test(b.type),
+        ...(origen && { origen: { permiso_conversacion: origen.conversacion, permiso_mensaje: origen.mensajes[i] } }) }));
       abre('foto');
     },
-    texto(texto = '') { nuevo('texto'); abre('texto', { texto }); },
+    texto(texto = '', cuando) { nuevo('texto', cuando); abre('texto', { texto }); },
   };
 }

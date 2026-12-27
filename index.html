@@ -15,8 +15,11 @@
 <link rel="stylesheet" href="./bot-view.css?v=579">
 <link rel="stylesheet" href="./sesiones-trabajo-view.css?v=579">
 <link rel="stylesheet" href="./cola-view.css?v=572">
-<link rel="stylesheet" href="./avisos-view.css?v=569">
+<link rel="stylesheet" href="./avisos-view.css?v=583">
 <link rel="stylesheet" href="./publicaciones-view.css?v=573">
+<link rel="stylesheet" href="./caja-ficha.css?v=583">
+<link rel="stylesheet" href="./permiso-fotos.css?v=583">
+<link rel="stylesheet" href="./estados-calendario.css?v=583">
 <link rel="apple-touch-icon" href="./icono-192.png">
 <meta name="theme-color" content="#4a86e8">
 <meta name="mobile-web-app-capable" content="yes">
@@ -30,7 +33,7 @@
 <script src="./editor2-v4-core.js"></script>
 <script src="./editor2-v4.js" defer></script>
 <script src="./editor2-tools.js" defer></script>
-<script src="./estados-cola.js?v=548"></script>
+<script src="./estados-cola.js?v=583"></script>
 <script src="./crm-diagnostics.js?v=510"></script>
 <script src="./crm-config.js?v=564"></script>
 <script src="./firebase-config.js"></script>
@@ -929,18 +932,21 @@ a.ayuda{color:var(--enlace)}
 .stg-card{min-width:0;cursor:pointer;display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut)}
 .stg-card:focus-visible{outline:0}.stg-card:focus-visible .stg-media{box-shadow:var(--foco)}
 .stg-media{position:relative;aspect-ratio:4/5;margin-bottom:6px;border-radius:8px;background:var(--stg-color,#128c7e);display:grid;place-items:center;overflow:hidden}
-.stg-media img{width:100%;height:100%;object-fit:cover;display:block}
+.stg-media img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block}
+/* Mientras llega la foto buena, difuminada; si no hay ninguna, la vieja a su tamaño y sobre fondo neutro (nunca estirada). */
+.stg-media img.stg-borrosa{filter:blur(8px);transform:scale(1.08)}.stg-media img.stg-chica{width:auto;height:auto;max-width:56%;max-height:56%;object-fit:scale-down;border-radius:6px;filter:blur(.6px)}.stg-media:has(img.stg-chica){background:var(--st-fondo)}
+.stg-det-img.stg-borrosa{filter:blur(8px)}.stg-det-img.stg-chica{object-fit:scale-down;filter:blur(.6px)}
 .stg-texto{padding:14px 16px;color:#fff;font-size:15px;font-weight:600;line-height:1.3;text-align:center;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 .stg-sinmini{display:grid;justify-items:center;gap:6px;color:rgba(255,255,255,.9)}.stg-sinmini svg{width:28px;height:28px}.stg-sinmini small{font-size:12px}
 .stg-tipo{position:absolute;top:8px;right:8px;color:#fff;filter:drop-shadow(0 0 2px rgba(0,0,0,.7));line-height:0}
-.stg-titulo{font-size:14px;font-weight:600;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stg-titulo{font-size:14px;font-weight:600;color:var(--fg);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .stg-como.mal{color:var(--bad)}.stg-como.espera{color:var(--warn)}
 .stg-acciones{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .stg-vacio{margin:auto;max-width:380px;text-align:center;color:var(--mut);font-size:14px;line-height:1.5}
 .stg-vacio b{display:block;margin-bottom:4px;color:var(--fg);font-size:16px;font-weight:600}
 @media (max-width:900px){.stg-acc [data-stmodo]{display:inline-flex}.st-menu [data-stmodo]{display:flex}#vista-estados.stg-on>.st-lista,#vista-estados:not(.stg-on)>.stg{display:none}}
 .stg-det{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:16px;align-items:start}
-.stg-det-img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:8px;background:var(--st-fondo)}
+.stg-det-img{width:100%;aspect-ratio:9/16;object-fit:contain;border-radius:8px;background:var(--st-fondo)}
 .stg-det-texto{display:grid;place-items:center;padding:14px;background:var(--stg-color);color:#fff;font-weight:700;text-align:center}
 .stg-det-datos{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:14px}
 .stg-det-datos dt{color:var(--mut)}.stg-det-datos dd{margin:0;font-weight:600}
@@ -991,6 +997,11 @@ a.ayuda{color:var(--enlace)}
 .st-anillo{position:relative;width:50px;height:50px;flex:0 0 auto;display:block}
 .st-anillo .aro{position:absolute;inset:0;width:50px;height:50px;transform:rotate(-90deg)}
 .st-anillo .av{position:absolute;top:5px;left:5px;width:40px;height:40px;font-size:13px}
+.st-anillo img.av{object-fit:cover;object-position:50% 20%}
+.ep-cuando:empty{display:none}.ep-cuando fieldset{display:flex;gap:16px;margin:0;padding:0;border:0;font-size:14px}.ep-cuando legend{margin-bottom:6px;font-size:13px;color:var(--mut)}.ep-cuando label{display:flex;gap:6px;align-items:center}
+.ep-fecha{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.ep-fecha label{flex:1 1 130px;flex-direction:column;align-items:stretch;font-size:13px;color:var(--mut)}.ep-fecha input,.ep-fecha select{min-height:40px;padding:6px 8px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);color:var(--fg);font:inherit}
+.ep-cuando .ep-nota{margin:8px 0 0}
+.st-sinfoto{margin:auto;padding:24px;text-align:center;font-size:14px}
 .st-mas{position:absolute;right:0;bottom:0;width:19px;height:19px;border-radius:50%;background:var(--st-verde);
   color:#fff;border:2px solid var(--panel);display:grid;place-items:center;font-size:15px;line-height:1;font-weight:600}
 .st-texto{min-width:0;flex:1;display:block}
@@ -1716,6 +1727,11 @@ button.cita{width:100%;border-top:0;border-right:0;border-bottom:0;text-align:le
 /* Un evento de Google no abre ninguna conversacion: no se puede pinchar y se dice con el
    cursor, no solo con el color. */
 .agcita.aggoogle{border-left:3px solid #1a73e8;cursor:default}
+.agfalta{margin-bottom:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:10px 12px}
+.agfalta-fila{display:block;width:100%;margin-top:6px;padding:8px 10px;text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer}
+.agfalta-fila small{display:block;color:var(--mut)}
+.agfalta-fila.hoy{border-color:var(--bad);border-left-width:4px;background:rgba(178,26,26,.08)}
+.agcanal.salida.destacada{border:2px solid var(--bad);background:rgba(178,26,26,.08)}
 .chip.gcal{background:rgba(26,115,232,.12);color:#1a73e8}
 .agestado{font-size:12px;color:var(--mut)}
 .agh{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;flex:0 0 auto;min-width:42px}
@@ -3953,7 +3969,7 @@ input[type="checkbox"],input[type="radio"]{accent-color:var(--accent)}
 </style>
 <link rel="stylesheet" href="./crm-copy-view.css?v=513">
 <link rel="stylesheet" href="./crm-rediseno.css?v=572">
-<link rel="stylesheet" href="./crm-chat.css?v=567">
+<link rel="stylesheet" href="./crm-chat.css?v=583">
 <link rel="stylesheet" href="./config-view.css?v=582">
 <link rel="stylesheet" href="./factura-envio.css?v=554">
 <link rel="stylesheet" href="./agenda-horas.css?v=576">
@@ -4055,16 +4071,16 @@ import { installVersionUpdater } from './crm-version.mjs?v=513';
 import { createBotView } from './bot-view.mjs?v=579';
 import { citaEnPalabras, llevaFechaDeSistema, variablesMasivas } from './plantilla-variables.mjs?v=564';
 import { createColaView } from './cola-view.mjs?v=572';
-import { noEntregado, queHacer, motivoNoEntregado, pieNoEntregado, sinEntregarDe, marcaSinEntregar, ultimoSinEntregar, textoSinEntregar, porReenviar, venceAcuse, avisoDeCitaHtml, salidasHtml } from './no-entregado.mjs?v=566';
-import { creaBuscador, creaFiltroDeBusqueda, pintaResultados, chatsDe } from './busqueda-chats.mjs?v=582';
+import { noEntregado, esRechazo, queHacer, motivoNoEntregado, pieNoEntregado, sinEntregarDe, marcaSinEntregar, ultimoSinEntregar, textoSinEntregar, porReenviar, venceAcuse, avisoDeCitaHtml, salidasHtml, faltaAvisar, listaFaltaHtml } from './no-entregado.mjs?v=583';
+import { creaBuscador, creaFiltroDeBusqueda, pintaResultados, chatsDe } from './busqueda-chats.mjs?v=583';
 import { creaEnvios, pieEnvio, globoDeEnvio, citaParaEnvio } from './envios-web.mjs?v=567';
 import { sinCopias } from './copias-hd.mjs?v=576';
 import { creaPendientes, esAnterior, pieReaccion, textoReintento, MOTIVOS_SERVIDOR } from './reintentos-chat.mjs?v=567';
-import { createConfigView } from './config-view.mjs?v=582';
-import { createAvisosView } from './avisos-view.mjs?v=569';
+import { createConfigView } from './config-view.mjs?v=583';
+import { createAvisosView } from './avisos-view.mjs?v=583';
 import { createPublicacionesView } from './publicaciones-view.mjs?v=573';
 import { creaPuenteRedes } from './redes-app-puente.mjs?v=573';
-import { chipPago, sumaSinReserva, notaSinReserva } from './agenda-pagos.mjs?v=578';
+import { chipPago, sumaSinReserva, notaSinReserva, conConteo, listaSinConfirmar } from './agenda-pagos.mjs?v=583';
 import { creaSelectorHoras, choquesPorFicha, chipChoque, avisoChoques } from './agenda-horas-view.mjs?v=565';
 import { createFacturaEnvio, sinSoporte } from './factura-envio.mjs?v=575';
 import { createClienteContacto, nuevoPedido } from './cliente-contacto.mjs?v=554';
@@ -4076,16 +4092,19 @@ import { actualizaLista, olvidaLista, mismasFilas, memoriaReciente, juntaAvisos,
 import { createAnuncioDelChat, mensajeDelAnuncio } from './anuncio-chat.mjs?v=513';
 import { createCombosChat, creaFlyers, textoDeVarios } from './combos-chat.mjs?v=574';
 import { creaMiniaturas } from './contenido-minis.mjs?v=524';
-import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja, PRECIO_VIGENTE, sigueViva, textoParaLaCaja, tieneGemela } from './cotiza-caja.mjs?v=574';
+import { createCotizacionesDeCaja, estadoEnCaja, falloCaja, lasDeLaFila, lineasParaCaja, motivoSinCaja, pedidoParaCaja, PRECIO_VIGENTE, sigueViva, textoParaLaCaja, tieneGemela } from './cotiza-caja.mjs?v=583';
 import { creaCanales } from './canales-view.mjs?v=529';
-import { creaPublicador, MAX_PIEZAS, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePersona } from './estados-publica.mjs?v=562';
+import { creaPublicador, cuandoRD, MAX_PIEZAS, textoDeRedes, esFotoPublicable, enAltaCalidad, avisoDePersona } from './estados-publica.mjs?v=583';
 import { creaAtajos } from './atajos-respuesta.mjs?v=562';
 import { creaSesiones, dudoso, SIN_CONFIRMAR } from './sesiones-redes-view.mjs?v=578';
 import { creaAsistente } from './editor-asistente.mjs?v=570';
 import { creaPlantillas, estadoMeta } from './plantillas-view.mjs?v=562';
 import { comoQuedo, pendientesDelBuzon } from './buzon-view.mjs?v=561';
 import { createAsistente } from './asistente-view.mjs?v=579';
-import { leeEntrega, pasoDelChat, preguntaDe, nombrePaso, sesionesPorCerrar, entregaVencida, desconocePasos, esPasoConfirmado, textoSaldo } from './sesion-pasos-view.mjs?v=553';
+import { leeEntrega, pasoDelChat, preguntaDe, nombrePaso, sesionesPorCerrar, entregaVencida, desconocePasos, esPasoConfirmado, textoSaldo } from './sesion-pasos-view.mjs?v=583';
+import { creaCajaFicha, creaVentasSueltas } from './caja-ficha.mjs?v=583';
+import { creaPermisoFotos } from './permiso-fotos-view.mjs?v=583';
+import { creaCalendarioEstados } from './estados-calendario.mjs?v=583';
 import { createDiagnosticsView } from './crm-diagnostics-view.mjs?v=513';
 import { enviaAdjuntoWeb, resumenDeEnvios, TOPES_WEB_MB } from './envio-web-medios.js?v=542';
 
@@ -4673,7 +4692,10 @@ const LLAMADAS_LENTAS = new Set(['assistantPlan', 'assistantChat']);
 const LECTURA_MS = 25000, LECTURAS_CON_TOPE = new Set(['contenidoLista']);
 const LECTURAS_EMPLEADO = new Set(['sesiones', 'sesion', 'sesion_ficha', 'sesiones_fotos']);
 const esLecturaConTope = c => LECTURAS_CON_TOPE.has(c.action) || c.action === 'contenidoGrupos' && c.operation === 'list'
-  || c.action === 'crmEmpleado' && LECTURAS_EMPLEADO.has(c.operation);
+  || c.action === 'crmEmpleado' && LECTURAS_EMPLEADO.has(c.operation)
+  || c.action === 'clienteCaja' && ['ficha', 'sueltas'].includes(c.operation)
+  || c.action === 'permisoFotos' && ['lee', 'lista', 'volantes'].includes(c.operation)
+  || c.action === 'estadosPlan' && c.operation === 'lista';
 function senalDeLlamada(cuerpo, propia){
   const ms = LLAMADAS_LENTAS.has(cuerpo.action) ? 90000
     : ['send','sendText','bridgeQueue','subirTrozo','upload','send_media'].includes(cuerpo.action) ? 180000 : esLecturaConTope(cuerpo) ? LECTURA_MS : 0;
@@ -4927,7 +4949,7 @@ function dibujaConversaciones(s){
     avisaMensajesNuevos();
     vigilaLlamadas();
 }
-const CAMPOS_CRM_WEB = ['id','seguimiento_auto','ultimo_dir','ultimo_quien','ultimo_entrega','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_soft','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','anuncio_id','anuncio_clid','anuncio_titular','anuncio_categoria','anuncio_visto_en','bot_datos','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad','caja_cliente_nombre','caja_cita','caja_posible_duplicado','caja_sucursal','sucursal','entrega'];
+const CAMPOS_CRM_WEB = ['id','seguimiento_auto','ultimo_dir','ultimo_quien','ultimo_entrega','channel','source','business_id','business_number','wa_phone','wa_chat_jid','wa_lid_only','contact_id','contact_name','display_name','customer_name','contact_alias','profile_picture_url','avatar_url','photo_url','last_message_at','last_message_preview','last_inbound_preview','last_customer_reply_at','last_human_reply_at','unread','unread_count','unread_human_count','mode','bot_paused','bot_pause_reason','lifecycle_stage','lead_status','priority','reservation_status','scheduled_at','tentative_date','follow_up_at','interested_category','interested_service','selected_combo_id','selected_combo_name','selected_combo_price','session_status','attended_at','web_reserva_at','next_step_suggested','reserva_canal','makeup_selection','makeup_price','last_intent','conversation_summary','pos_client_id','pos_client_nombre','assigned_to','budget_range','reminders_opt_in','all_messages_opt_out_at','do_not_contact','followups_opt_in','marketing_opt_in','human_handoff_required','human_handoff_soft','human_handoff_requested_at','human_handoff_reason','human_handoff_latest','ignored_at','ignored_kind','anuncio_id','anuncio_clid','anuncio_titular','anuncio_categoria','anuncio_visto_en','bot_datos','proactive_blocked_at','muted_until','pinned','pinned_at','labels','etiquetas','merged_into','last_call_at','last_call_status','last_outbound_at','last_inbound_at','first_seen_at','status','atendido_at','cola_omitida_at','profile_pic_url','profile_pic_media_id','profile_pic_status','profile_pic_calidad','caja_cliente_nombre','caja_cita','caja_posible_duplicado','caja_sucursal','sucursal','entrega','reserva_avisada'];
 let rosterCrmWeb = null;
 const FUENTES_WHATSAPP_CRM = ['whatsapp_qr','whatsapp_cloud','whatsapp'];
 const CAMPOS_PENDIENTES_CRM = ['unread','unread_count','last_message_at','last_message_preview',
@@ -5370,7 +5392,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaHabilitada('conversations')) escuchaConversaciones();
   if (escuchaMsgId && sel) abreEscuchaMensajes(escuchaMsgId, false);
 });
-const VERSION_CARGADA = '2026-12-24-crm-v582-estudios-marketing';
+const VERSION_CARGADA = '2026-12-26-crm-v583-permiso-fotos-ficha-caja';
 const vigilaVersion = installVersionUpdater({button:$('version'), loaded:VERSION_CARGADA});
 
 function marcaEstado(_ok, texto){
@@ -5853,7 +5875,8 @@ const montaBot = createBotView({ irA: id => ve(id), abreEditor: (pieza, alGuarda
     ve('conversations');
     abre(chat);
   } });
-const montaAvisos = createAvisosView({ esc, llama, avisa, hueco, abreChat: id => abreConversacionAgenda(id), ir: id => ve(id) });
+const montaAvisos = createAvisosView({ esc, llama, avisa, hueco, abreChat: id => abreConversacionAgenda(id), ir: id => ve(id),
+  permisos: { hay: () => PERMISO_FOTOS.hayLista(), cuenta: () => PERMISO_FOTOS.cuentaLista(), carga: forzar => PERMISO_FOTOS.cargaLista(forzar), pinta: () => PERMISO_FOTOS.pintaLista() } });
 const puenteRedes = creaPuenteRedes({ llama, puede: () => ROL_ACTUAL === 'admin' && NEGOCIO === NEGOCIO_PRINCIPAL, alCambiar: () => montaPublicaciones.refresca() });
 const montaPublicaciones = createPublicacionesView({ esc, llama, avisa, hueco, cuadro: cuadroAqui, confirma: confirmaAqui, enApp: () => puenteRedes.enApp, abreApp: red => puenteRedes.abre(red), redesApp: () => puenteRedes.redes(),
   visible: () => !document.hidden && vistaActual === 'publicaciones' });
@@ -6124,13 +6147,22 @@ function stFilaMia(){
   const mios = stMios();
   const propios = STG.publicados || ST.mios;
   // También cuenta el que sigue saliendo por lotes: su primer lote ya está «enviado», pero falta gente.
-  const pendientes = propios.filter(f => ['pending','sending'].includes(f.status) || (f.automatico === true && Number(f.pendientes) > 0)).map(f => f.id);
-  for (const j of STQ.jobs) if (j.phase !== 'failed') pendientes.push(j.server_id || j.id);
+  const sinHora = f => !(Date.parse(f.publicar_at) > Date.now());   // lo programado no está «enviando»
+  const pendientes = propios.filter(f => sinHora(f) && (['pending','sending'].includes(f.status) || (f.automatico === true && Number(f.pendientes) > 0))).map(f => f.id);
+  for (const j of STQ.jobs) if (j.phase !== 'failed' && sinHora(j)) pendientes.push(j.server_id || j.id);
+  const subiendo = STQ.jobs.some(j => j.phase !== 'failed' && j.phase !== 'accepted' && !sinHora(j));
   const enCola = new Set(pendientes).size;
   const falloReciente = propios.some(f => ['failed','expired'].includes(f.status) && stVencePublicacion(f.created_at) > Date.now())
     || STQ.jobs.some(j => j.phase === 'failed');
-  if (enCola) return '<button class="st-fila" data-stmio="cola"><span class="st-anillo">' + stAvatarPropio()
+  // La última foto publicada; sin ninguna, las iniciales de siempre.
+  const ultima = [...mios].reverse().find(p => p.mini_id || p.kind === 'image' && (p.foto_id || p.media_id || p.media_thumb));
+  const id = ultima ? ultima.mini_id || ultima.foto_id || ultima.media_id || '' : '';
+  const src = id ? MEDIOS.get(id) || '' : ultima?.media_thumb || '';
+  const avatar = src ? '<img class="av" alt="" src="' + esc(src) + '">' : id ? stAvatarPropio().replace('class="av"', 'class="av" data-avatar="' + esc(id) + '"') : stAvatarPropio();
+  if (enCola) return '<button class="st-fila" data-stmio="cola"><span class="st-anillo">' + avatar
     + '<span class="st-mas">◷</span></span><span class="st-texto"><b>Mi estado</b><i>Enviando estado · ' + enCola + (enCola === 1 ? ' pendiente' : ' pendientes') + '</i></span></button>';
+  if (subiendo) return '<button class="st-fila" data-stmio="cola"><span class="st-anillo">' + avatar
+    + '<span class="st-mas">◷</span></span><span class="st-texto"><b>Mi estado</b><i>Subiendo para programar</i></span></button>';
   if (!mios.length && falloReciente) return '<button class="st-fila" data-stmio="cola"><span class="st-anillo">' + stAvatarPropio()
     + '<span class="st-mas">!</span></span><span class="st-texto"><b>Mi estado</b><i>Revisar envíos</i></span></button>';
   if (!mios.length) {
@@ -6139,7 +6171,7 @@ function stFilaMia(){
       + '<i>Haz clic para añadir una actualización de estado</i></span></button>';
   }
   return '<button class="st-fila" data-stmio="ver"><span class="st-anillo">' + stAro(mios.map(() => true))
-    + stAvatarPropio() + '</span><span class="st-texto"><b>Mi estado</b>'
+    + avatar + '</span><span class="st-texto"><b>Mi estado</b>'
     + '<i>' + esc(stCuando(mios[mios.length - 1].sent_at)) + '</i></span></button>';
 }
 
@@ -6362,8 +6394,8 @@ function stqFila(j){
   }
   return { id: j.server_id || 'local_' + j.id, local_request_id: j.id, local: !j.server_id,
     kind: j.kind, body: j.text, created_at: j.created_at, status: j.phase === 'failed' ? 'failed' : j.server_status || 'pending',
-    modo: j.audience_label, total:j.total || 0, media_thumb: mini, error: j.error || '',
-    queue_stage: j.phase === 'uploading' ? j.progress || 'Preparando archivo…' : j.phase === 'waiting' ? 'Esperando para enviar · reintento automático' : 'En cola' };
+    modo: j.audience_label, total:j.total || 0, media_thumb: mini, error: j.error || '', ...(j.publicar_at && { publicar_at: j.publicar_at }),
+    queue_stage: j.phase === 'uploading' ? j.progress || 'Preparando archivo…' : j.phase === 'waiting' ? 'Esperando para ' + (j.publicar_at ? 'programar' : 'enviar') + ' · reintento automático' : 'En cola' };
 }
 function stqFilas(){ return STQ.jobs.map(stqFila); }
 async function stqInicia(){
@@ -6376,7 +6408,7 @@ async function stqInicia(){
     store: DcarelaEstadosCola.almacen(NEGOCIO + ':' + uid), vigente,
     bloqueo: fn => navigator.locks ? navigator.locks.request('estados:' + NEGOCIO + ':' + uid, { ifAvailable: true }, lock => lock ? fn() : undefined) : fn(),
     preparar: (j, progreso) => stqPrepara(j, progreso, vigente),
-    publicar: cuerpo => vigente() ? llama(cuerpo) : Promise.resolve({ ok:false, abortado:true }),
+    publicar: cuerpo => vigente() ? stqPublica(cuerpo) : Promise.resolve({ ok:false, abortado:true }),
     consultar: ids => llama({ action:'statusQueue', ids }),
     cambio: jobs => {
       if (!vigente()) return;
@@ -6390,6 +6422,7 @@ async function stqInicia(){
       if (!vigente()) return;
       STG.publicados ||= [];
       stgFusiona([{ ...stqFila(job), ...fila, local:false, queue_stage:'' }]);
+      if (fila.publicar_at) { void CALENDARIO_ESTADOS.refresca(); void stgCargaProgramados(); }
     },
   });
   STQ.cola = cola;
@@ -6397,9 +6430,28 @@ async function stqInicia(){
   void cola.run().catch(() => {}); void cola.sync().catch(() => {});
   return cola;
 }
+// Programar a mano (statusPost con publicar_at) solo si el servidor dice que sabe: uno anterior lo publicaría al momento.
+async function programacionEstados(){
+  const hoy = stgDia(Date.now());
+  return llama({ action:'estadosPlan', operation:'lista', desde:hoy, hasta:hoy });
+}
+async function stqPublica(cuerpo){
+  if (!cuerpo.publicar_at) return llama(cuerpo);
+  const s = await programacionEstados();
+  if (!s.ok && s.code !== 'migration_in_progress') return s;   // con un corte la cola espera; con otro rechazo queda «No salió»
+  if (s.programar !== true) return { ok:false, error:'El servidor no permite programar ahora. No se publicó.' };
+  const r = await llama(cuerpo);
+  if (r.ok && r.data?.id) {
+    if (r.data.publicar_at) avisa('Programado', 'Sale el ' + cuandoRD(r.data.publicar_at) + ' a ' + Number(r.data.destinatarios || r.data.total || 0).toLocaleString('en-US') + ' contactos. Ya puede cerrar el panel.');
+    else avisa('El servidor no confirmó la programación', 'Revise «Mis estados»: puede haber salido ya.');
+  }
+  return r;
+}
 async function stqPrepara(j, progreso, vigente){
   const cuerpo = { action:'statusPost', text:j.text, dias:180, ...j.audience, request_id:j.id, expected_number:j.number,
-    ...(j.redes?.length ? { redes:j.redes, grupo:j.grupo } : {}) };
+    ...(j.redes?.length ? { redes:j.redes, grupo:j.grupo } : {}),
+    // De qué chat y mensaje sale la foto: el servidor lo usa para frenar si el cliente no dio permiso.
+    ...(j.permiso_conversacion && { permiso_conversacion:j.permiso_conversacion, permiso_mensaje:j.permiso_mensaje }) };
   if (j.kind === 'text') return { ok:true, cuerpo:{ ...cuerpo, color:j.color, font:j.font } };
   progreso('Preparando archivo…');
   let archivo, mini = '';
@@ -6424,7 +6476,7 @@ async function stqTick(){
   try {
     void cola.run().catch(() => {}); await cola.sync();
     if (!cola.snapshot().length && vistaActual === 'estados' && !document.hidden) {
-      const ids = (STG.publicados || []).filter(f => ['pending','sending'].includes(f.status)).map(f => f.id).filter(id => !id.startsWith('local_')).slice(0,50);
+      const ids = (STG.publicados || []).filter(f => ['pending','sending'].includes(f.status) && !(Date.parse(f.publicar_at) > Date.now())).map(f => f.id).filter(id => !id.startsWith('local_')).slice(0,50);
       if (ids.length) { const r = await llama({ action:'statusQueue', ids }); if (r.ok) stgFusiona(r.data || []); }
     }
   } catch (_) { /* La cola conserva el archivo y vuelve a comprobar en el siguiente turno. */ }
@@ -6453,11 +6505,24 @@ function stgCambiaModo(modo){
 }
 // Fecha local de RD (UTC-4, sin horario de verano) en AAAA-MM-DD.
 function stgDia(ms){ return new Date(ms - 4 * 3600000).toISOString().slice(0, 10); }
+// Lo programado a mano no entra en statusList hasta su hora: se toma del calendario. Sin respuesta queda lo último leído.
+async function stgCargaProgramados(){
+  if (NEGOCIO !== NEGOCIO_PRINCIPAL) return;
+  const uid = auth.currentUser?.uid;
+  const r = await llama({ action:'estadosPlan', operation:'lista', desde: stgDia(Date.now()), hasta: stgDia(Date.now() + 30 * 86400000) });
+  if (!r.ok || auth.currentUser?.uid !== uid) return;
+  // Lo que dejó la cola al programar lo sustituye el calendario: puede haberse quitado.
+  if (STG.publicados) STG.publicados = STG.publicados.filter(f => !(Date.parse(f.publicar_at) > Date.now()));
+  STG.programados = (r.items || []).filter(i => i.origen === 'manual' && ['programado', 'retenido'].includes(i.estado)).map(i => ({ id:i.id, body:i.texto || '', status:'pending',
+    kind: i.tipo || (i.foto_id ? 'image' : i.texto ? 'texto' : 'video'), publicar_at:i.at, foto_id:i.foto_id || '', mini_id:i.mini_id || '', retenido: i.estado === 'retenido' ? i.motivo || 'Sin permiso.' : '' }));
+  stgPinta();
+}
 async function stgCarga(forzar){
   if (ROL_ACTUAL === 'admin') void SESIONES_REDES.carga(forzar);
   if (STG.cargando) return;
   if (!forzar && STG.publicados && Date.now() - STG.leidoEn < 60000) return stgPinta();
   STG.cargando = true; stgPinta();
+  void stgCargaProgramados();
   const pub = await llama({ action:'statusList', limite: 200, vistas: true });
   STG.cargando = false; STG.leidoEn = Date.now();
   STG.error = pub.ok ? '' : (pub.error || 'No se pudieron leer tus estados.');
@@ -6473,7 +6538,7 @@ function stgFusiona(filas){
   for (const f of filas || []) {
     const ya = porId.get(f.id);
     if (ya && (ya.status === 'published' && f.status !== 'published' || ['sent','failed','expired'].includes(ya.status) && ['pending','sending'].includes(f.status))) continue;
-    if (ya) Object.assign(ya, { ...f, vistas: ya.vistas });
+    if (ya) Object.assign(ya, { ...f, vistas: ya.vistas, foto_id: f.foto_id || ya.foto_id, mini_id: f.mini_id || ya.mini_id });
     else STG.publicados.unshift({ ...f, vistas: null });
   }
   stgPinta();
@@ -6482,13 +6547,14 @@ function stgElementos(){
   const ahora = Date.now();
   const existentes = STG.publicados || [];
   const locales = typeof stqFilas === 'function' ? stqFilas().filter(f => !existentes.some(e => e.id === f.id)) : [];
-  const vigentes = [...existentes, ...locales].filter(f => {
+  const programados = (STG.programados || []).filter(p => Date.parse(p.publicar_at) > ahora && ![...existentes, ...locales].some(f => f.id === p.id));
+  const vigentes = [...existentes, ...programados, ...locales].filter(f => {
     if (f.deleted_at || f.delete_requested_at || ST.borrados.has(f.wamid)) return false;
-    if (f.local || ['pending','sending'].includes(f.status)) return true;
+    if (f.local || ['pending','sending'].includes(f.status) || Date.parse(f.publicar_at) > ahora) return true;
     return stVencePublicacion(['sent','published'].includes(f.status) ? f.sent_at : f.created_at) > ahora;
   });
   return vigentes.map(f => {
-    const t = Date.parse(f.sent_at || f.created_at || '') || 0;
+    const t = Date.parse(f.sent_at || f.created_at || f.publicar_at || '') || 0;
     const lineas = String(f.body || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
     const desdeTelefono = f.origen === 'telefono';
     // v374 · Fase 4: «Enviado» solo dice que WhatsApp aceptó la orden; pasa a «Visto» con una vista real
@@ -6497,21 +6563,29 @@ function stgElementos(){
     // 23/11/2026: un estado para toda la cartera sale en lotes. Mientras falte gente no se rotula
     // «Enviado» ni «Visto»: se dice cuántos van y cuántos faltan.
     const faltan = desdeTelefono ? 0 : Number(f.pendientes) || 0, destinatarios = Number(f.destinatarios) || 0;
-    const avance = faltan && destinatarios ? { falta: faltan, automatico: f.automatico === true,
-      texto: f.automatico === true ? 'Enviando por lotes · ' + (Number(f.enviados) || 0) + ' de ' + destinatarios
+    // Con lo que queda por retomar (resto_total) la cadena está parada, aunque la fila venga marcada como automática.
+    const avance = faltan && destinatarios ? { falta: faltan, automatico: f.automatico === true && !(Number(f.resto_total) > 0),
+      texto: f.automatico === true && !(Number(f.resto_total) > 0) ? 'Enviando por lotes · ' + (Number(f.enviados) || 0) + ' de ' + destinatarios
         : 'Faltan ' + faltan + ' de ' + destinatarios + ' por enviar' } : null;
     if (avance?.automatico && !(Number(f.enviados) > 0)) avance.texto = 'En fila · sale solo a ' + destinatarios.toLocaleString('en-US');
     const anillo = ['failed', 'expired'].includes(f.status) ? 'mal' : ['pending', 'sending'].includes(f.status) ? 'espera'
       : avance ? (avance.automatico ? 'espera' : 'mal') : visto || desdeTelefono ? 'visto' : 'sinver';
-    return { clave: f.id, fuente: desdeTelefono ? 'telefono' : 'crm', fila: f, t, anillo,
-      tipo: f.kind === 'video' ? 'video' : f.kind === 'image' ? 'foto' : f.kind === 'audio' ? 'audio' : 'texto', thumb: f.media_thumb || '', foto: f.kind === 'image' ? f.media_id || '' : '', color: f.color || '#128c7e',
-      titulo: lineas[0] || (f.kind === 'video' ? 'Video' : f.kind === 'image' ? 'Foto' : f.kind === 'audio' ? 'Nota de voz' : 'Estado de texto'), texto: f.body || '',
-      chip: desdeTelefono ? ['Publicado desde WhatsApp', 'ok']
+    // foto_id es la foto que salió y mini_id su miniatura buena; con un servidor anterior queda media_id.
+    const foto = f.kind === 'image' ? f.foto_id || f.media_id || '' : '', categoria = String(f.categoria || '');
+    const sinTexto = f.kind === 'video' ? 'Video' : f.kind === 'image' ? 'Foto' : f.kind === 'audio' ? 'Nota de voz' : 'Estado de texto';
+    // Lo que publicó solo el planificador. En los lotes del CRM, «automatico» quiere decir que siguen saliendo (ver avance).
+    const solo = f.automatico === true && !faltan && !['pending', 'sending', 'failed', 'expired', 'cancelled'].includes(f.status);
+    // Programado a mano y todavía sin salir: no está «enviando».
+    const programado = Date.parse(f.publicar_at) > ahora && !['sending', 'sent', 'published', 'failed', 'expired', 'cancelled'].includes(f.status);
+    return { clave: f.id, fuente: desdeTelefono ? 'telefono' : 'crm', solo, programado, fila: f, t, anillo: programado ? 'espera' : anillo,
+      tipo: f.kind === 'video' ? 'video' : f.kind === 'image' ? 'foto' : f.kind === 'audio' ? 'audio' : 'texto', thumb: f.media_thumb || '', foto, mini: f.mini_id || foto, color: f.color || '#128c7e',
+      titulo: lineas[0] || sinTexto + (categoria && f.kind !== 'text' ? ' · ' + categoria.charAt(0).toUpperCase() + categoria.slice(1) : ''), texto: f.body || '',
+      chip: f.retenido ? ['Retenido: ' + f.retenido, 'mal'] : programado ? [f.local ? 'Subiendo para programar…' : 'Programado para el ' + cuandoRD(f.publicar_at), 'espera'] : solo ? ['Publicado solo', 'ok'] : desdeTelefono ? ['Publicado desde WhatsApp', 'ok']
         : avance && ['sent', 'published'].includes(f.status) ? [avance.texto, avance.automatico ? 'espera' : 'mal']
         : visto ? [nVistas ? 'Visto por ' + nVistas : 'Visto', 'ok']
         : (STG_ESTADO[f.status] || [f.status || 'Sin estado', 'espera']),
       avance,
-      aud: desdeTelefono ? 'Audiencia elegida en WhatsApp' : (ES_ETIQUETAS[f.modo] || String(f.modo || '').replace(/^familia:/, 'Familia ') || 'Contactos'),
+      aud: solo && desdeTelefono ? 'La de WhatsApp' : desdeTelefono ? 'Audiencia elegida en WhatsApp' : (ES_ETIQUETAS[f.modo] || String(f.modo || '').replace(/^familia:/, 'Familia ') || 'Contactos'),
       vistas: f.vistas };
   });
 }
@@ -6531,31 +6605,52 @@ function stgHace(t){
 function stgRedes(redes){
   if (!redes?.length) return '';
   const de = estados => [...new Set(redes.filter(r => estados.includes(r.estado)).map(r => r.red.startsWith('instagram') ? 'Instagram' : 'Facebook'))].join(' y ');
-  const bien = de(['publicada']), mal = de(['fallo', 'revisar']), va = de(['pendiente', 'procesando', 'enviando']);
-  return (bien ? '<span>También en ' + bien + '</span>' : '') + (va ? '<span>Publicando en ' + va + '</span>' : '') + (mal ? '<span class="stg-como mal">Revisar ' + mal + '</span>' : '');
+  const bien = de(['publicada']), mal = de(['fallo', 'revisar']), va = de(['pendiente', 'procesando', 'enviando']), espera = de(['retenida']);
+  return (bien ? '<span>También en ' + bien + '</span>' : '') + (va ? '<span>Publicando en ' + va + '</span>' : '') + (espera ? '<span>Espera permiso: ' + espera + '</span>' : '') + (mal ? '<span class="stg-como mal">Revisar ' + mal + '</span>' : '');
 }
-// La miniatura guardada pesa unos 2 KB y se ve borrosa: en cuanto la tarjeta está a la vista se pide la foto que salió de verdad.
-// Lo publicado desde el teléfono no deja esa foto y se queda con su miniatura.
-let OBS_ESTADOS = null;
+// La miniatura guardada pesa unos 2 KB y se ve borrosa: en cuanto la tarjeta está a la vista se pide la buena.
+// Lo que no tiene ninguna se enseña pequeño, sin estirarlo.
+let OBS_ESTADOS = null, stgEnCurso = 0;
+const STG_COLA = [];
 async function stgFotoNitida(img){
   const url = await urlDeMedio(img.dataset.stgfoto).catch(() => '');
-  if (url && img.isConnected) { img.src = url; img.removeAttribute('data-stgfoto'); }
+  if (!img.isConnected) return;
+  img.removeAttribute('data-stgfoto');
+  img.classList.remove('stg-borrosa');
+  if (url) { img.src = url; img.classList.remove('stg-chica'); }
+  else img.classList.add('stg-chica');
+}
+// Pocas a la vez: cada una es una foto entera que baja el teléfono.
+function stgPideNitida(img){ STG_COLA.push(img); stgBombea(); }
+function stgBombea(){
+  while (stgEnCurso < 4 && STG_COLA.length) {
+    const img = STG_COLA.shift();
+    if (!img.isConnected || !img.dataset.stgfoto) continue;
+    stgEnCurso++;
+    stgFotoNitida(img).finally(() => { stgEnCurso--; stgBombea(); });
+  }
 }
 function stgFotosNitidas(caja){
   const faltan = [...caja.querySelectorAll('[data-stgfoto]')];
-  if (!('IntersectionObserver' in window)) return void faltan.slice(0, 12).forEach(stgFotoNitida);
+  if (!('IntersectionObserver' in window)) return void faltan.slice(0, 12).forEach(stgPideNitida);
   OBS_ESTADOS ||= new IntersectionObserver(vistas => {
-    for (const v of vistas) if (v.isIntersecting) { OBS_ESTADOS.unobserve(v.target); void stgFotoNitida(v.target); }
+    for (const v of vistas) if (v.isIntersecting) { OBS_ESTADOS.unobserve(v.target); stgPideNitida(v.target); }
   }, { rootMargin: '150px' });
   OBS_ESTADOS.disconnect();
   faltan.forEach(img => OBS_ESTADOS.observe(img));
 }
-function stgImg(e, clase = ''){
-  const lista = e.foto && MEDIOS.get(e.foto);
-  return '<img' + (clase ? ' class="' + clase + '"' : '') + ' src="' + esc(lista || e.thumb) + '" alt=""' + (e.foto && !lista ? ' data-stgfoto="' + esc(e.foto) + '"' : '') + '>';
+// Se pidió y no llegó: no se vuelve a pedir hasta que toque reintentar.
+function stgSinFoto(id){ return MEDIOS.has(id) && !MEDIOS.get(id) && !medioReintentable(id); }
+function stgImg(e, clase = '', id = e.mini){
+  const lista = (id && MEDIOS.get(id)) || '', falta = !!id && !lista && !stgSinFoto(id);
+  const src = lista || (e.mini && MEDIOS.get(e.mini)) || e.thumb;
+  // Lo que aún está en la cola trae el archivo original: ya es nítido.
+  const nitida = !!lista || String(e.thumb).startsWith('blob:');
+  const clases = [clase, nitida ? '' : falta ? 'stg-borrosa' : 'stg-chica'].filter(Boolean).join(' ');
+  return '<img' + (clases ? ' class="' + clases + '"' : '') + (src ? ' src="' + esc(src) + '"' : '') + ' alt=""' + (falta ? ' data-stgfoto="' + esc(id) + '"' : '') + '>';
 }
 function stgTarjeta(e){
-  const media = e.thumb ? stgImg(e)
+  const media = e.thumb || (e.mini && !stgSinFoto(e.mini)) ? stgImg(e)
     : e.tipo === 'texto' ? '<span class="stg-texto">' + esc(e.texto || e.titulo) + '</span>'
     : '<span class="stg-sinmini">' + (STG_ICO[e.tipo] || STG_ICO.foto) + '<small>' + (e.tipo === 'audio' ? 'Nota de voz' : 'Sin miniatura') + '</small></span>';
   const f = e.fila, fallo = f.delete_error ? 'No se pudo eliminar: ' + f.delete_error : e.anillo === 'mal' ? f.error : '';
@@ -6565,7 +6660,7 @@ function stgTarjeta(e){
     +   (e.tipo === 'video' || e.tipo === 'audio' ? '<span class="stg-tipo">' + STG_ICO[e.tipo] + '</span>' : '') + '</div>'
     + (e.tipo === 'texto' ? '' : '<b class="stg-titulo">' + esc(e.titulo) + '</b>')
     + '<span class="stg-como ' + esc(fallo ? 'mal' : e.chip[1]) + '">' + esc(e.chip[0]) + '</span>'
-    + '<span>' + esc(stgHace(e.t)) + (vistas && !/^Visto por/.test(e.chip[0]) ? ' · ' + vistas.toLocaleString('en-US') + (vistas === 1 ? ' vista' : ' vistas') : '') + '</span>'
+    + '<span>' + (!e.programado ? esc(stgHace(e.t)) : f.created_at ? 'Creado: ' + esc(stgHace(Date.parse(f.created_at))) : '') + (vistas && !/^Visto por/.test(e.chip[0]) ? ' · ' + vistas.toLocaleString('en-US') + (vistas === 1 ? ' vista' : ' vistas') : '') + '</span>'
     + (f.queue_stage && e.anillo === 'espera' ? '<span>' + esc(f.queue_stage) + '</span>' : '')
     + (fallo ? '<span class="stg-como mal">' + esc(fallo) + '</span>' : '')
     + stgRedes(f.redes)
@@ -6578,8 +6673,11 @@ const SESIONES_REDES = creaSesiones({ llama, consulta: llamaInterna, avisa, cuad
 function stgPinta(){
   const g = $('stGaleria'); if (!g || vistaActual !== 'estados') return;
   const lista = stgElementos().sort((a, b) => b.t - a.t);
+  // Las imágenes que no cambian se conservan: así no parpadean al volver a pintar.
+  const antes = new Map([...g.querySelectorAll('.stg-media img')].map(i => [i.closest('[data-stgver]').dataset.stgver + ' ' + i.getAttribute('src'), i]));
   g.innerHTML = '<header class="stg-cab"><h2>Mis estados</h2>'
     + '<div class="stg-acc"><button type="button" class="btn-linea" data-stmodo="contactos">Ver los de mis contactos</button>'
+    + (NEGOCIO === NEGOCIO_PRINCIPAL ? '<button type="button" class="btn-linea stg-btn-cal" data-stgcal>' + STG_ICO.cal + ' Calendario</button>' : '')
     + '<button type="button" class="btn-linea" data-stnuevo="texto">Escribir texto</button>'
     + '<button type="button" class="btn-solido" data-stnuevo="foto">Publicar foto o video</button></div></header>'
     + (STG.error ? '<p class="aviso" role="alert">' + esc(STG.error) + '</p>' : '')
@@ -6588,21 +6686,26 @@ function stgPinta(){
       : STG.cargando ? '<p class="stg-vacio">Cargando tus estados…</p>'
       : STG.error ? '<p class="stg-vacio"><button type="button" class="btn-linea" data-stgrelee>Volver a intentar</button></p>'
       : '<p class="stg-vacio"><b>No tienes estados activos</b>Cada estado dura 24 horas. Aquí verás a cuántos contactos llegó y quién lo vio.</p>');
+  for (const img of g.querySelectorAll('.stg-media img')) {
+    const vieja = antes.get(img.closest('[data-stgver]').dataset.stgver + ' ' + img.getAttribute('src'));
+    if (vieja && vieja.getAttribute('class') === img.getAttribute('class') && vieja.getAttribute('data-stgfoto') === img.getAttribute('data-stgfoto')) img.replaceWith(vieja);
+  }
   stgFotosNitidas(g);
 }
 // El detalle de un estado: lo que se sabe de verdad (enviado ≠ visto) y, si quedó cola o falló, qué hacer.
 function stgDetalle(clave){
   const e = stgElementos().find(x => x.clave === clave); if (!e) return;
   const f = e.fila; const hora = v => v ? esCuando(v) : '—';
-  const media = e.thumb ? stgImg(e, 'stg-det-img') : e.tipo === 'texto'
+  const media = e.thumb || e.mini ? stgImg(e, 'stg-det-img', e.foto || e.mini) : e.tipo === 'texto'
     ? '<div class="stg-det-img stg-det-texto" style="--stg-color:' + esc(e.color) + '">' + esc(e.texto) + '</div>' : '';
   // Con varios lotes: a cuántos les llegó ya, de cuántos, y cómo va cada lote.
   const lotes = Array.isArray(f.lotes) && f.lotes.length > 1 ? f.lotes : null;
   const LOTE_COMO = { sent:'enviado', published:'enviado', pending:'en cola', sending:'saliendo', failed:'no salió', expired:'caducó' };
-  const contactos = e.fuente === 'telefono' ? 'no informados por WhatsApp'
+  const contactos = e.programado && !f.total ? 'los que haya al salir' : e.fuente === 'telefono' ? 'no informados por WhatsApp'
     : Number(f.destinatarios) > Number(f.total || 0) ? (f.total || 0) + ' de ' + f.destinatarios : String(f.total || 0);
-  const datos = [['Estado', e.chip[0]], ['Origen', e.fuente === 'telefono' ? 'WhatsApp / teléfono' : 'CRM'], ['Audiencia', e.aud], ['Contactos', contactos],
+  const datos = [['Estado', e.chip[0]], ['Origen', e.solo ? 'Planificador (salió solo)' : e.fuente === 'telefono' ? 'WhatsApp / teléfono' : 'CRM'], ['Audiencia', e.aud], ['Contactos', contactos],
       ...(lotes ? [['Lotes', lotes.map(l => l.total + ' ' + (LOTE_COMO[l.status] || l.status || '')).join(' · ')]] : []),
+      ...(e.programado ? [['Sale', cuandoRD(f.publicar_at)]] : []),
       ['Vistas', e.vistas == null ? 'sin contar todavía' : String(e.vistas)],
       ...(f.redes?.length ? [['Otras redes', textoDeRedes(f.redes).join(' · ')]] : []),
       ['Creado', hora(f.created_at)], ['Enviado', hora(f.sent_at)], ['Primera vista', hora(f.confirmed_at)]];
@@ -6615,11 +6718,11 @@ function stgDetalle(clave){
       + 'cuando WhatsApp confirma el anterior. No hace falta hacer nada.</p>' : '')
     + (f.resto_total ? '<p class="bajada">Quedan <b>' + Number(f.resto_total) + '</b> contactos sin enviar de este estado.</p>' : '') + '</div></div>'
     + '<div class="mpatas"><button class="btn-linea" data-cerrar>Cerrar</button>'
-    + (['sent', 'published'].includes(f.status) && f.wamid && (f.media_thumb || f.media_store === 'bajo_demanda' || f.kind === 'text') ? '<button class="btn-solido" id="stgVerEstado">Ver estado</button>' : '')
+    + (['sent', 'published'].includes(f.status) && f.wamid && (f.media_thumb || f.foto_id || f.media_store === 'bajo_demanda' || f.kind === 'text') ? '<button class="btn-solido" id="stgVerEstado">Ver estado</button>' : '')
     + (f.resto_total && !['pending', 'sending'].includes(f.status) ? '<button class="btn-solido" id="stgResto">Publicar los ' + Number(f.resto_total) + ' que faltan</button>' : '')
     + '</div>');
   $('modal').querySelectorAll('[data-cerrar]').forEach(b => { b.onclick = cierraModal; });
-  $('modal').querySelectorAll('[data-stgfoto]').forEach(stgFotoNitida);
+  $('modal').querySelectorAll('[data-stgfoto]').forEach(stgPideNitida);
   if ($('stgVerEstado')) $('stgVerEstado').onclick = () => {
     cierraModal();
     if (!(stVencePublicacion(f.sent_at) > Date.now())) return avisa('Este estado caducó.');
@@ -6638,6 +6741,7 @@ function stgEventos(g){
   g.addEventListener('click', ev => {
     const sr = ev.target.closest('[data-sr]');
     if (sr) return SESIONES_REDES.clic(sr);
+    if (ev.target.closest('[data-stgcal]')) return void stgAbreCalendario();
     if (ev.target.closest('[data-stgrelee]')) return void stgCarga(true);
     const retry = ev.target.closest('[data-stqretry]'); if (retry) return void STQ.cola?.retry(retry.dataset.stqretry).catch(e => avisa('No se pudo reintentar', e.message));
     const quitar = ev.target.closest('[data-stqquitar]'); if (quitar) return void STQ.cola?.remove(quitar.dataset.stqquitar).catch(e => avisa('No se pudo quitar', e.message));
@@ -6647,6 +6751,31 @@ function stgEventos(g){
     const card = ev.target.closest('[data-stgver]');
     if (card === ev.target && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); stgDetalle(card.dataset.stgver); }
   });
+}
+// ---- Calendario de lo programado (estados-calendario.mjs) ----
+const CALENDARIO_ESTADOS = creaCalendarioEstados({ llama, esc, avisa, confirma: confirmaAqui, abreModal, cierraModal, urlDeMedio: id => urlDeMedio(id),
+  suelta: stgSueltaFoto, jefe: () => ['owner', 'admin'].includes(ROL_ACTUAL),
+  volver: () => { stgCierraCalendario(); stgPinta(); void stgCargaProgramados(); $('stGaleria').querySelector('[data-stgcal]')?.focus(); },
+  irPlanificador: vistaHabilitada('contenido') ? stgAbrePlanificador : null,
+  // El servidor recuperado todavía no deja subir para otro día: sin esto el «+» llevaría a un aviso.
+  programar: !CRM_WEB_RECUPERADO && vistaHabilitada('contenido') ? f => { CONT.fechaSube = f; CONT.tab = 'subir'; ve('contenido'); } : null,
+  publicar: (tipo, cuando) => tipo === 'texto' ? PUBLICADOR.texto('', cuando) : PUBLICADOR.foto(undefined, undefined, cuando) });
+function stgAbreCalendario(){
+  $('vista-estados').classList.add('stg-cal');
+  void CALENDARIO_ESTADOS.abre($('stCalendario'));
+}
+function stgCierraCalendario(){ CALENDARIO_ESTADOS.cierra(); $('vista-estados')?.classList.remove('stg-cal'); }
+// Al irse a otra vista se cierra: suelta sus fotos y al volver se lee de nuevo.
+window.addEventListener('dcarela-vista', () => { if (vistaActual !== 'estados') stgCierraCalendario(); });
+function stgAbrePlanificador(dia){
+  CONT.tab = 'calendario'; CONT.mes = dia.slice(0, 7); CONT.mesItems = null; ve('contenido'); void cargaDiaContenido(dia);
+}
+// Las fotos se comparten con el chat y la galería: solo se suelta la que nadie más está usando.
+function stgSueltaFoto(id){
+  const url = MEDIOS.get(id); if (!url) return;
+  if ([...document.querySelectorAll('img[src^="blob:"],video[src^="blob:"]')].some(x => x.getAttribute('src') === url)) return;
+  if ([...(STG.publicados || []), ...(STG.programados || []), ...ST.mios].some(f => [f.media_id, f.foto_id, f.mini_id].includes(id))) return;
+  URL.revokeObjectURL(url); MEDIOS.delete(id);
 }
 function montaEstados(){
   escuchaEstados();
@@ -6671,7 +6800,7 @@ function montaEstados(){
     +     '<button data-stmodo="galeria">' + ST_ICO.foto + 'Mis estados</button>'
     +     '<button data-stpuntos="agenda">' + ST_ICO.lapiz + 'Agenda de contactos</button></div>'
     + '</div></div>'
-    + '<div class="st-scroll" id="stScroll"></div></div><section class="stg" id="stGaleria" aria-label="Mis estados"></section>'
+    + '<div class="st-scroll" id="stScroll"></div></div><section class="stg" id="stGaleria" aria-label="Mis estados"></section><section class="ec" id="stCalendario" aria-label="Calendario de publicaciones"></section>'
     );
   const menus = () => { $('stMenuNuevo').hidden = true; $('stMenuPuntos').hidden = true; $('stMas').setAttribute('aria-expanded','false'); };
   const abreNuevo = () => { const m = $('stMenuNuevo'); const abrir = m.hidden; menus(); m.hidden = !abrir; $('stMas').setAttribute('aria-expanded', String(abrir)); };
@@ -6882,6 +7011,16 @@ function stCierraVisor(silencioso){
   if (!silencioso) pintaEstados();
 }
 
+// Sin archivo, el indicador de carga no se queda: se quita el difuminado o se dice que no cargó.
+function stSinCarga(){
+  const img = $('stMedio'); if (img) return img.classList.remove('cargando');
+  const escena = $('stEscena');
+  if (escena.querySelector('.cargando')) escena.innerHTML = '<p class="st-sinfoto" role="status">No se pudo cargar la foto.</p>';
+}
+// Un pedido que no contesta a tiempo cuenta como fallido.
+function stAntesDe(pedido, ms){
+  return new Promise(ok => { const t = setTimeout(() => ok(''), ms); const fin = u => { clearTimeout(t); ok(u); }; pedido.then(fin, () => fin('')); });
+}
 function stMuestra(){
   const v = ST.visor, e = stActual();
   if (!v || !e) return stCierraVisor();
@@ -6915,20 +7054,22 @@ function stMuestra(){
     escena.innerHTML = '<div class="st-txt" style="background:' + fondo + ';color:' + letra
       + ';font-family:' + (ST_FUENTES[Number(e.font) || 0] || ST_FUENTES[0]) + '">' + esc(texto) + '</div>';
     stArranca(Math.min(12000, ST_DURACION_MS + texto.length * 30));
-  } else if (mio && e.media_store !== 'bajo_demanda') {
+  } else if (mio && ((e.kind === 'image' && e.foto_id) || e.media_store !== 'bajo_demanda')) {
     // Lo tuyo se publicó desde aquí. 11/11/2026: si el servidor da el archivo que salió (media_id), se ve ESE,
     // completo; mientras llega, la miniatura borrosa a tamaño de pantalla. Antes solo había miniatura (~2 KB):
     // el dueño veía sus estados diminutos o en blanco.
-    escena.innerHTML = e.media_thumb ? stImgVisor(e.media_thumb) : (e.media_id ? '<span class="cargando"></span>' : '');
+    const grande = (e.kind === 'image' && e.foto_id) || e.media_id || '';
+    const previa = (e.mini_id && MEDIOS.get(e.mini_id)) || e.media_thumb;
+    escena.innerHTML = previa ? stImgVisor(previa) : (grande ? '<span class="cargando"></span>' : '');
     pie.textContent = texto;
-    if (!e.media_id) { const img = $('stMedio'); if (img) img.classList.remove('cargando'); stArranca(ST_DURACION_MS); }
+    if (!grande) { const img = $('stMedio'); if (img) img.classList.remove('cargando'); stArranca(ST_DURACION_MS); }
     else {
-      const pedido = e.id || e.wamid || e.media_id;
-      const espera = setTimeout(() => { if (ST.visor && !v.arrancado) stArranca(ST_DURACION_MS); }, 5000);
-      urlDeMedio(e.media_id).then(url => {
+      const pedido = e.id || e.wamid || grande;
+      const espera = setTimeout(() => { if (ST.visor && stActual() === e && !v.arrancado) stArranca(ST_DURACION_MS); }, 5000);
+      const muestra = url => {
         clearTimeout(espera);
         const actual = stActual();
-        if (!ST.visor || !actual || (actual.id || actual.wamid || actual.media_id) !== pedido) return;
+        if (!ST.visor || !actual || (actual.id || actual.wamid || (actual.kind === 'image' && actual.foto_id) || actual.media_id) !== pedido) return;
         if (url) {
           if (/^video\//.test(String(e.media_mime || '')) || tipo === 'video') {
             const m = document.createElement('video'); m.src = url; m.autoplay = true; m.playsInline = true; m.className = 'st-img';
@@ -6939,8 +7080,13 @@ function stMuestra(){
           }
           const img = $('stMedio');
           if (img) { img.src = url; img.classList.remove('cargando'); } else escena.innerHTML = '<img class="st-img" src="' + esc(url) + '" alt="">';
-        } else { const img = $('stMedio'); if (img) img.classList.remove('cargando'); }
+        } else stSinCarga();
         if (!v.arrancado) stArranca(ST_DURACION_MS);
+      };
+      stAntesDe(urlDeMedio(grande), 20000).then(url => {
+        // La foto guardada no llegó: se pide el archivo al teléfono, como con «Ver».
+        if (!url && e.media_store === 'bajo_demanda' && stActual() === e && ST.visor) return stAntesDe(pideMedioCompleto(e._id), 120000).then(muestra);
+        muestra(url);
       });
     }
   } else {
@@ -6969,9 +7115,9 @@ function stMuestra(){
     // a los 5 s empieza el tiempo igual: nadie espera 9 s mirando una foto borrosa.
     const pedido = e._id;
     const espera = setTimeout(() => { if (stActual()?._id === pedido && !v.arrancado) stArranca(ST_DURACION_MS); }, 5000);
-    pideMedioCompleto(e._id).then(url => {
+    stAntesDe(pideMedioCompleto(e._id), 120000).then(url => {
       clearTimeout(espera);
-      if (!url || stActual()?._id !== pedido || !ST.visor) { if (!url && stActual()?._id === pedido && !v.arrancado) stArranca(ST_DURACION_MS); return; }
+      if (!url || stActual()?._id !== pedido || !ST.visor) { if (!url && stActual()?._id === pedido) { stSinCarga(); if (!v.arrancado) stArranca(ST_DURACION_MS); } return; }
       if (tipo === 'video' || tipo === 'audio') {
         const m = document.createElement(tipo === 'video' ? 'video' : 'audio');
         m.src = url; m.autoplay = true; m.playsInline = true;
@@ -7132,6 +7278,9 @@ async function stProblemaVideo(f){
   return '';
 }
 const PUBLICADOR = creaPublicador({ esc, avisa, abreModal, cierraModal, llama, problemaVideo: stProblemaVideo, paleta: ST_PALETA, fuentes: ST_FUENTES,
+  permiso: id => PERMISO_FOTOS.puedePublicar(id),
+  programable: async () => NEGOCIO === NEGOCIO_PRINCIPAL && (await programacionEstados()).programar === true,
+  confirma: t => confirmaAqui(t, { si:'Programar' }),
   encola: async piezas => {
     const cola = await stqInicia();
     if (!cola) throw Error('No se pudo abrir la cola de estados');
@@ -8422,7 +8571,8 @@ function abre(c){
     +   '<button data-mas="etapa" id="masEtapa">Cambiar etapa</button>'
     +   (CRM_WEB_RECUPERADO ? '' : '<button data-mas="encuesta">Encuesta de satisfacción</button>')
     +   '<button data-mas="recordar">Añadir recordatorio</button>'
-    +   '<button data-mas="contacto">Guardar contacto</button><hr>'
+    +   '<button data-mas="contacto">Guardar contacto</button>'
+    +   '<button data-mas="permiso" id="masPermiso" hidden>Permiso de fotos</button><hr>'
     +   '<button data-mas="anclar" id="masAnclar">Anclar arriba</button>'
     +   '<button data-mas="silenciar" id="masSilenciar">Silenciar…</button>'
     +   '<button data-mas="nolei">Marcar como no leído</button><hr>'
@@ -8430,6 +8580,7 @@ function abre(c){
     +   (CRM_WEB_RECUPERADO || /instagram|facebook|messenger|marketplace/.test(String(c.source || '').toLowerCase()) ? '' : '<button data-mas="transferir" id="btnTransferir">Transferir</button>')
     +   '<button data-mas="cerrar">Cerrar conversación</button></div></div>'
     + '</div>'
+    + PERMISO_FOTOS.hueco(c)
     + '<div class="chat-flujo" id="chatFlujo" aria-label="Sesión y entrega" hidden>'
     +   '<span id="flujoSesion"></span><span class="flujo-acc" id="flujoAcc"></span>'
     +   '<div class="entrega-caja" id="entregaCaja" hidden></div>'
@@ -8490,6 +8641,7 @@ function abre(c){
   pintaAvisoLinea();
   if (CRM_WEB_RECUPERADO && canalDe(c) === 'whatsapp_qr') cableaEnvioManualWeb(c);
   pintaFichaActual(c);
+  PERMISO_FOTOS.cablea(c);
   escuchaMensajes(c.id || c._id);
   if (!CRM_WEB_RECUPERADO) marcaLeido(c);
   pintaChats();
@@ -8865,7 +9017,8 @@ function notaAvisoReserva(c, { firme = true, editando = false } = {}){
   if (sinAvisosAutomaticos(c)) return 'Esta persona no recibe avisos automáticos.';
   const recibe = c.wa_phone && !c.ignored_at;
   // WhatsApp no entrega lo que sale del CRM a quien nunca ha escrito (rechazo 463).
-  if (recibe && !c.last_customer_reply_at && (esOficial(c) || canalDe(c) === 'whatsapp_qr')) return 'Esta persona nunca le ha escrito: WhatsApp no suele entregarle el aviso. Llámele.';
+  if (recibe && !c.last_customer_reply_at && (esOficial(c) || canalDe(c) === 'whatsapp_qr')) return esOficial(c) ? 'Esta persona nunca le ha escrito: WhatsApp no suele entregarle el aviso. Llámele.'
+    : 'No consta que le haya escrito a este número: puede que no le llegue. Si no llega, la cita dirá «Falta avisarle».';
   if (puedeAvisarReservaAhora(c)) return 'Le llega al guardar, por el chat de esta ficha.';
   if (!c.wa_phone) return 'Esta ficha no tiene teléfono: no le llegará ningún aviso.';
   if (!recibe) return 'Esta persona no recibe avisos automáticos.';
@@ -9057,6 +9210,7 @@ async function marcaSesionRealizada(actual, sesionRealizada){
   actual.lifecycle_stage = r.lifecycle_stage;
   if (r.entrega) actual.entrega = r.entrega;
   SESION_PASOS.hechos.delete(id);   // un «No vino» de antes ya no es lo último: deshacerlo borraría esta sesión
+  if (typeof refrescaChoques === 'function') void refrescaChoques();
   if (sel === actual) {
     pintaFlujoChat(); repintaFicha(); pintaChats(); pintaCuentas();
     if (typeof pintaHoy === 'function' && $('hoyCont')) pintaHoy();
@@ -9078,6 +9232,7 @@ function ponSesion(c, r){
   const campos = {};
   for (const k of ['session_status', 'lifecycle_stage', 'attended_at', 'entrega']) if (r[k] !== undefined) campos[k] = r[k];
   for (const ficha of new Set([c, buscaConv(c.id || c._id)])) if (ficha) Object.assign(ficha, campos);
+  if (typeof refrescaChoques === 'function') void refrescaChoques();   // el conteo de sesiones lo calcula el servidor
 }
 async function daPasoSesion(c, paso, valor, boton){
   const id = c && (c.id || c._id);
@@ -9096,7 +9251,7 @@ async function daPasoSesion(c, paso, valor, boton){
       const s = await manda('saldo');
       if (!desconocePasos(s)) {
         saldo = s?.ok ? s.saldo : null;
-        const pregunta = !saldo ? 'No se pudo consultar el saldo en la Caja.' : saldo.estado === 'debe' ? textoSaldo(saldo) + '.' : '';
+        const pregunta = !saldo ? 'No se pudo consultar el saldo en la Caja.' : saldo.estado === 'debe' || saldo.por_confirmar ? textoSaldo(saldo) + '.' : '';
         if (pregunta && !await confirmaAqui(pregunta + ' ¿Marcar el trabajo como entregado?', { si:'Sí, entregado', no:'Todavía no' })) return;
       } else r = s;
     }
@@ -9565,6 +9720,7 @@ function cableaChat(c){
     if (b.dataset.mas === 'recordar') return abreRecordatorio(sel);
     if (b.dataset.mas === 'contacto') return abreGuardarContacto(sel);
     if (b.dataset.mas === 'silenciar') return abreSilencio(sel);
+    if (b.dataset.mas === 'permiso') return PERMISO_FOTOS.detalle(String(sel.id || sel._id));
     if (b.dataset.mas === 'nolei') return marcaNoLeido(sel);
     if (b.dataset.mas === 'anclar') return marcaChat(sel, { pin: !anclado(sel) },
       anclado(sel) ? 'Chat desanclado' : 'Chat anclado arriba');
@@ -11503,7 +11659,10 @@ document.addEventListener('click', ev => {
   }
 });
 
-async function abrePlantillas({ soloAprobadas = false } = {}){
+// La plantilla que se elige desde una cita sin avisar viaja marcada con esa cita: así su acuse quita «Falta avisarle», diga lo que diga.
+let CITA_DE_PLANTILLA = null;
+async function abrePlantillas({ soloAprobadas = false, cita = '' } = {}){
+  CITA_DE_PLANTILLA = cita && sel ? { chat:sel.id || sel._id, cita } : null;
   if (!sel) return avisa('Abre una conversación primero');
   // Guarda de verdad, no solo esconder el boton: la ventana de 24 h la puede abrir tambien el
   // aviso del compositor, y por WhatsApp Web una plantilla solo consigue un "canal incorrecto".
@@ -11611,7 +11770,7 @@ function pideVariables(t){
     const r = await llama({
       action:'sendTemplate', conversation_id: sel.id || sel._id,
       template_name: t.template_name, language_code: t.language_code || 'es',
-      variables,
+      variables, ...(CITA_DE_PLANTILLA && CITA_DE_PLANTILLA.chat === (sel.id || sel._id) ? { cita_aviso:CITA_DE_PLANTILLA.cita } : {}),
       // El texto ya armado viaja para que el historial guarde el MENSAJE, no
       // "[plantilla nombre]". outboundPayload ignora este campo cuando la accion es
       // sendTemplate (transport-core.js:73), asi que no altera lo que se le manda a Meta:
@@ -11903,23 +12062,33 @@ async function publicaFotosDelChat(msgs, boton){
   const negado = avisoDePersona(chat, CONVS_TODAS);
   if (negado) return avisa('No se puede publicar', negado);
   if (boton) boton.disabled = true;
+  // El permiso lo dice el servidor. Se pregunta antes de bajar las fotos y otra vez antes de abrir el publicador, siempre del mismo chat.
+  const chatId = String(chat.id || chat._id), otroChat = () => String(sel?.id || sel?._id) !== chatId;
+  const puede = async () => {
+    const si = !otroChat() && await PERMISO_FOTOS.puedePublicar(chatId);
+    if (!otroChat()) return si;
+    avisa('No se publicó', 'Cambió de conversación.');
+    return false;
+  };
   try {
-    const buenas = [];
+    if (!await puede()) return;
+    const buenas = [], mensajes = [];
     for (const m of elegidas) {
       try {
         const url = esBajoDemanda(m) ? await pideMedioCompleto(m.id) : (adjuntoDe(m).url || await urlDeMedio(m.media_id));
         if (!url) continue;
         const blob = await (await fetch(url)).blob(), foto = await createImageBitmap(blob);
-        if (enAltaCalidad(foto.width, foto.height)) buenas.push(blob);
+        if (enAltaCalidad(foto.width, foto.height)) { buenas.push(blob); mensajes.push(m._id || m.id); }
         foto.close();
       } catch { /* una foto que no abre no detiene a las demás */ }
     }
     if (!buenas.length) return avisa('No hay fotos para publicar', 'No se pudieron abrir o miden menos de 1600 × 1000.');
+    if (!await puede()) return;
     const fuera = elegidas.length - buenas.length;
     if (fuera) avisa(fuera === 1 ? '1 foto no va' : fuera + ' fotos no van', 'No se abrieron o son pequeñas.');
     if (modoSeleccion) saleSeleccion();
     ve('estados');
-    PUBLICADOR.foto(buenas);
+    PUBLICADOR.foto(buenas, { conversacion: chatId, mensajes });
   } catch (e) { avisa('No se pudo preparar la foto', String(e?.message || e)); }
   finally { if (boton) boton.disabled = false; }
 }
@@ -12451,7 +12620,7 @@ function abreReenviar(ids){
   if (!validos.length)
     return avisa('Nada que reenviar', 'Ninguno de esos mensajes tiene texto ni archivo.');
   const conArchivo = validos.some(m => TIPOS_CON_ARCHIVO.includes(String(m.msg_type || '').toLowerCase()));
-  const destinos = new Set();
+  const destinos = new Set(), chatOrigen = String(sel?.id || sel?._id);
   const imagenesParaEstado = validos.filter(m => String(m.msg_type || '').toLowerCase() === 'image');
   const titulo = validos.length > 1 ? 'Reenviar ' + validos.length + ' mensajes a…' : 'Reenviar a…';
   abreModal('<div class="mtapa"><b>' + esc(titulo) + '</b><button class="cerrarm" data-cerrar>×</button></div>'
@@ -12530,18 +12699,23 @@ function abreReenviar(ids){
   const botonEstado = document.querySelector('#modal [data-dest="__estado"]');
   if (botonEstado) botonEstado.onclick = async () => {
     botonEstado.disabled = true;
+    const sigue = () => botonEstado.isConnected && $('modal').classList.contains('on') && String(sel?.id || sel?._id) === chatOrigen;
+    const puede = async () => sigue() && await PERMISO_FOTOS.puedePublicar(chatOrigen) && sigue();
     try {
-      const blobs = [];
+      if (!await puede()) { botonEstado.disabled = false; return; }
+      const blobs = [], mensajes = [];
       for (const m of imagenesParaEstado) {
         const a = adjuntoDe(m);
         const src = a.url || (m.media_id ? await urlDeMedio(m.media_id, null, m.id) : '');
         if (!src) continue;
         blobs.push(await (await fetch(src)).blob());
+        mensajes.push(m._id || m.id);
       }
       if (!blobs.length) { botonEstado.disabled = false; return avisa('No pude leer la foto', 'Ábrela en el chat y vuelve a intentarlo.'); }
+      if (!await puede()) { botonEstado.disabled = false; return; }
       cierraModal(); saleSeleccion();
       ve('estados');
-      PUBLICADOR.foto(blobs);
+      PUBLICADOR.foto(blobs, { conversacion: chatOrigen, mensajes });
     } catch (e) { botonEstado.disabled = false; avisa('No se pudo subir a estado', String(e && e.message || e)); }
   };
   const actualizaEnviar = () => {
@@ -13852,7 +14026,7 @@ function abreSalidas(m){
     if (cual === 'oficial') void abrePlantillaOficial(c, ctx.oficial, opcion);
   };
 }
-async function abrePlantillaOficial(c, yaEsOficial, boton){
+async function abrePlantillaOficial(c, yaEsOficial, boton, cita){
   if (!yaEsOficial) {
     boton.disabled = true;
     const r = await llama({ action:'agendaCanales', operation:'official', conversation_id:c.id || c._id });
@@ -13864,7 +14038,7 @@ async function abrePlantillaOficial(c, yaEsOficial, boton){
   }
   // Mientras esta ventana estaba abierta se pudo pasar a otro chat: la plantilla no se ofrece para otra persona.
   else if (![sel?._id, sel?.id].includes(c._id || c.id)) { cierraModal(); return avisa('Cambió de conversación', 'Vuelva a ese chat para enviarle la plantilla.'); }
-  void abrePlantillas({ soloAprobadas:true });
+  void abrePlantillas({ soloAprobadas:true, cita });
 }
 
 // Un globo optimista desaparece en cuanto llega el de verdad. Solo cuenta lo que se guardo
@@ -14002,7 +14176,7 @@ function pintaMensajes(conservaLugar = false){
       // Todavia en la cola del puente: ni un ✓, que seria decir que ya salio.
       enviando: ' <span title="En cola, saliendo">🕓</span>',
       review: ' <b class="fallo" title="WhatsApp no confirmó el envío. Revisa el chat en el teléfono antes de repetirlo.">?</b>',
-    }[fallo ? 'failed' : String(m.delivery_status || 'sent')] ?? ' ·') : '';
+    }[esRechazo(m) ? 'failed' : String(m.delivery_status || 'sent')] ?? ' ·') + (fallo && !esRechazo(m) ? ' <span class="sin-confirmar" title="' + esc(motivoNoEntregado(m, ctx)) + '">Sin confirmar</span>' : '') : '';
     const autor = (sale && m.sender === 'bot' && primero) ? '<div class="autor">Bot</div>' : '';
     const cita = citaDelMensaje(m, originales);
     const idMsg = m.id || m.wamid || m._id || '';
@@ -14030,14 +14204,14 @@ function pintaMensajes(conservaLugar = false){
         : '<span title="' + esc(quien) + '">' + esc(emoji) + '</span>').join('') + '</div>' : '';
     if (m === citaHistorial) separa('cita-inicio', m._suelto || 'Original de la cita · historial');
     salida.push({ clave: 'm:' + idMsg, html: '<div class="globo ' + (sale ? 'sale' : 'entra') + ' ' + (primero ? 'primero' : 'seguido')
-      + (marcado ? ' marcado' : '') + (eliminado ? ' eliminado' : '') + (fallo || ['no_salio', 'dudoso'].includes(m.envio?.estado) ? ' no-llego' : '') + '"'
+      + (marcado ? ' marcado' : '') + (eliminado ? ' eliminado' : '') + (fallo && esRechazo(m) || ['no_salio', 'dudoso'].includes(m.envio?.estado) ? ' no-llego' : '') + '"'
       + ' data-msg="' + esc(idMsg) + '">'
       + '<input type="checkbox" class="msel" data-msel="' + esc(idMsg) + '"' + (marcado ? ' checked' : '') + '>'
       + '<button class="gaccion" aria-label="Opciones del mensaje">⌄</button>'
       + (eliminado || m._enviando || m.pendiente_red || !m.id ? '' : '<span class="gq">'
         + (redSocial(sel) ? '' : '<button type="button" data-gq="citar" title="Responder" aria-label="Responder">' + ICO_RESPONDER + '</button>')
         + (seReacciona(m) ? '<button type="button" data-gq="reaccionar" title="Reaccionar" aria-label="Reaccionar">' + ICO_REACCION + '</button>' : '') + '</span>')
-      + avisoElim + autor + (m === conAnuncio ? anuncio : '') + (m.metadata?.reenviado ? '<div class="reenviado">' + ICO_REENVIADO + 'Reenviado</div>' : '') + cita + cuerpoMensaje(m) + (eliminado ? '' : botonFotoEstado(m))
+      + avisoElim + autor + (m === conAnuncio ? anuncio : '') + (m.metadata?.reenviado ? '<div class="reenviado">' + ICO_REENVIADO + 'Reenviado</div>' : '') + cita + cuerpoMensaje(m) + (eliminado ? '' : botonFotoEstado(m)) + PERMISO_FOTOS.marcaMensaje(String(sel?.id || sel?._id), m)
       + '<span class="pie-globo">' + destacadoTag + editado + (conFecha ? esc(horaCorta(d)) : '') + ticks + '</span>' + (fallo && !eliminado ? pieNoEntregado(m, MSGS, ctx, esc, OTRA_VEZ.get(m._id)) : '') + (m.envio ? pieEnvio(m.envio, esc) : '') + (eliminado || !m.id ? '' : pieReaccion(PENDIENTES_WEB?.reaccion(m.conversation_id, m.id), esc)) + pieReacciones
       + '</div>' });
     if (m === citaHistorial) separa('cita-fin', 'Fin del mensaje del historial');
@@ -14145,7 +14319,7 @@ document.addEventListener('click', async ev => {
   }
   saltaAlMensaje(id); FIJADO_I++; setTimeout(pintaFijado, 50);
 });
-function postPintaMensajes(){ pintaFijado(); if (BUSCA_CHAT.q) aplicaBusquedaChat(false); }
+function postPintaMensajes(){ pintaFijado(); if (BUSCA_CHAT.q) aplicaBusquedaChat(false); if (sel) PERMISO_FOTOS.mira(String(sel.id || sel._id), MSGS); }
 
 // «Info del mensaje»: lo que se sabe de el, sin inventar lo que WhatsApp no manda (la hora de entrega solo existe si el puente la apunto).
 function abreInfoMensaje(m){
@@ -14337,7 +14511,12 @@ function resumenTratoFicha(c){
   const filas = [], pon = (k, v) => { if (v) filas.push('<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>'); };
   const precio = Number(c.selected_combo_price);
   pon('Combo', [c.selected_combo_name, precio > 0 ? 'RD$' + precio.toLocaleString('en-US') : ''].filter(Boolean).join(' · '));
-  pon('Sesión', c.scheduled_at && c.session_status !== 'cancelada' ? esCuando(c.scheduled_at) : c.tentative_date ? fechaCorta(c.tentative_date + 'T12:00:00') + ' · tentativa' : '');
+  const cuando = c.scheduled_at && c.session_status !== 'cancelada' ? esCuando(c.scheduled_at) : c.tentative_date ? fechaCorta(c.tentative_date + 'T12:00:00') + ' · tentativa' : '';
+  const hecha = ['asistio','realizada','hecha','completada'].includes(String(c.session_status || '').toLowerCase());
+  pon('Sesión', [cuando, hecha ? 'Realizada' : ''].filter(Boolean).join(' · '));
+  // El saldo es otro dato: una sesión realizada puede deber todavía.
+  const pago = chipPago(PAGOS_AG?.citas?.[c._id || c.id], esc);
+  if (pago) filas.push('<div><dt>Pago</dt><dd>' + pago + '</dd></div>');
   pon('Presupuesto', c.budget_range);
   pon('Cotizado', Number(c.last_quote_total_centavos) > 0 ? 'RD$' + Math.round(Number(c.last_quote_total_centavos) / 100).toLocaleString('en-US') + (c.last_quote_at ? ' · ' + fechaCorta(c.last_quote_at) : '') : '');
   pon('Seguimiento', c.follow_up_at ? esCuando(c.follow_up_at) : '');
@@ -14436,6 +14615,7 @@ function devuelveLugarDeFicha(lugar, cargas){
 }
 
 function pintaFicha(c){
+  if (typeof refrescaChoques === 'function') void refrescaChoques({ siempre:false });   // trae el pago aunque no se haya abierto la Agenda
   const categorias = '<option value="">—</option>' + CATEGORIAS.map(v =>
     '<option value="' + esc(v) + '"' + (c.interested_category === v ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
   const prioridades = PRIORIDADES.map(v =>
@@ -14447,6 +14627,7 @@ function pintaFicha(c){
     + '<div class="cuerpo">'
     + tarjetaClienteFicha(c)
     + '<div class="fc-catalogo" id="fichaCatalogo" hidden></div>'
+    + comprasFicha(c)
     + grupoCajaFicha(c)
 
     + '<details class="grupo"><summary>Datos del lead</summary>'
@@ -14550,6 +14731,7 @@ function pintaFicha(c){
   cableaEtiquetas(c);
   const cargas = [cableaNotas(c), cableaHistorial(c)];
   cableaCajaFicha(c);
+  if (!ignorada(c) && NEGOCIO === NEGOCIO_PRINCIPAL) CAJA_FICHA.cablea(c);
   pintaComboCatalogo();
   cableaIgnorarFicha(c);
   personalizaFicha();
@@ -15357,7 +15539,7 @@ function montaClientesCaja(){
       + '<div class="cc-barra"><input id="ccBusca" type="search" placeholder="Buscar por nombre, teléfono o folio…" autocomplete="off">'
       + '<select id="ccOrden"><option value="deuda">Los que más deben</option><option value="gastado">Los que más gastaron</option><option value="reciente">Compra más reciente</option><option value="nombre">Nombre (A–Z)</option></select>'
       + '<button class="btn-solido" id="ccCobrar">Cobrar a los que deben</button></div>'
-      + '<div class="filtros" id="ccChips" style="padding:8px 0"></div><div id="ccLista"></div></div>');
+      + '<div id="ccSueltas"></div><div class="filtros" id="ccChips" style="padding:8px 0"></div><div id="ccLista"></div></div>');
     $('ccBusca').oninput = () => { CC.q = $('ccBusca').value; CC.limite = 60; pintaClientesCaja(); };
     $('ccOrden').onchange = () => { CC.orden = $('ccOrden').value; pintaClientesCaja(); };
     $('ccCobrar').onclick = () => ccAbreCobro([]);
@@ -15374,6 +15556,7 @@ function montaClientesCaja(){
     });
   }
   cargaClientesCaja();
+  VENTAS_SUELTAS.monta();
   if (['admin', 'supervisor'].includes(ROL_ACTUAL)) ccAutoVista(false);
 }
 // COBROS AUTOMÁTICOS (26/10/2026, firebase-functions/src/cobros-core.js): APAGADOS hasta que el dueño los encienda aquí. Recordatorios amables a
@@ -16478,6 +16661,7 @@ function montaAgenda(){
       +   '<button class="btn-linea" id="agGoogleRefresca" hidden title="Vuelve a leer el calendario de Google ahora">Actualizar Google</button>'
       + '</div>'
       + '<div id="agChoques"></div>'
+      + '<div id="agFalta"></div>'
       + '<div id="agCuerpo"></div></div>');
     $('vista-agenda').addEventListener('click', ev => {
       const v = ev.target.closest('[data-agv]');
@@ -16524,6 +16708,8 @@ function montaAgenda(){
         } });
         return;
       }
+      const falta = ev.target.closest('[data-aviso-falta]');
+      if (falta) { const cv = [...CONVS, ...CONVS_OCULTAS, ...CONVS_REDES].find(x => (x._id || x.id) === falta.dataset.avisoFalta); if (cv) abreSalidasDeAviso(cv, textoDeAviso(cv)); return; }
       const aviso = ev.target.closest('[data-aviso-chat]');
       if (aviso) { void abreEnMensaje(aviso.dataset.avisoChat, aviso.dataset.avisoMsg ? { id:aviso.dataset.avisoMsg } : null); return; }
       const hecha = ev.target.closest('[data-aghecha]');
@@ -16534,6 +16720,8 @@ function montaAgenda(){
         if (cv) void confirmaTentativaAgenda(cv, confirmar);
         return;
       }
+      const sin = ev.target.closest('[data-agsin]');
+      if (sin) { void abreSinConfirmar(sin.dataset.agsin); return; }
       const ab = ev.target.closest('[data-agconv]');
       if (ab) { const cv = buscaConv(ab.dataset.agconv); if (cv) void abreChatAgenda(cv, ab); }
     });
@@ -16616,6 +16804,7 @@ function pintaAgenda(){
   void refrescaChoques({ siempre:false });
   const todas = filasAgenda();
   const claveHoy = diaAg(new Date().toISOString());
+  if ($('agFalta')) $('agFalta').innerHTML = listaFaltaHtml(citasDe(), nombreCita, esc);
 
   // El filtro solo tiene sentido en la lista: el mes ya es su propio filtro.
   const fb = $('agFiltroBtn');
@@ -16789,8 +16978,8 @@ function pintaAgendaDia(todas){
         + (porHora.has(h) ? porHora.get(h).map(filaCita).join('') : '') + '</div></div>').join('')
     + (citas.length ? '' : '<p class="cfgnota" style="padding:10px 0">Nada este día. Pulsa «＋ Agendar» para meter una cita.</p>');
 }
-// Se cuentan fichas del CRM, no eventos personales de Google ni seguimientos. La fecha de
-// realización es attended_at; las fichas históricas sin ella usan su fecha agendada.
+// Se cuentan fichas del CRM, no eventos personales de Google ni seguimientos. Una hecha cuenta el día de su cita; el de
+// la marca, solo si no hay cita o la cita es posterior (la marca es de una visita anterior). Igual que el servidor.
 function datosGraficaAgenda(conversaciones, mesFinal, categoria = '', periodo = 6){
   const cuantos = [3,6,12].includes(Number(periodo)) ? Number(periodo) : 6;
   const meses = Array.from({length:cuantos}, (_, i) => {
@@ -16805,7 +16994,8 @@ function datosGraficaAgenda(conversaciones, mesFinal, categoria = '', periodo = 
       if (m) m.agendadas++;
     }
     if (['asistio','realizada','hecha','completada'].includes(String(c.session_status || '').toLowerCase())) {
-      const m = porMes.get(diaAg(c.attended_at || c.scheduled_at).slice(0,7));
+      const cita = diaAg(c.scheduled_at || c.tentative_date), marca = diaAg(c.attended_at);
+      const m = porMes.get((cita && !(marca && cita > marca) ? cita : marca).slice(0,7));
       if (m) m.hechas++;
     }
   }
@@ -16814,21 +17004,38 @@ function datosGraficaAgenda(conversaciones, mesFinal, categoria = '', periodo = 
 function graficaAgendaHtml(){
   // La Agenda conserva citas de canales ocultos, pero nunca cuenta fichas ignoradas.
   // Una venta de la Caja no dice la categoría del CRM: con ese filtro solo se cuentan las citas.
-  const meses = sumaSinReserva(datosGraficaAgenda([...CONVS,...CONVS_OCULTAS,...CONVS_REDES], agMes, agCategoria, agPeriodo), agCategoria ? null : PAGOS_AG);
-  const maximo = Math.max(1,...meses.flatMap(m => [m.agendadas,m.hechas]));
+  const locales = datosGraficaAgenda([...CONVS,...CONVS_OCULTAS,...CONVS_REDES], agMes, agCategoria, agPeriodo);
+  // Con un servidor anterior no llega `conteo` y se ve como antes.
+  const unido = !agCategoria && !!PAGOS_AG?.conteo;
+  const meses = unido ? conConteo(locales, PAGOS_AG) : sumaSinReserva(locales, agCategoria ? null : PAGOS_AG);
+  const maximo = Math.max(1,...meses.flatMap(m => [m.agendadas,m.hechas,...(unido ? [m.sinAgendar || 0, m.sinConfirmar || 0] : [])]));
   const total = k => meses.reduce((n,m) => n + m[k],0);
   const barras = (k, clase) => meses.map(m => '<div class="ag-metrica-mes ' + clase + '"><span>' + esc(m.nombre) + '</span>'
-    + '<span class="ag-barra"><i style="width:' + Math.round(m[k] / maximo * 100) + '%"></i></span><b>' + m[k] + '</b></div>').join('');
+    + '<span class="ag-barra"><i style="width:' + Math.round((m[k] || 0) / maximo * 100) + '%"></i></span><b>' + (m[k] ?? '—') + '</b></div>').join('');
+  // Con el conteo unido, los cuadros son del mes que se está viendo.
+  const elMes = meses[meses.length - 1];
+  const cuadro = (n, texto, extra = '') => '<div><b>' + (n ?? '—') + '</b><small>' + texto + '</small>' + extra + '</div>';
   return '<aside class="ag-metricas" aria-label="Resumen de sesiones"><h2>Sesiones</h2>'
     + '<p class="cfgnota">Hasta ' + esc(agMes.toLocaleDateString('es-DO',{month:'long',year:'numeric'})) + '</p>'
     + '<label class="cfgnota" for="agPeriodoGrafica">Período</label><select id="agPeriodoGrafica">'
     + [3,6,12].map(n => '<option value="' + n + '"' + (agPeriodo === n ? ' selected' : '') + '>' + n + ' meses</option>').join('') + '</select>'
     + '<label class="cfgnota" for="agCategoriaGrafica">Categoría</label><select id="agCategoriaGrafica"><option value="">Todas</option>'
     + CATEGORIAS.map(x => '<option value="' + esc(x) + '"' + (agCategoria === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>'
-    + '<div class="ag-metrica-totales"><div><b>' + total('agendadas') + '</b><small>Agendadas</small></div>'
-    + '<div><b>' + total('hechas') + '</b><small>Hechas</small></div></div>'
+    + (CAJA_ILEGIBLE && !agCategoria ? '<p class="aviso">No se pudo leer la Caja: el conteo solo incluye la agenda</p>' : '')
+    + (agCategoria && PAGOS_AG?.conteo ? '<p class="cfgnota">Lo cobrado en la Caja no se puede filtrar por categoría: aquí solo se cuenta la agenda.</p>' : '')
+    + (unido
+      ? '<p class="cfgnota">En ' + esc(agMes.toLocaleDateString('es-DO',{month:'long'})) + '</p><div class="ag-metrica-totales">'
+        + cuadro(elMes.agendadas, 'Agendadas') + cuadro(elMes.hechas, 'Hechas') + cuadro(elMes.sinAgendar, 'Hechas sin agendar')
+        + cuadro(elMes.sinConfirmar, 'Sin confirmar', elMes.sinConfirmar ? '<button type="button" class="btn-linea" data-agsin="' + esc(elMes.clave) + '">Ver lista</button>' : '')
+        + '</div>'
+      : '<div class="ag-metrica-totales">' + cuadro(total('agendadas'), 'Agendadas') + cuadro(total('hechas'), 'Hechas') + '</div>')
     + '<p class="cfgnota">Agendadas</p>' + barras('agendadas','agendadas')
-    + '<p class="cfgnota" style="margin-top:16px">Hechas</p>' + barras('hechas','hechas') + notaSinReserva(meses)
+    + '<p class="cfgnota" style="margin-top:16px">Hechas</p>' + barras('hechas','hechas')
+    + (unido
+      ? '<p class="cfgnota" style="margin-top:16px">Hechas sin agendar</p>' + barras('sinAgendar','hechas')
+        + '<p class="cfgnota" style="margin-top:16px">Sin confirmar</p>' + barras('sinConfirmar','sinconfirmar')
+        + '<p class="cfgnota">Hechas incluye las que se cobraron sin agendar. Las sin confirmar no se suman.</p>'
+      : notaSinReserva(meses))
     + '</aside>';
 }
 function pintaAgendaCalendario(todas){
@@ -16986,6 +17193,13 @@ async function guardaCamposAgenda(contacto, campos, forzar){
   void refrescaChoques();
   if (!Array.isArray(r.updated) || !Object.keys(campos).every(k => r.updated.includes(k)))
     return {ok:false,error:'El servidor no confirmó todos los campos. Comprueba la ficha antes de repetir.'};
+  // Si la cita cambia, lo que se sabía de su aviso ya no vale: el servidor lo vuelve a calcular.
+  const cambia = 'scheduled_at' in campos && Date.parse(campos.scheduled_at || '') !== Date.parse(contacto.scheduled_at || '');
+  ponEnFicha(contacto, cambia ? {...campos, aviso_falta:'', aviso_falta_at:'', reserva_avisada:null} : campos);
+  return r;
+}
+function ponEnFicha(contacto, campos){
+  const id = contacto._id || contacto.id;
   Object.assign(contacto, campos);
   if (CRM_WEB_RECUPERADO) {
     const roster = padronCrmWeb();
@@ -16994,22 +17208,121 @@ async function guardaCamposAgenda(contacto, campos, forzar){
     roster.rows.set(id,{id,data:()=>datos});
     aplicaPadronCrmWeb(roster,{fromCache:!convsDesdeServidor},'agenda');
   }
-  return r;
+}
+const ponAvisoFalta = (c, valor) => ponEnFicha(c, { aviso_falta:valor, aviso_falta_at:'' });
+// El aviso de una sesión ya puesta en la agenda, para copiarlo desde «Falta avisarle». El mismo que arma «Agendar».
+function textoDeAviso(c){
+  const cuando = new Date(c.scheduled_at), nombre = String(nombreReal(c) || '').trim().split(/\s+/)[0];
+  const fecha = cuando.toLocaleDateString('es-DO', { timeZone:'America/Santo_Domingo', weekday:'long', day:'numeric', month:'long' });
+  const hora = cuando.toLocaleTimeString('es-DO', { timeZone:'America/Santo_Domingo', hour:'numeric', minute:'2-digit' }).replace(/\.$/, '');
+  return 'Hola' + (nombre ? ' ' + nombre : '') + ', le dejamos agendada su sesión' + (c.selected_combo_name ? ' (' + c.selected_combo_name + ')' : '')
+    + ' para el ' + fecha + ' a las ' + hora + '. ¡Le esperamos! Si necesita cambiarla, escríbanos por aquí.';
+}
+// Guardada la cita: antes de avisar se pregunta si por WhatsApp Web puede llegar. Si el servidor no lo dice (o no se sabe), todo sigue como antes.
+// `cerrada`: la casilla no se podía marcar y el aviso habría quedado para el sistema.
+async function avisaOSalidas(c, texto, { marcada, cerrada, firme }){
+  if (!marcada && !(cerrada && firme)) return;
+  // Solo se pregunta por lo que saldría por WhatsApp Web: la casilla marcada en su chat, o lo que quedaría para el sistema. Las redes no.
+  const porWeb = marcada ? canalDe(c) === 'whatsapp_qr' : !redSocial(c) && !(esOficial(c) && puedeAvisarReservaAhora(c));
+  if (porWeb && !sinAvisosAutomaticos(c)) {
+    const r = await llama({ action:'agendaCanales', operation:'status', conversation_id:c._id || c.id });
+    if (r.ok && r.web === 'nunca_escribio') {
+      if (firme) ponAvisoFalta(c, 'sin_enviar');
+      return abreSalidasDeAviso(c, texto, true, !marcada);
+    }
+  }
+  if (marcada) informaAvisoDeReserva(await enviaAvisoDeReserva(c, texto));
+}
+// «Enviar de todos modos»: por WhatsApp Web. Una ficha sin chat de esa línea abre primero el suyo, como «Nuevo chat».
+async function enviaPorWebDeTodosModos(c, texto){
+  if (canalDe(c) === 'whatsapp_qr') return enviaAvisoDeReserva(c, texto);
+  const hasta = Date.now() + 30000;
+  let r;
+  for (;;) {
+    r = await llama({ action:'startChat', phone:telefonoParaChat(c.wa_phone), name:nombreDe(c), linea:'web' });
+    if (!r.ok || r.estado !== 'comprobando' || Date.now() > hasta) break;
+    await new Promise(res => setTimeout(res, 1500));
+  }
+  if (!r.ok) return r;
+  if (['comprobando', 'sin_whatsapp', 'fallo'].includes(r.estado))
+    return { ok:false, error:r.estado === 'sin_whatsapp' ? 'Ese número no tiene WhatsApp.' : 'WhatsApp no pudo comprobar el número. Inténtelo otra vez.' };
+  return enviaAvisoDeReserva({ ...c, _id:r.conversation_id, id:r.conversation_id, source:'whatsapp_qr' }, texto);
+}
+// Las salidas de una cita sin avisar. Nada se envía sin elegirlo; «Ya le avisé» solo lo anota.
+function abreSalidasDeAviso(c, texto, recien = false, solo = false){
+  const falta = Date.parse(c.scheduled_at || c.tentative_date || '') - Date.now();
+  abreModal(salidasHtml({ nombre:nombreDe(c), telefono:telefonoParaChat(c.wa_phone), texto, puede:false, oficial:false, numeroOficial:TEL_TXT.oficial,
+    intro:recien ? 'La cita quedó guardada. No consta que esta persona le haya escrito a este número: puede que no le llegue.'
+      + (solo ? ' Si no elige nada, el sistema lo enviará solo en unos minutos, entre 8 a. m. y 8 p. m. Si ya le avisó, pulse «Ya le avisé».' : '') : faltaAvisar(c),
+    chat:!recien && !!c.aviso_msg, avisada:!!c.scheduled_at, envia:recien && !!texto, urgente:falta > 0 && falta < 3 * 3600000 }, esc));
+  $('modal').querySelector('.agcanales').onclick = async ev => {
+    const opcion = ev.target.closest('[data-salida]'); if (!opcion) return;
+    const cual = opcion.dataset.salida;
+    if (cual === 'enviar') {
+      opcion.disabled = true;
+      // Mientras se leía esto el sistema pudo mandarlo ya: no se repite.
+      const ahora = buscaConv(c._id || c.id) || c;
+      cierraModal();
+      const estado = await llama({ action:'agendaCanales', operation:'status', conversation_id:c._id || c.id });
+      if (estado.ya_salio || c.scheduled_at && (ahora.reserva_recordatorios?.alta === c.scheduled_at || ahora.aviso_falta === 'sin_acuse'))
+        return avisa('Ya se le avisó', 'Lo envió el CRM o alguien del equipo lo anotó. No se repite.');
+      const r = await enviaPorWebDeTodosModos(c, texto);
+      if (!r?.ok || r.reintento || !c.scheduled_at || ['review', 'expired', 'canceled'].includes(r.status)) return informaAvisoDeReserva(r);
+      ponEnFicha(c, { aviso_falta:'sin_acuse', aviso_falta_at:new Date().toISOString() }); pintaAgenda();
+      return avisa(r.status === 'submitted' ? 'Aviso enviado a WhatsApp' : 'Aviso en cola', 'El CRM le avisará en la agenda si no llega.');
+    }
+    if (cual === 'telefono' && texto) navigator.clipboard.writeText(texto).then(() => avisa('Mensaje copiado', 'Péguelo en WhatsApp.'), () => avisa('No se pudo copiar el mensaje', 'Cópielo de aquí a mano.'));
+    if (cual === 'oficial') void abrePlantillaOficial(c, false, opcion, c.scheduled_at);
+    if (cual === 'chat') { cierraModal(); void abreEnMensaje(c.aviso_chat, { id:c.aviso_msg }); }
+    if (cual === 'avisada') {
+      opcion.disabled = true;
+      const r = await llama({ action:'agendaCanales', operation:'avisado', conversation_id:c._id || c.id, cita:c.scheduled_at });
+      opcion.disabled = false;
+      if (!r.ok) return avisa('No se pudo anotar', r.error || 'Vuelva a intentarlo.');
+      cierraModal(); ponEnFicha(c, { reserva_avisada:r.avisada }); ponAvisoFalta(c, 'avisado'); pintaAgenda();
+      avisa('Anotado', r.enviando ? 'Quedó guardado. Un aviso ya estaba saliendo en ese momento y no se pudo retirar.' : 'Quedó guardado que usted ya le avisó.');
+    }
+  };
 }
 // El mismo selector de horas para agendar y para mover. Con un servidor anterior solo avisa, con las citas que el panel ya tiene.
 function selectorDeHoras({ campo, donde, ficha, alElegir }){
   return creaSelectorHoras({ campo, donde, ficha, alElegir, llama, esc, confirma:confirmaAqui, locales:() => CONVS, nombre:nombreDe });
 }
 // Las citas ya guardadas que caen a la misma hora: el servidor las cuenta y aquí solo se señalan.
-let CHOQUES_AG = [], CHOQUES_FICHA = new Map(), PLAZA_AG = new Set(), PAGOS_AG = null, choquesAt = 0;
+let CHOQUES_AG = [], CHOQUES_FICHA = new Map(), PLAZA_AG = new Set(), PAGOS_AG = null, CAJA_ILEGIBLE = false, choquesAt = 0, choquesPedida = 0, choquesPuesta = 0;
 async function refrescaChoques({ siempre = true } = {}){
   if (!siempre && Date.now() - choquesAt < 60000) return;
   choquesAt = Date.now();
+  const turno = ++choquesPedida;
   const r = await llama({ action:'agendaHoras', operation:'choques' });
+  if (turno < choquesPuesta) return;   // ya se puso una respuesta más nueva
   if (!r.ok) choquesAt += 540000;      // un servidor anterior no lo sabe: no se le pregunta cada minuto
-  if (!r.ok || !Array.isArray(r.choques) || JSON.stringify([r.choques, r.plaza || [], r.pagos || null]) === JSON.stringify([CHOQUES_AG, [...PLAZA_AG], PAGOS_AG])) return;
+  if (!r.ok || !Array.isArray(r.choques)) return;
+  choquesPuesta = turno;
+  if (JSON.stringify([r.choques, r.plaza || [], r.pagos || null, r.pagos === null]) === JSON.stringify([CHOQUES_AG, [...PLAZA_AG], PAGOS_AG, CAJA_ILEGIBLE])) return;
+  // `null` es que el servidor no pudo leer la Caja; uno anterior ni manda el campo.
+  CAJA_ILEGIBLE = r.pagos === null;
   PAGOS_AG = r.pagos || null; CHOQUES_AG = r.choques; PLAZA_AG = new Set(r.plaza || []); CHOQUES_FICHA = choquesPorFicha(r.choques);
   if (vistaActual === 'agenda') pintaAgenda();
+  if (sel && typeof repintaFicha === 'function') repintaFicha();
+}
+// Lo que falta por confirmar de un mes. Solo se lee.
+async function abreSinConfirmar(mes){
+  const cuando = new Date(mes + '-15T12:00:00').toLocaleDateString('es-DO',{month:'long',year:'numeric'});
+  const modal = abreModal('<div class="mtapa"><b>Sin confirmar · ' + esc(cuando) + '</b><button class="cerrarm" data-cerrar>×</button></div>'
+    + '<div class="mcuerpo"><p class="cfgnota"><span class="cargando"></span> Leyendo la Caja…</p></div>');
+  const cuerpo = modal.querySelector('.mcuerpo');
+  const r = await llama({ action:'agendaHoras', operation:'sin_confirmar', mes });
+  cuerpo.innerHTML = r.ok && Array.isArray(r.lista)
+    ? listaSinConfirmar(r.lista, esc, id => { const c = buscaConv(id); return c ? nombreCita(c) : ''; })
+    : '<p class="aviso">' + esc(r.error || 'No se pudo leer la lista.') + '</p>';
+  cuerpo.onclick = ev => {
+    const b = ev.target.closest('[data-agsin-chat]');
+    if (!b) return;
+    const c = buscaConv(b.dataset.agsinChat);
+    cierraModal();
+    if (c) void abreChatAgenda(c); else void abreConversacionAgenda(b.dataset.agsinChat);
+  };
 }
 function abreAgendar(c){
   const iso = d => fechaLocal(d);
@@ -17131,6 +17444,7 @@ function abreAgendar(c){
     if (horas.rechazada(r, guarda)) return;
     if (!r.ok) return avisa('No se pudo agendar', r.error);
     const avisar = $('agAvisar').checked && !$('agAvisar').disabled;
+    const casilla = { marcada:avisar, cerrada:$('agAvisar').disabled, firme };
     const nombre = String(nombreReal(elegido) || '').trim().split(/\s+/)[0];
     const fecha = inst.toLocaleDateString('es-DO', { timeZone:'America/Santo_Domingo', weekday:'long', day:'numeric', month:'long' });
     const hora = inst.toLocaleTimeString('es-DO', { timeZone:'America/Santo_Domingo', hour:'numeric', minute:'2-digit' }).replace(/\.$/, '');
@@ -17143,7 +17457,7 @@ function abreAgendar(c){
     cierraModal();
     avisa('Agendada', nombreDe(elegido) + ' · ' + inst.toLocaleString('es-DO', { timeZone:'America/Santo_Domingo', dateStyle:'medium', timeStyle:'short' }));
     pintaAgenda(); pintaChats();
-    if (avisar) informaAvisoDeReserva(await enviaAvisoDeReserva(elegido, textoAviso));
+    await avisaOSalidas(elegido, textoAviso, casilla);
   };
   $('agGuardar').onclick = () => guarda();
 }
@@ -27100,7 +27414,7 @@ function pintaCotizaciones(){
       : (q.lineas && q.lineas.length ? '<ul class="cotz-lineas">' + q.lineas.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '');
     const caja = q.caja_folio || q.caja_venta_folio || q.enviada_caja
       ? '<div class="cotz-caja">Caja' + (q.caja_folio ? ' · cotización ' + esc(q.caja_folio) : '') + (q.caja_venta_folio ? ' · venta ' + esc(q.caja_venta_folio) : '')
-        + (q.caja_envios ? ' · enviada ' + q.caja_envios + (q.caja_envios === 1 ? ' vez' : ' veces') : '') + '</div>' : enCaja ? '<div class="cotz-caja">Mandada a la Caja' + (sigueViva(enCaja) ? '' : ' · ' + esc(estadoEnCaja(enCaja))) + (enCaja.folio ? ' · N.º ' + esc(enCaja.folio) : '') + '</div>' : '';
+        + (q.caja_envios ? ' · enviada ' + q.caja_envios + (q.caja_envios === 1 ? ' vez' : ' veces') : '') + '</div>' : enCaja ? '<div class="cotz-caja">Mandada a la Caja' + (sigueViva(enCaja) && !enCaja.acuseCaja ? '' : ' · ' + esc(estadoEnCaja(enCaja))) + (enCaja.folio ? ' · N.º ' + esc(enCaja.folio) : '') + '</div>' : '';
     return '<div class="cotz"><div class="cotz-cab">'
       + (puedeGestionar && q.estado !== 'facturada' && !sinBorrado ? '<input type="checkbox" data-csel="' + esc(q.id) + '"' + (COTZ.sel.has(q.id) ? ' checked' : '') + ' aria-label="Elegir ' + esc(q.folio || '') + '">' : '')
       + '<span class="cotz-folio">' + esc(q.folio || 'Cotización') + '</span><span class="cotz-est ' + esc(q.estado) + '">' + esc(q.etiqueta) + '</span>'
@@ -29638,6 +29952,27 @@ function cableaIgnorarFicha(c){
     () => 'Anotado: no se volverá a proponer');
 }
 
+/* ---- Compras y entregas (caja-ficha.mjs) ---------------------------------- */
+const CAJA_FICHA = creaCajaFicha({ llama, esc, avisa, confirma: confirmaAqui, yo: () => auth.currentUser?.uid, nombre: c => nombreDe(c) });
+const VENTAS_SUELTAS = creaVentasSueltas({ llama, esc, puede: () => ['owner', 'admin'].includes(ROL_ACTUAL) && NEGOCIO === NEGOCIO_PRINCIPAL });
+// La consulta es de Central, igual que la regla del servidor.
+function comprasFicha(c){
+  return ignorada(c) || NEGOCIO !== NEGOCIO_PRINCIPAL ? '' : CAJA_FICHA.hueco(c);
+}
+
+/* ---- Permiso de fotos (permiso-fotos-view.mjs) ------------------------------ */
+const PERMISO_FOTOS = creaPermisoFotos({ llama, esc, avisa, confirma: confirmaAqui, abreModal, cierraModal, urlDeMedio: id => urlDeMedio(id),
+  activo: () => NEGOCIO === NEGOCIO_PRINCIPAL, jefe: () => ['owner', 'admin'].includes(ROL_ACTUAL),
+  repinta: id => { if (sel && String(sel.id || sel._id) === id) pintaMensajes(); }, cambioLista: () => montaAvisos.refresca(),
+  datosPedido: datosPedidoDePermiso });
+// Lo de la ficha abierta que hace falta para redactar la pregunta. Solo WhatsApp: en los demás canales no se ofrece.
+function datosPedidoDePermiso(id){
+  if (!sel || String(sel.id || sel._id) !== id) return null;
+  const t = ultimoDelCliente(), web = canalDe(sel) === 'whatsapp_qr';
+  return { canal: redOculta(sel) ? null : esOficial(sel) ? 'oficial' : web ? 'web' : null, nombre: nombreReal(sel), combo: sel.selected_combo_name, categoria: sel.interested_category, servicio: sel.interested_service,
+    fueraDeVentana: esOficial(sel) && (!t || Date.now() - t >= 23.9 * 3600000) };   // el mismo margen que usa el servidor
+}
+
 /* ---- Cliente de caja ------------------------------------------------------ */
 // El CRM y la caja llevaban años siendo dos mundos con las mismas personas dentro: 898
 // clientes de un lado, 946 conversaciones del otro, y mirando un chat no habia forma de saber
@@ -29682,8 +30017,8 @@ function cuerpoCajaFicha(c){
       : '<p class="aviso" style="margin:8px 0 0">Ninguna venta suya quedó apuntada a su nombre en la '
         + 'caja. Casi todas las ventas del mostrador se cobran sin cliente, así que esto no quiere '
         + 'decir que no haya comprado.</p>')
-    + '<p class="aviso" style="margin:9px 0 0">El <b>saldo y el crédito</b> se miran en la caja: '
-      + 'el CRM no los copia para que no haya dos cifras distintas de lo que alguien debe.</p>';
+    + '<p class="aviso" style="margin:9px 0 0">El <b>saldo y el crédito</b> los lleva la caja: '
+      + '<span id="cajaSaldoDonde">se consultan en la Caja.</span></p>';
 }
 
 function cableaCajaFicha(c){
@@ -30517,6 +30852,7 @@ function abreRecordatorio(c, { editarReserva = false, reserva = false, rechazo =
       }
       if (!cancelar) Object.assign(reserva, horas.campos());
       $('recGuardar').disabled = true;
+      const reservaAntes = c.scheduled_at ? new Date(c.scheduled_at).toISOString() : '';
       const rr = await guardaCamposAgenda(c, reserva, forzar);
       $('recGuardar').disabled = false;
       if (horas.rechazada(rr, guarda)) return;
@@ -30524,11 +30860,10 @@ function abreRecordatorio(c, { editarReserva = false, reserva = false, rechazo =
       Object.assign(c, reserva, { scheduled_at:reserva.scheduled_at || null, tentative_date:reserva.tentative_date || null });
       // Aviso inmediato al cliente, por el mismo chat. Si no sale, la cita YA quedo guardada y se dice aparte: nunca se pierde una por el otro.
       const aviso = !cancelar && $('recAvisar') && !$('recAvisar').disabled && $('recAvisar').checked ? $('recAvisoTexto').value.trim() : '';
+      const casilla = { marcada:!!aviso, cerrada:!cancelar && !!$('recAvisar')?.disabled && iso8601 !== reservaAntes, firme }, textoAviso = aviso || $('recAvisoTexto')?.value.trim() || '';
       cierraModal();
       avisa(cancelar ? 'Reservación cancelada' : firme ? 'Reservación confirmada' : 'Reservación tentativa', cancelar ? nombreDe(c) : nombreDe(c) + ' · ' + inst.toLocaleString('es-DO', { timeZone:'America/Santo_Domingo', dateStyle:'medium', timeStyle:'short' }));
-      if (aviso) {
-        informaAvisoDeReserva(await enviaAvisoDeReserva(c, aviso));
-      }
+      await avisaOSalidas(c, textoAviso, casilla);
       if (typeof pintaAgenda === 'function') pintaAgenda();
       if (typeof pintaChats === 'function') pintaChats();
       return;
@@ -32483,6 +32818,7 @@ onAuthStateChanged(auth, async u => {
     if (CALIDAD_TIMER) { clearInterval(CALIDAD_TIMER); CALIDAD_TIMER = null; }
     CALIDAD = { reports:[], notifications:[], unread:0 }; CALIDAD_INICIADA = false;
     ROL_ACTUAL = ''; SUG.lista = []; SUG.leido = 0; pintaMenu();
+    CAJA_FICHA.olvida(); VENTAS_SUELTAS.olvida(); PERMISO_FOTOS.olvida(); STG.programados = []; CALENDARIO_ESTADOS.cierra(); $('vista-estados')?.classList.remove('stg-cal');
     return;
   }
   // El servidor decide el rol efectivo. Informes internos ni siquiera entra al menu de un
@@ -32510,7 +32846,7 @@ onAuthStateChanged(auth, async u => {
         : 'No tienes acceso a esta sucursal. Solicita a un administrador que revise tus permisos.';
     err.classList.add('on');
     ROL_ACTUAL = ''; SUG.lista = []; SUG.leido = 0; pintaMenu();
-    colaSrv.reinicia(); facturaSrv.reinicia();
+    colaSrv.reinicia(); facturaSrv.reinicia(); CAJA_FICHA.olvida(); VENTAS_SUELTAS.olvida(); PERMISO_FOTOS.olvida(); STG.programados = []; CALENDARIO_ESTADOS.cierra(); $('vista-estados')?.classList.remove('stg-cal');
     return;
   }
   $('errorAcceso').classList.remove('on');

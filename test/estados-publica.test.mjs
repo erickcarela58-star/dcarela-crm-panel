@@ -21,4 +21,6 @@ test('la publicación con varias piezas admite hasta 10 fotos y ningún video; l
 test('el resultado de cada red se lee en español con su motivo', () => {
   assert.deepEqual(textoDeRedes([{ red: 'instagram_muro', estado: 'publicada', error: '' }, { red: 'facebook_historia', estado: 'fallo', error: 'Sin permiso' }]),
     ['Instagram (publicación): publicada', 'Facebook (historia): no salió. Sin permiso']);
+  assert.deepEqual(textoDeRedes([{ red: 'facebook_historia', estado: 'retenida', error: 'Retenida: falta confirmar' }]),
+    ['Facebook (historia): esperando el permiso del cliente. Retenida: falta confirmar']);
 });

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { leeEntrega, pasoDelChat, preguntaDe, sesionesPorCerrar, entregaVencida, desconocePasos, esPasoConfirmado, textoSaldo, nombrePaso } from '../sesion-pasos-view.mjs';
+import { chipPago } from '../agenda-pagos.mjs';
+import { estadoCita } from '../panel-vistas.mjs';
 
 const lee = nombre => readFileSync(new URL('../' + nombre, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const html = lee('index.html');
@@ -211,4 +213,42 @@ test('la bandeja pide «entrega» sin pasar el tope de 100 campos y guarda lo qu
   assert.match(html, /cuerpo\.action === 'confirmSessionCompleted' \|\| cuerpo\.action === 'sesionPaso'/);
   assert.match(html, /id="hoyCerrar"/);
   assert.match(html, /id:'novino', texto:'No vino'/);
+});
+
+/* ---- Hecha y con deuda: dos datos separados ----------------------------- */
+const DEUDAS = [['parcial', 'Pago parcial', 100000, 150000, 'RD$1,500'], ['pendiente', 'Pago pendiente', 0, 250000, 'RD$2,500']];
+test('la Agenda y la ficha enseñan a la vez que se hizo y lo que falta por pagar', () => {
+  for (const archivo of ['index.html', 'v2.html']) {
+    const t = lee(archivo);
+    const trozo = nombre => { const i = t.indexOf('\nfunction ' + nombre + '('); return t.slice(i, t.indexOf('\n}\n', i) + 3); };
+    for (const [estado, etiqueta, abonado, debe, falta] of DEUDAS) {
+      const c = chat({ _id: 'f', id: 'f' });
+      const ctx = vm.createContext({ PAGOS_AG: { citas: { f: { estado, total: 250000, abonado, debe } } }, chipPago, estadoCita, esc: v => String(v ?? ''),
+        nombreDe: () => 'Cliente Ficticio', nombreCita: () => 'Cliente Ficticio', horaAg: () => '3:00', avisoDeCitaHtml: () => '', PLAZA_AG: new Set(),
+        CHOQUES_FICHA: new Map(), chipChoque: () => '', posibleDuplicada: () => false, instanteRD: v => new Date(v), esCuando: () => 'el sábado', fechaCorta: () => '5 dic' });
+      vm.runInContext(trozo('filaCita') + trozo('resumenTratoFicha'), ctx);
+      const fila = ctx.filaCita({ c, iso: c.scheduled_at, firme: true, tipo: 'sesion' }), ficha = ctx.resumenTratoFicha(c);
+      for (const [donde, html] of [['Agenda', fila], ['ficha', ficha]]) {
+        const visible = html.replace(/<[^>]*>/g, ' ');
+        for (const texto of ['Realizada', etiqueta, 'Falta ' + falta]) assert.ok(visible.includes(texto), archivo + ' ' + donde + ': ' + texto);
+      }
+    }
+  }
+});
+test('marcar «Sesión realizada» no pregunta por el saldo', async () => {
+  const p = pagina([]), preguntas = [];
+  p.ctx.confirmaAqui = async texto => { preguntas.push(texto); return true; };
+  p.ctx.llama = async x => { p.pedidos.push(x.action); return { ok: true, session_status: 'asistio', lifecycle_stage: 'cliente', attended_at: hace(0) }; };
+  vm.runInContext(fn('marcaSesionRealizada'), p.ctx);
+  await p.ctx.daPasoSesion(p.c, 'realizada');
+  assert.deepEqual(p.pedidos, ['confirmSessionCompleted']);
+  assert.equal(preguntas.length, 1);
+  assert.doesNotMatch(preguntas[0], /saldo|debe|pag/i);
+  assert.equal(p.c.session_status, 'asistio');
+});
+
+test('un saldo que la Caja no puede precisar no se muestra como «no aparece» ni como saldado', () => {
+  const s = textoSaldo({ estado: 'no_aparece', centavos: null, por_confirmar: true });
+  assert.equal(s, 'Saldo por confirmar en la Caja');
+  assert.equal(textoSaldo({ estado: 'no_aparece' }), 'No aparece en la Caja');
 });

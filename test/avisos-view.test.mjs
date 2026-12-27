@@ -59,5 +59,29 @@ test('al guardar va solo esa tarea con sus cuatro datos', () => {
 });
 test('las dos pantallas están conectadas y las versiones cargadas coinciden', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), config = fs.readFileSync(new URL('../config-view.mjs', import.meta.url), 'utf8');
-  assert.match(html, /avisos-view\.mjs\?v=569/);assert.match(html, /avisos-view\.css\?v=569/);assert.match(html, /if \(id === 'avisos'\) return montaAvisos\(\);/);assert.match(config, /ia-conectada-view\.mjs\?v=579/);
+  assert.match(html, /avisos-view\.mjs\?v=583/);assert.match(html, /avisos-view\.css\?v=583/);assert.match(html, /if \(id === 'avisos'\) return montaAvisos\(\);/);assert.match(config, /ia-conectada-view\.mjs\?v=579/);
+});
+
+test('«Permisos de fotos» es un apartado que solo sale si el servidor lo conoce, y se pinta aunque lo demás falle', async () => {
+  const { createRequire } = await import('node:module');
+  const { createAvisosView } = await import('../avisos-view.mjs');
+  const { document } = createRequire(import.meta.url)('linkedom').parseHTML('<html><body></body></html>');
+  const antes = globalThis.document; globalThis.document = document;
+  try {
+    let hay = false, cargas = 0, pintadas = 0;
+    const monta = createAvisosView({ esc: String, llama: async () => ({ ok: false, status: 503 }), avisa() {}, abreChat() {}, ir() {},
+      hueco: (id, html) => { const d = document.createElement('div'); d.innerHTML = html; document.body.appendChild(d); return d; },
+      permisos: { hay: () => hay, cuenta: () => 2, carga: async () => { cargas++; }, pinta: () => { pintadas++; } } });
+    monta();
+    assert.equal(document.querySelector('[data-avi-parte="permisos"]'), null);
+    hay = true; monta.refresca();
+    const b = document.querySelector('[data-avi-parte="permisos"]');
+    assert.match(b.textContent, /Permisos de fotos 2/);
+    b.dispatchEvent(new document.defaultView.Event('click', { bubbles: true }));
+    monta.refresca(); monta.refresca();
+    assert.ok(document.getElementById('pfLista'));
+    assert.equal(pintadas, 1, 'repintar el panel no rehace la lista');
+    assert.equal(cargas, 1, 'repintar no vuelve a leer');
+    await new Promise(r => setTimeout(r));
+  } finally { globalThis.document = antes; }
 });

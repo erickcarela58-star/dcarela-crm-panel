@@ -97,12 +97,19 @@
             job.server_id = r.data.id; job.server_status = r.data.status || 'pending';
             job.total = r.data.total ?? job.total;
             job.phase = 'accepted'; job.blob = null; job.progress = ''; job.error = '';
+            // Solo el servidor dice si quedó programado: sin su fecha, el envío no la conserva.
+            const programado = r.data.publicar_at; job.publicar_at = programado;
             try { await guardar(job); } catch (_) { /* El acuse en memoria prevalece sobre la copia antigua del disco. */ }
-            recibido(job, { id: job.server_id, status: job.server_status }); avisar();
+            recibido(job, { id: job.server_id, status: job.server_status, ...(programado && { publicar_at: programado }) });
+            // Lo programado lo guarda el servidor: aquí no se queda ocupando sitio en la cola hasta su día.
+            if (programado) { try { await store.del(job.id); jobs = jobs.filter(j => j !== job); } catch (_) { /* se borra al verlo enviado */ } }
+            avisar();
           } catch (e) {
             job.error = String(e?.error || e?.message || e || 'No se pudo enviar el estado'); job.progress = '';
             const transitorio = espera(e) || e?.abortado || !vigente();
             job.phase = transitorio ? 'waiting' : 'failed';
+            // Con un rechazo por el permiso el servidor ya soltó el archivo: al reintentar se sube otra vez. Una espera (WhatsApp desconectado) lo conserva.
+            if (e?.status === 409 && (e.code === 'permiso_fotos' || job.permiso_conversacion && !transitorio)) job.prepared = null;
             job.retry_at = transitorio ? ahora() + 10000 : 0;
             try { await guardar(job); } catch (_) { /* conservar también en memoria */ }
             avisar();

@@ -19,7 +19,7 @@ export function diceAviso(a, ahora) {
     case 'no_llego': return ['mal', 'No le llegó', 'Llámele o escríbale usted.'];
     case 'por_revisar': return ['medio', 'Por revisar', 'No se sabe si salió: mire el chat antes de escribirle.'];
     case 'en_cola': return ['', 'En cola', 'Sale en cuanto WhatsApp lo permita.'];
-    case 'toca': return a.nunca_escribio ? ['medio', 'Puede no llegar', 'Nunca le ha escrito al estudio y WhatsApp no suele entregarle. Llámele.'] : ['', 'Sale solo', cuando];
+    case 'toca': return a.nunca_escribio ? ['medio', 'Puede no llegar', 'No consta que le haya escrito por WhatsApp Web. Se intenta una vez; si no llega, la cita dirá «Falta avisarle».'] : ['', 'Sale solo', cuando];
     default: return ['medio', 'No saldrá', a.dice || 'El servidor no dijo por qué.'];
   }
 }
@@ -71,13 +71,17 @@ export function pintaSinRespuesta(f, esc, ahora) {
 export const cuentas = d => ({ citas:d.recordatorios.citas.filter(c => pideAtencion(c.aviso)).length, seguir:d.seguimientos.leidos ? d.seguimientos.lista.filter(x => x.grupo !== 'despues' && !x.preparado).length : 0, responder:d.seguimientos.falta_contestarle?.total || 0 });
 
 const PARTES = Object.freeze([['citas', 'Recordatorios de citas'], ['seguir', 'Seguimientos'], ['responder', 'Falta contestarles']]);
-export function createAvisosView({ esc, llama, avisa, hueco, abreChat, ir }) {
+export function createAvisosView({ esc, llama, avisa, hueco, abreChat, ir, permisos }) {
   let raiz = null, parte = 'citas', datos = null, fallo = '', ocupado = '', pedido = 0;
   const textos = new Map();
   function pinta() {
     const n = datos ? cuentas(datos) : null, ahora = Date.parse(datos?.ahora || '') || Date.now();
-    raiz.querySelector('.avi-partes').innerHTML = PARTES.map(([k, t]) => '<button type="button" data-avi-parte="' + k + '" aria-pressed="' + (k === parte) + '"' + (k === parte ? ' class="on"' : '') + '>' + t + (n?.[k] ? ' <b>' + n[k] + '</b>' : '') + '</button>').join('');
+    // «Permisos de fotos» solo sale si el servidor los conoce; lo pinta su módulo y no depende de lo demás.
+    const partes = permisos?.hay() ? [...PARTES, ['permisos', 'Permisos de fotos']] : PARTES;
+    if (parte === 'permisos' && !permisos.hay()) parte = 'citas';
+    raiz.querySelector('.avi-partes').innerHTML = partes.map(([k, t]) => [k, t, k === 'permisos' ? permisos.cuenta() : n?.[k]]).map(([k, t, van]) => '<button type="button" data-avi-parte="' + k + '" aria-pressed="' + (k === parte) + '"' + (k === parte ? ' class="on"' : '') + '>' + t + (van ? ' <b>' + van + '</b>' : '') + '</button>').join('');
     const cuerpo = raiz.querySelector('.avi-cuerpo'), alto = document.activeElement?.dataset?.aviTexto;
+    if (parte === 'permisos') { if (!cuerpo.querySelector('#pfLista')) { cuerpo.innerHTML = '<div id="pfLista"></div>'; permisos.pinta(); } return; }
     if (!datos) { cuerpo.innerHTML = fallo ? '<div class="avi-vacio" role="alert"><p>' + esc(fallo) + '</p><button type="button" class="btn-linea" data-avi-recarga>Reintentar</button></div>' : '<p class="avi-vacio"><span class="cargando"></span> Consultando…</p>'; return; }
     cuerpo.innerHTML = parte === 'citas' ? pintaCitas(datos.recordatorios, esc, ahora) : parte === 'seguir' ? pintaSeguimientos(datos.seguimientos, { puede:datos.puede_proponer, textos, ocupado, ahora }, esc) : pintaSinRespuesta(datos.seguimientos.falta_contestarle, esc, ahora);
     if (alto) cuerpo.querySelector('[data-avi-texto="' + CSS.escape(alto) + '"]')?.focus({ preventScroll:true });
@@ -101,7 +105,7 @@ export function createAvisosView({ esc, llama, avisa, hueco, abreChat, ir }) {
     pinta();
     if (r?.code === 'seguimiento_cambio') void carga();
   }
-  return function montaAvisos() {
+  function montaAvisos() {
     if (!raiz) {
       raiz = hueco('avisos', '<div class="hoja avi"><header class="avi-cab"><div><h1>Seguimientos y recordatorios</h1><p class="bajada">Qué avisos salen solos, a quién toca escribirle y a quién le falta respuesta.</p></div>'
         + '<button type="button" class="btn-linea" data-avi-recarga>Actualizar</button></header><div class="avi-partes" role="group" aria-label="Apartados"></div><div class="avi-cuerpo"></div></div>');
@@ -113,9 +117,11 @@ export function createAvisosView({ esc, llama, avisa, hueco, abreChat, ir }) {
         if (d.aviChat) return void abreChat(d.aviChat);
         if (d.aviPropone) return void propone(d.aviPropone);
         if (d.aviIr) return ir(d.aviIr);
-        if ('aviRecarga' in d) { fallo = ''; if (!datos) pinta(); void carga(); }
+        if ('aviRecarga' in d) { fallo = ''; if (!datos) pinta(); void carga(); void permisos?.carga(true); }
       });
     }
-    pinta(); void carga();
-  };
+    pinta(); void carga(); void permisos?.carga();
+  }
+  montaAvisos.refresca = () => { if (raiz) pinta(); };
+  return montaAvisos;
 }

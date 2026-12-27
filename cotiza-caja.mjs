@@ -57,7 +57,12 @@ export function createCotizacionesDeCaja({ esc, llama, abreModal, cierraModal, e
 const centavos = n => Math.round(Number(n) * 100), junto = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const VIVAS = ['borrador', 'enviada', 'aprobada'], MANDADA = 'mandada; la Caja no ha confirmado que la recibió',
   EN_CAJA = Object.freeze({ borrador:MANDADA, enviada:MANDADA, aprobada:MANDADA, convertida:'ya facturada' });   // «en la Caja» solo se diría con su acuse (dueño, 21/12/2026)
-export const estadoEnCaja = c => EN_CAJA[c?.estado] || '';
+const horaRD = iso => new Intl.DateTimeFormat('es-DO', { timeZone:'America/Santo_Domingo', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }).format(new Date(iso));
+/** Con el acuse del estado actual (`acuseCaja`) se dice que la Caja la recibió, y cuándo. */
+export function estadoEnCaja(c) {
+  const recibida = c?.acuseCaja?.recibidaEn;
+  return EN_CAJA[c?.estado] === MANDADA && Number.isFinite(Date.parse(recibida)) ? 'la Caja la recibió · ' + horaRD(recibida) : EN_CAJA[c?.estado] || '';
+}
 export const sigueViva = c => VIVAS.includes(c?.estado);
 // Renglones en centavos. Si hay descuentos o no suman el total va un solo renglón con el total: nunca se inventa un desglose.
 export function lineasParaCaja(q) {

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { avisoDeCita, avisoDeCitaHtml, marcaSinEntregar, motivoNoEntregado, noEntregado, pieNoEntregado, porReenviar, queHacer, salidasHtml, sinEntregarDe, ultimoSinEntregar, venceAcuse } from '../no-entregado.mjs';
+import { avisoDeCita, avisoDeCitaHtml, esRechazo, marcaSinEntregar, motivoNoEntregado, noEntregado, pieNoEntregado, porReenviar, queHacer, salidasHtml, sinEntregarDe, ultimoSinEntregar, venceAcuse } from '../no-entregado.mjs';
 
 const AHORA = Date.parse('2026-12-23T20:00:00.000Z'), hace = min => new Date(AHORA - min * 60000).toISOString();
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
@@ -10,7 +10,7 @@ const mio = (id, min, x = {}) => ({ _id:id, id, direction:'out', msg_type:'text'
 const suyo = (id, min) => ({ _id:id, id, direction:'in', msg_type:'text', body:'Hola', created_at:hace(min) });
 const ctx = (x = {}) => ({ ahora:AHORA, ...x });
 
-test('sin acuse a quien nunca había escrito: no entregado, pasados diez minutos', () => {
+test('sin acuse a quien nunca había escrito: sin confirmar, pasados diez minutos', () => {
   const m = mio('a', 30);
   assert.equal(noEntregado(m, [m], ctx()), true);
   assert.equal(noEntregado(mio('b', 2), [], ctx()), false, 'todavía puede llegar el acuse');
@@ -34,7 +34,7 @@ test('si la persona ya había escrito, o no se sabe, no se afirma que no llegó'
 test('lo que ya se envió otra vez no se vuelve a ofrecer', () => {
   const m = mio('a', 300), otra = mio('b', 5, { body:m.body, metadata:{ crm_web_request_id:'r2', reenvio_de:'a' } }), hilo = [m, suyo('x', 60), otra];
   assert.equal(queHacer(m, hilo, ctx()), 'repetido');
-  assert.match(pieNoEntregado(m, hilo, ctx(), esc), /se envió otra vez/);
+  assert.match(pieNoEntregado(m, hilo, ctx(), esc), /Sin confirmar; se envió otra vez/);
   assert.equal(queHacer(m, [m, suyo('x', 60), mio('c', 5, { body:m.body })], ctx()), 'repetido', 'también si lo escribieron a mano');
 });
 test('por el número oficial manda la ventana de 24 horas, y en redes no hay plantillas', () => {
@@ -46,7 +46,8 @@ test('por el número oficial manda la ventana de 24 horas, y en redes no hay pla
   assert.match(motivoNoEntregado(m, { oficial:true }), /131047/);
 });
 test('el aviso del chat cuenta solo lo que todavía hace falta', () => {
-  const viejo = mio('v', 60 * 24 * 40, { delivery_status:'failed', delivery_error:'500' }), a = mio('a', 300), b = mio('b', 200);
+  const viejo = mio('v', 60 * 24 * 40, { delivery_status:'failed', delivery_error:'500' }), a = mio('a', 300, { delivery_status:'failed', delivery_error:'463' }), b = mio('b', 200, { delivery_status:'failed' });
+  assert.deepEqual(porReenviar([mio('d', 300), suyo('x', 60)], ctx()), [], 'una duda no se empuja a repetir');
   assert.deepEqual(porReenviar([viejo, a, b, suyo('x', 60)], ctx()).map(m => m._id), ['a', 'b']);
   assert.deepEqual(porReenviar([a, b, suyo('x', 60), mio('c', 30, { delivery_status:'delivered' })], ctx()), [], 'ya hubo conversación');
 });
@@ -59,7 +60,7 @@ test('cada estado ofrece su botón, y mientras sale no se puede pulsar dos veces
   assert.match(pieNoEntregado(m, [m], ctx(), esc), /data-hacer-llegar/);
 });
 test('en la lista, lo que no llegó nunca lleva ✓, y se distingue lo último de lo anterior', () => {
-  const c = { ultimo_dir:'out', ultimo_entrega:'sent', last_message_at:hace(30), sin_entregar:hace(30) + ',' + hace(300) };
+  const c = { ultimo_dir:'out', ultimo_entrega:'sent', last_message_at:hace(30), sin_entregar:hace(30) + '!,' + hace(300) + '!' };
   assert.equal(sinEntregarDe(c, AHORA).n, 2); assert.equal(ultimoSinEntregar(c, AHORA), true);
   assert.match(marcaSinEntregar(c, AHORA), /No entregado \(2\)/);
   const escribio = { ...c, ultimo_dir:'in', last_message_at:hace(5), last_customer_reply_at:hace(5) };
@@ -73,9 +74,22 @@ test('la cita solo dice «entregado» con el acuse, y si no llegó lleva al mens
   assert.equal(avisoDeCita({}, AHORA), null);
   assert.equal(avisoDeCita({ aviso_estado:'entregado' }, AHORA).clase, 'llego');
   assert.equal(avisoDeCita({ aviso_estado:'sin_acuse', aviso_at:hace(2) }, AHORA).clase, 'espera');
-  const fallo = { _id:'c1', aviso_estado:'sin_acuse', aviso_at:hace(30), aviso_chat:'c2', aviso_msg:'m9' };
+  const fallo = { _id:'c1', aviso_estado:'fallo', aviso_at:hace(30), aviso_chat:'c2', aviso_msg:'m9' };
   assert.equal(avisoDeCita(fallo, AHORA).clase, 'fallo');
   assert.match(avisoDeCitaHtml(fallo, esc, AHORA), /data-aviso-chat="c2" data-aviso-msg="m9"/);
+});
+test('sin acuse nunca se afirma que no llegó: solo un rechazo de WhatsApp lo prueba', () => {
+  const m = mio('a', 30), no = /no le lleg|no llegó|no entregad|no lo entregó/i;
+  assert.equal(esRechazo(m), false); assert.equal(esRechazo({ ...m, delivery_status:'failed' }), true);
+  for (const hilo of [[m], [m, suyo('x', 5)]]) {
+    assert.doesNotMatch(pieNoEntregado(m, hilo, ctx(), esc), no); assert.match(pieNoEntregado(m, hilo, ctx(), esc), /no ha confirmado/);
+  }
+  assert.doesNotMatch(motivoNoEntregado(m), no);
+  const c = { ultimo_dir:'out', ultimo_entrega:'sent', last_message_at:hace(30), sin_entregar:hace(30) };
+  assert.equal(sinEntregarDe(c, AHORA).n, 0); assert.match(marcaSinEntregar(c, AHORA), /✓ Sin confirmar/); assert.doesNotMatch(marcaSinEntregar(c, AHORA), no);
+  assert.match(marcaSinEntregar({ ...c, sin_entregar:hace(30) + ',' + hace(300) + '!' }, AHORA), /✓ Sin confirmar/, 'aunque uno anterior fuera rechazado');
+  assert.equal(marcaSinEntregar({ ...c, ultimo_dir:'in', last_message_at:hace(5), last_customer_reply_at:hace(5) }, AHORA), '', 'si contestó, no hay nada que avisar');
+  assert.match(avisoDeCitaHtml({ aviso_estado:'sin_acuse', aviso_at:hace(30), aviso_chat:'c2' }, esc, AHORA), /data-aviso-chat="c2".*Recordatorio sin confirmar/);
 });
 test('las salidas no llevan el texto en ningún enlace', () => {
   const html = salidasHtml({ nombre:'Ana <b>', telefono:'18095550101', texto:'Texto <privado>', numeroOficial:'849-524-5620' }, esc);
@@ -88,4 +102,11 @@ test('las dos páginas son la misma y usan estas reglas', () => {
   assert.equal(html, readFileSync(new URL('../v2.html', import.meta.url), 'utf8'));
   assert.doesNotMatch(html, /sinEntregaAContactoNuevo/);
   assert.match(html, /soloAprobadas === true \? estadoMeta\(t\) === 'APPROVED'/);
+});
+
+test('las dos páginas piden al servidor quién avisó de la cita', () => {
+  for (const pagina of ['index.html', 'v2.html']) {
+    const campos = readFileSync(new URL('../' + pagina, import.meta.url), 'utf8').match(/const CAMPOS_CRM_WEB = .*/)[0];
+    assert.ok(campos.includes("'reserva_avisada'"), pagina);
+  }
 });

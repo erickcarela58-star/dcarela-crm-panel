@@ -43,9 +43,9 @@ test('vale el «no» anotado en el otro chat de la misma persona', () => {
 const cuerpo = html.slice(html.indexOf('async function publicaFotosDelChat('), html.indexOf('// Los mensajes elegidos, en el orden del hilo'));
 async function publica(entrega, otras = []){
   const pasos = [];
-  const f = new Function('sel', 'fotoDelChat', 'MAX_PIEZAS', 'avisoDePersona', 'CONVS_TODAS', 'avisa', 'esBajoDemanda', 'adjuntoDe', 'fetch', 'createImageBitmap', 'enAltaCalidad', 'modoSeleccion', 've', 'PUBLICADOR', cuerpo + 'return publicaFotosDelChat;')(
+  const f = new Function('sel', 'fotoDelChat', 'MAX_PIEZAS', 'avisoDePersona', 'CONVS_TODAS', 'avisa', 'esBajoDemanda', 'adjuntoDe', 'fetch', 'createImageBitmap', 'enAltaCalidad', 'modoSeleccion', 've', 'PUBLICADOR', 'PERMISO_FOTOS', cuerpo + 'return publicaFotosDelChat;')(
     { entrega, wa_phone: '18095550103' }, () => true, 50, avisoDePersona, otras, (...a) => pasos.push(a.join(': ')), () => false, m => ({ url: m.url }), async url => { pasos.push('baja'); if (url === 'rota') throw new Error('x'); return { blob: async () => url }; },
-    async () => ({ width: 1600, height: 1067, close(){} }), enAltaCalidad, false, v => pasos.push(v), { foto: b => pasos.push('publicador ' + b.length) });
+    async () => ({ width: 1600, height: 1067, close(){} }), enAltaCalidad, false, v => pasos.push(v), { foto: b => pasos.push('publicador ' + b.length) }, { puedePublicar: async () => true });
   await f([{ url: 'a' }, { url: 'rota' }, { url: 'b' }]);
   return pasos;
 }

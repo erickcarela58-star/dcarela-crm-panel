@@ -95,5 +95,6 @@ export function esPasoConfirmado(paso, r) {
 
 export function textoSaldo(s) {
   if (s?.estado === 'debe') return 'En la Caja debe' + (Number.isFinite(s.centavos) ? ' RD$' + (s.centavos / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
+  if (s?.por_confirmar) return 'Saldo por confirmar en la Caja';
   return s?.estado === 'saldado' ? 'En la Caja está saldado' : 'No aparece en la Caja';
 }
