@@ -78,9 +78,10 @@ test('redes siempre pide permiso: el servidor viejo no la ofrece como «Decide s
   const html = pintaEmpleado(datos({ soloDia:{ mensaje:5 } }), esc);
   assert.match(html, /Instagram y Facebook/); assert.doesNotMatch(html, /data-emp-solo="redes"/);
 });
-test('el botón flotante va solo: nada reserva una franja que corte la ficha, y su fondo es opaco', () => {
+// 29/12: el botón pasó a la cabecera para no tapar nada; por lo mismo ya no hace falta dejar margen al final de cada pantalla.
+test('el botón del asistente va en la cabecera: nada reserva una franja que corte la ficha, y su fondo es opaco', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.doesNotMatch(html, /con-buzon #ficha\s*\{/); assert.match(html, /body\.con-buzon \.hoja:not\(\.estudio-hoja\)/);
+  assert.doesNotMatch(html, /con-buzon #ficha\s*\{/); assert.doesNotMatch(html, /body\.con-buzon [^{]*\{padding/); assert.doesNotMatch(html, /\.atn-boton\{[^}]*position:fixed/);
   assert.match(html, /\.atn-boton:hover,\.atn-boton\[aria-expanded="true"\]\{background:linear-gradient\(var\(--boton-hover\),var\(--boton-hover\)\) var\(--panel\)\}/);
   assert.equal(html, readFileSync(new URL('../v2.html', import.meta.url), 'utf8'));
 });

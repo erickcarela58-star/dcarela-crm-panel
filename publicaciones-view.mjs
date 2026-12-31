@@ -105,7 +105,7 @@ export function createPublicacionesView({ esc, llama, avisa, hueco, cuadro, conf
     clearTimeout(reloj);
     const mio = ++pedido, r = await llama({ action:'crmPublicaciones', operation:'vista' }).catch(() => null);
     if (mio !== pedido) return;
-    if (r?.ok) { datos = r; fallo = ''; }
+    if (r?.ok && r.cuentas && r.piezas) { datos = r; fallo = ''; }
     else if (!datos) fallo = r?.status === 403 ? 'Solo el administrador publica en redes.' : [400, 404, 503].includes(r?.status) ? 'El servidor todavía no tiene encendida esta pantalla.' : 'No se pudo leer. ' + (r?.error || 'Sin respuesta del servidor.');
     // No se redibuja con el dedo encima: un botón no puede cambiar de sitio mientras se pulsa.
     if (visible() && !raiz.querySelector('.pub-lista button:active')) pinta();

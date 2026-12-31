@@ -1,7 +1,7 @@
 // Empleado digital. «Trabajo» son sus propuestas (empleado-view); «Atención» es el bot: una tarjeta por
 // línea, quién espera a una persona y qué contestó.
 import { createEmpleado } from './empleado-view.mjs?v=579';
-import { createSesiones } from './sesiones-trabajo-view.mjs?v=579';
+import { createSesiones } from './sesiones-trabajo-view.mjs?v=588';
 const LINEAS = Object.freeze({
   oficial: { titulo:'WhatsApp oficial', vive:'Vive en Cloudflare: atiende aunque las PC estén apagadas.' },
   web: { titulo:'WhatsApp Web', vive:'Necesita la PC SERVICIOS y la PC ERICK encendidas.' },
@@ -93,8 +93,8 @@ export function pintaSeguimiento(seg, esc) {
     + (seg.pendientes.length ? '<ul>' + seg.pendientes.map(fila).join('') + '</ul>' : '<p class="bot-vacio">No hay ninguno programado.</p>') + '</section>';
 }
 
-export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abreChat, visible, alCambiar, irA, abreEditor }) {
-  let raiz = null, datos = null, seg = null, turno = 0, parte = 'sesiones', conTrabajo = true, conSesiones = true;
+export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abreChat, visible, alCambiar, irA, abreEditor, sesionesAparte = false }) {
+  let raiz = null, datos = null, seg = null, turno = 0, parte = sesionesAparte ? 'atencion' : 'sesiones', conTrabajo = true, conSesiones = !sesionesAparte;
   const empleado = createEmpleado({ alCambiar, esc, llama, avisa, confirma, abreChat, visible: () => visible() && parte === 'trabajo', sinPermiso: () => { conTrabajo = false; muestra('atencion'); } });
   // Con un servidor que todavía no las tiene, la pestaña no sale y todo sigue como antes.
   const sesiones = createSesiones({ alCambiar, abreEditor, esc, llama, avisa, confirma, abreChat, irA, visible: () => visible() && parte === 'sesiones', sinServidor: () => { conSesiones = false; if (parte === 'sesiones') muestra('trabajo'); } });
@@ -139,8 +139,8 @@ export function createBotView({ hueco, esc, llama, avisa, confirma, esperan, abr
   }
   return function montaBot() {
     if (!raiz) {
-      raiz = hueco('bot', '<div class="hoja bot-hoja"><h1>Empleado digital</h1><div class="segmento emp-partes" data-emp-partes role="group" aria-label="Parte">'
-        + '<button type="button" data-emp-parte="sesiones">Sesiones de trabajo</button><button type="button" data-emp-parte="trabajo">Propuestas y permisos</button><button type="button" data-emp-parte="atencion">Atención por WhatsApp</button></div>'
+      raiz = hueco('bot', '<div class="hoja bot-hoja"><h1>Bot y permisos</h1><div class="segmento emp-partes" data-emp-partes role="group" aria-label="Parte">'
+        + '<button type="button" data-emp-parte="sesiones">Sesiones de trabajo</button><button type="button" data-emp-parte="trabajo">Propuestas y permisos</button><button type="button" data-emp-parte="atencion">Bot de WhatsApp</button></div>'
         + '<div data-ses-cuerpo></div><div data-emp-cuerpo hidden><p class="bajada"><span class="cargando"></span> Consultando…</p></div><div data-bot-cuerpo hidden><p class="bajada"><span class="cargando"></span> Consultando…</p></div></div>');
       sesiones.monta(raiz.querySelector('[data-ses-cuerpo]'));
       empleado.monta(raiz.querySelector('[data-emp-cuerpo]'));

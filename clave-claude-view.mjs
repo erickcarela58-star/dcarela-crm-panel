@@ -1,18 +1,20 @@
-// La clave de la API de Claude, en Configuración › IA conectada. Se pega aquí, el servidor la prueba y la guarda cifrada; nunca vuelve a la
+// La clave de la API de Claude, en Configuración › Clave de Claude. Se pega aquí, el servidor la prueba y la guarda cifrada; nunca vuelve a la
 // pantalla. También dice quién la usaría ahora: con todo apagado, una clave buena no hace nada.
 const enRD = v => new Date(v).toLocaleString('es-DO', { timeZone:'America/Santo_Domingo', day:'numeric', month:'long', hour:'numeric', minute:'2-digit' });
 const MODO = { active:'La usa', shadow:'La usa en prueba', off:'Apagado' };
 
 export function pintaClave(d, esc) {
-  const chip = d.hay ? '<i class="chip ok">Puesta</i>' : '<i class="chip medio">Falta</i>';
+  const chip = d.hay ? '<i class="chip ok">Puesta</i>' : '<i class="chip mal">Falta</i>';
   const donde = !d.hay ? 'No hay clave: Claude no trabaja en esta computadora.' : d.origen === 'panel' ? 'Guardada desde aquí' + (d.guardada ? ' (' + enRD(d.guardada) + ')' : '') + '. Sirve en las dos computadoras.' : 'Está guardada solo en la computadora que manda ahora. Póngala aquí para que sirva en las dos.';
   const usos = d.usos.map(u => '<li><b>' + esc(u.nombre) + '</b> <span>' + esc(!d.hay && u.modo !== 'off' && !u.aparte ? 'Encendido, esperando la clave' : MODO[u.modo] || 'Apagado') + (u.aparte ? '. Contesta desde la nube con su propia clave; esta no se la cambia.' : '') + '</span></li>').join('');
-  return '<article class="ia-tarea" data-clave><header><h3>Clave de Claude</h3>' + chip + '</header><p>' + esc(donde) + '</p>'
+  return '<div class="cl-caja" data-clave><p class="cl-estado">' + chip + '<span>' + esc(donde) + '</span></p>'
     + (d.ilegible ? '<p class="cf-aviso" role="alert">La clave guardada no se pudo abrir en esta computadora. Póngala otra vez.</p>' : '')
-    + '<form class="ia-elige" data-clave-form><label>' + (d.hay ? 'Cambiarla' : 'Pegue la clave') + '<input type="password" name="clave" autocomplete="off" spellcheck="false" maxlength="300" placeholder="sk-ant-…" required></label>'
-    + '<button type="submit" class="btn-solido">Probar y guardar</button></form>'
-    + (d.hay ? '<p><button type="button" class="btn-linea" data-clave-prueba>Probar la que está</button>' + (d.origen === 'panel' ? ' <button type="button" class="btn-linea" data-clave-quita>Quitar</button>' : '') + '</p>' : '')
-    + '<p role="status" data-clave-dice>' + esc(d.prueba?.dice || '') + '</p><h3>Quién la usa</h3><ul>' + usos + '</ul></article>';
+    + '<form class="cl-pone" data-clave-form><label for="clClave">' + (d.hay ? 'Cambiarla' : 'Pegue la clave aquí') + '</label><div><input id="clClave" type="password" name="clave" autocomplete="off" spellcheck="false" maxlength="300" placeholder="sk-ant-…" required>'
+    + '<button type="submit" class="btn-solido">Probar y guardar</button></div></form>'
+    + '<p class="cl-dice" role="status" data-clave-dice>' + esc(d.prueba?.dice || '') + '</p>'
+    + '<p class="cl-pie"><a class="btn-linea" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Crear una clave</a>'
+    + (d.hay ? '<button type="button" class="btn-linea" data-clave-prueba>Probar la que está</button>' + (d.origen === 'panel' ? '<button type="button" class="btn-linea" data-clave-quita>Quitar</button>' : '') : '') + '</p>'
+    + '<h3>Quién la usa</h3><ul class="cl-usos">' + usos + '</ul></div>';
 }
 
 export function createClaveClaude({ esc, llama, avisa, confirma }) {
@@ -21,9 +23,11 @@ export function createClaveClaude({ esc, llama, avisa, confirma }) {
   const error = r => r?.error || 'Sin respuesta del servidor.';
   async function carga() {
     const r = await pide({ operation:'lee' });
-    if (r?.ok) nodo.innerHTML = pintaClave(r, esc);
-    // Un servidor anterior no trae esta parte; un agente no la ve.
-    else nodo.innerHTML = [400, 403, 404].includes(r?.status) ? '' : '<p class="cf-aviso" role="alert">' + esc('No se pudo leer la clave de Claude. ' + error(r)) + ' <button type="button" class="btn-linea" data-clave-otra>Reintentar</button></p>';
+    if (r?.ok && r.usos) nodo.innerHTML = pintaClave(r, esc);
+    // Nunca en blanco: si aquí no se puede poner, se dice por qué.
+    else if (r?.status === 403) nodo.innerHTML = '<p class="cf-aviso">Solo un administrador puede ver o cambiar la clave.</p>';
+    else if ([400, 404].includes(r?.status)) nodo.innerHTML = '<p class="cf-aviso" role="alert">Este servidor todavía no guarda la clave desde aquí. <button type="button" class="btn-linea" data-clave-otra>Reintentar</button></p>';
+    else nodo.innerHTML = '<p class="cf-aviso" role="alert">' + esc('No se pudo leer la clave de Claude. ' + error(r)) + ' <button type="button" class="btn-linea" data-clave-otra>Reintentar</button></p>';
   }
   async function hace(extra, titulo) {
     if (ocupado) return;

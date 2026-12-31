@@ -54,7 +54,7 @@ test('si el dueño apagó la línea oficial desde WhatsApp, la nota y la pregunt
   const linea = { modo:'active', relevo:'active' }, b = apagada => ({ puedeCambiar:true, nube:{ relevo:'active', apagadoPorDueno:apagada }, lineas:{ oficial:linea, web:linea } });
   const [oficial, web] = pintaRelevo(b(true), esc).split('Atención por turnos en WhatsApp Web');
   assert.match(oficial, /Ahora no hace nada: esta línea se apagó desde WhatsApp/); assert.doesNotMatch(web, /no hace nada/); assert.doesNotMatch(pintaRelevo(b(false), esc), /no hace nada/);
-  assert.match(preguntaRelevo(b(true), 'oficial'), /se apagó desde WhatsApp[\s\S]*Empleado digital/); assert.doesNotMatch(preguntaRelevo(b(true), 'web'), /apag/); assert.doesNotMatch(preguntaRelevo(b(false), 'oficial'), /apag/);
+  assert.match(preguntaRelevo(b(true), 'oficial'), /se apagó desde WhatsApp[\s\S]*Bot y permisos/); assert.doesNotMatch(preguntaRelevo(b(true), 'web'), /apag/); assert.doesNotMatch(preguntaRelevo(b(false), 'oficial'), /apag/);
   assert.match(preguntaRelevo({ ...b(false), lineas:{ oficial:{ modo:'off' } } }, 'oficial'), /Ahora esa línea está apagada/);
 });
 
@@ -164,7 +164,7 @@ test('una respuesta atrasada no pisa a la nueva', async () => {
 });
 test('volver la red o la línea hace preguntar otra vez', () => {
   assert.match(html, /addEventListener\('online', \(\) => \{[^\n]*reconectaMediosWeb\(\)/);
-  const linea = new Function('avisos', 'let LINEA_QR = null, LINEA_QR_FUENTE = null, vistaActual = ""; const recalculaVisibles = () => {}, pintaCuentas = () => {}, pintaAvisoLinea = () => {}, $ = () => null, lineaDesdeControl = p => p, reconectaMediosWeb = () => avisos.push(1);'
+  const linea = new Function('avisos', 'let LINEA_QR = null, LINEA_QR_FUENTE = null, vistaActual = ""; const recalculaVisibles = () => {}, pintaCuentas = () => {}, pintaAvisoLinea = () => {}, $ = () => null, VISTA_CANALES = { refrescaRedes() {} }, lineaDesdeControl = p => p, reconectaMediosWeb = () => avisos.push(1);'
     + corta('function webCaido()', '\n') + funcion('fijaLineaQr') + 'return fijaLineaQr;');
   const avisos = [], fija = linea(avisos), estado = vinculado => ({ vinculado, hostVivo:true });
   fija(estado(true), { enVivo:true }); assert.equal(avisos.length, 0); fija(estado(false), { enVivo:true }); assert.equal(avisos.length, 0); fija(estado(true), { enVivo:true }); assert.equal(avisos.length, 1);

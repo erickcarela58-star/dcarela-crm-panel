@@ -1,0 +1,184 @@
+/* La Agenda que se arrastra (agenda-tablero.mjs). Verde, hecha; amarillo, confirmada; gris, por confirmar: los fijó el dueño. */
+#vista-agenda{--t-hecha:#9a9a9a;--t-firme:#0a0a0a;--t-espera:#6b6b6b;--t-gcal:#6b6b6b}
+:root[data-tema="oscuro"] #vista-agenda{--t-hecha:#7a7a7a;--t-firme:#fafafa;--t-espera:#a3a3a3;--t-gcal:#a3a3a3}
+#vista-agenda .hoja{max-width:1480px}
+.at-cab{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:0 0 16px}
+.at-nav{display:flex;align-items:center;gap:2px}
+.at-nav[hidden]{display:none}
+.at-nav button{height:38px;min-width:38px;padding:0 6px;border:0;border-radius:999px;background:transparent;color:var(--fg);display:grid;place-items:center;font-size:13px;font-weight:600;cursor:pointer}
+.at-nav button:hover{background:var(--hover)}
+.at-nav [data-suelta-pagina] svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.at-nav .at-hoy{padding:0 12px}
+.at-titulo{margin:0;flex:1 1 220px;min-width:0;font-family:var(--f-serif);font-style:italic;font-weight:400;font-size:30px;line-height:1.1;letter-spacing:-.01em}
+.at-cab .agtog{flex:none}
+.at-cab .btn-solido,.at-cab .at-mas-btn{flex:none}
+.at-mas-btn{width:40px;height:40px;padding:0;display:grid;place-items:center;font-size:18px;line-height:1}
+
+/* Lo de hoy, de un vistazo */
+.at-tira{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+.at-dato{flex:1 1 190px;max-width:340px;min-height:62px;margin:0;padding:11px 16px;border:0;border-radius:var(--r2);background:var(--panel);box-shadow:var(--sombra-suave),inset 0 0 0 1px var(--line);
+  color:var(--fg);text-align:left;cursor:pointer;transition:transform .16s var(--curva),box-shadow .16s var(--curva)}
+button.at-dato:hover{transform:translateY(-1px);box-shadow:var(--sombra),inset 0 0 0 1px var(--line2)}
+.at-dato b{display:block;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.at-dato small{display:block;margin-top:2px;font-size:var(--t-chico);color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.at-dato.mal b{color:var(--neg)}.at-dato.medio b{color:var(--warn)}
+.at-dato.aviso{cursor:default}
+
+/* Por agendar */
+.at-bandeja{display:flex;align-items:center;gap:14px;margin:0 0 14px;padding:10px 14px;border-radius:var(--r2);box-shadow:inset 0 0 0 1px var(--line2)}
+.at-bandeja>span{flex:none}.at-bandeja>span b{display:block;font-size:13px}.at-bandeja>span small{font-size:var(--t-chico);color:var(--mut)}
+.at-bandeja>div{display:flex;gap:8px;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px}
+.at-bandeja em{align-self:center;flex:none;font-size:var(--t-chico);font-style:normal;color:var(--mut)}
+.at-persona{flex:none;max-width:200px;padding:7px 13px;border-radius:var(--r2);background:var(--panel);box-shadow:inset 0 0 0 1px var(--line2);cursor:grab}
+.at-persona b{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.at-persona small{display:block;font-size:var(--t-chico);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Colores de una cita, iguales en las tres vistas */
+:is(.at-cita,.at-chip,.at-fila){--tono:var(--t-firme)}
+:is(.at-cita,.at-chip,.at-fila).hecha{--tono:var(--t-hecha)}
+:is(.at-cita,.at-chip,.at-fila):is(.espera,.fuera,.tarea){--tono:var(--t-espera)}
+:is(.at-cita,.at-chip,.at-fila).gcal{--tono:var(--t-gcal)}
+:is(.at-cita,.at-chip){background:color-mix(in srgb,var(--tono) 17%,var(--panel));color:var(--fg);box-shadow:inset 3px 0 0 var(--tono)}
+:is(.at-cita,.at-chip):is(.espera,.tarea){background:color-mix(in srgb,var(--tono) 9%,var(--panel));box-shadow:inset 3px 0 0 var(--tono),inset 0 0 0 1px color-mix(in srgb,var(--tono) 38%,transparent)}
+:is(.at-cita,.at-chip,.at-fila).fuera b{text-decoration:line-through;color:var(--mut)}
+:is(.at-cita,.at-chip,.at-fila).choca{box-shadow:inset 3px 0 0 var(--neg),inset 0 0 0 1px var(--neg-ln)}
+[data-mueve]{cursor:grab;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+[data-cita]:focus-visible,.at-persona:focus-visible,.at-celda button:focus-visible,.at-dia:focus-visible{outline:2px solid var(--fg);outline-offset:1px}
+
+/* Semana y día */
+.at-semana,.at-undia{--fila:58px;border-radius:var(--r3);background:var(--panel);box-shadow:var(--sombra-suave),inset 0 0 0 1px var(--line);overflow:clip}
+/* Los días quedan siempre a la vista: ahí se suelta para cambiar de día. */
+.at-dias{position:sticky;top:0;z-index:6;background:var(--panel);display:grid;grid-template-columns:var(--fila) repeat(7,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.at-dias::before{content:""}
+.at-dia{display:flex;align-items:center;gap:7px;min-height:54px;padding:8px 10px;border:0;border-left:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer;text-align:left}
+.at-dia small{font-size:var(--t-chico);color:var(--mut)}
+.at-dia b{height:30px;line-height:30px;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.at-dia em{margin-left:auto;font-size:var(--t-chico);font-style:normal;color:var(--mut);font-variant-numeric:tabular-nums}
+.at-dia:hover{background:var(--hover)}
+.at-dia.hoy b,.at-celda.hoy .at-num{display:grid;place-items:center;min-width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--on-ink)}
+.at-sinhora{display:grid;grid-template-columns:var(--fila) repeat(auto-fit,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.at-semana .at-sinhora{grid-template-columns:var(--fila) repeat(7,minmax(0,1fr))}
+.at-sinhora>span{padding:8px 6px;font-size:var(--t-chico);color:var(--mut);text-align:right}
+.at-sinhora>div{min-height:34px;padding:4px;border-left:1px solid var(--line);min-width:0}
+.at-rejilla{position:relative;display:grid;grid-template-columns:var(--fila) minmax(0,1fr)}
+.at-semana .at-rejilla{grid-template-columns:var(--fila) repeat(7,minmax(0,1fr))}
+.at-horas{position:relative}
+.at-horas span{position:absolute;right:5px;transform:translateY(-50%);font-size:var(--t-chico);color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.at-horas span:first-child{transform:none;top:4px!important}
+.at-col{position:relative;border-left:1px solid var(--line);cursor:cell;min-width:0;
+  background-image:linear-gradient(to bottom,var(--line) 1px,transparent 1px);background-size:100% var(--hora);background-position:0 -1px}
+.at-col.hoy{background-color:color-mix(in srgb,var(--fg) 2.500%,transparent)}
+.at-cerrado{position:absolute;left:0;right:0;pointer-events:none;background:repeating-linear-gradient(135deg,transparent 0 6px,var(--line) 6px 7px);opacity:.6}
+.at-ahora{position:absolute;left:0;right:0;height:0;border-top:2px solid var(--neg);pointer-events:none;z-index:3}
+.at-ahora::before{content:"";position:absolute;left:-4px;top:-5px;width:8px;height:8px;border-radius:50%;background:var(--neg)}
+.at-cita{position:absolute;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:5px 7px 4px 10px;border-radius:var(--r);overflow:hidden;font-size:var(--t-chico);line-height:1.3;transition:filter .14s}
+.at-cita:hover{filter:brightness(.97)}
+.at-cita b{max-width:100%;font-size:var(--t-chico);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.at-cita span{max-width:100%;font-size:var(--t-chico);color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.at-cita em{font-size:var(--t-chico);font-style:normal;color:var(--mut)}
+.at-cita.corta{flex-direction:row;gap:6px;align-items:center;padding-top:2px;padding-bottom:2px}
+.at-cita.corta .at-pago{display:none}
+.at-pago{font-size:var(--t-chico);font-style:normal;font-weight:600;color:var(--mut);white-space:nowrap}
+.at-pago.ok{color:var(--pos)}.at-pago.medio{color:var(--warn)}.at-pago.mal{color:var(--neg)}
+
+/* Un día: la tira de días queda arriba para soltar en otro */
+.at-undia .at-dias{grid-template-columns:repeat(7,minmax(0,1fr))}
+.at-undia .at-dias::before{display:none}
+.at-undia .at-dia{flex-direction:column;justify-content:center;gap:2px;min-height:72px;padding:8px 2px;text-align:center}
+.at-undia .at-dia:first-child{border-left:0}
+.at-undia .at-dia em{margin:0;height:15px;line-height:15px}
+.at-undia .at-dia.sel{background:var(--hover);box-shadow:inset 0 -2px 0 var(--fg)}
+.at-undia .at-cita b{font-size:14px}.at-undia .at-cita span{font-size:var(--t-chico)}
+
+.at-leyenda{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 2px 0;font-size:var(--t-chico);color:var(--mut)}
+.at-leyenda span{display:inline-flex;align-items:center;gap:7px}.at-leyenda i{width:9px;height:9px;border-radius:3px;background:var(--t-firme)}.at-leyenda i.hecha{background:var(--t-hecha)}.at-leyenda i.espera{background:var(--t-espera)}
+.at-leyenda .at-ayuda{margin-left:auto}
+#agEstadoBarra{gap:6px;margin:-6px 0 12px;font-size:var(--t-chico)}
+#agGoogleRefresca{min-height:0;height:auto;padding:2px 4px;border:0;box-shadow:none;background:transparent;font-size:var(--t-chico);text-decoration:underline;text-underline-offset:3px}
+
+/* Mes */
+.at-mes{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,330px);gap:18px;align-items:start}
+.at-mes-caja{border-radius:var(--r3);background:var(--panel);box-shadow:var(--sombra-suave),inset 0 0 0 1px var(--line);overflow:hidden}
+.at-semcab{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.at-semcab span{padding:10px 12px;font-size:var(--t-chico);color:var(--mut)}
+.at-celdas{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.at-celda{position:relative;min-width:0;min-height:112px;padding:6px 6px 8px;display:flex;flex-direction:column;gap:3px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer}
+.at-celda:nth-child(7n){border-right:0}.at-celda:nth-last-child(-n+7){border-bottom:0}
+.at-celda:hover{background:color-mix(in srgb,var(--fg) 2.500%,transparent)}
+.at-celda.fuera{background:var(--hover)}.at-celda.fuera .at-num{color:var(--mut);font-weight:400}
+.at-celda.sel{box-shadow:inset 0 0 0 2px var(--fg)}
+.at-num{align-self:flex-start;min-width:30px;height:30px;padding:0 6px;border:0;border-radius:999px;background:transparent;color:var(--fg);font-size:14px;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums}
+.at-chip{padding:3px 6px 3px 9px;border-radius:var(--r);font-size:var(--t-chico);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.at-chip b{font-weight:600;font-variant-numeric:tabular-nums}
+.at-puntos{display:none}
+.at-panel{position:sticky;top:12px;padding:16px;border-radius:var(--r3);background:var(--panel);box-shadow:var(--sombra-suave),inset 0 0 0 1px var(--line)}
+.at-panel h2{margin:0 0 12px;font-family:var(--f-serif);font-style:italic;font-weight:400;font-size:22px;line-height:1.15}
+.at-fila{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 10px 8px 13px;margin:0 0 6px;border-radius:var(--r2);background:var(--bg);box-shadow:inset 3px 0 0 var(--tono)}
+.at-fila:hover{background:var(--hover)}
+.at-fila time{flex:none;width:70px;white-space:nowrap;font-size:var(--t-chico);font-weight:600;font-variant-numeric:tabular-nums}
+.at-fila>span:nth-child(2){flex:1;min-width:0}
+.at-fila b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.at-fila small{display:block;font-size:var(--t-chico);color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.at-lado{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+.at-aqui{width:100%;margin-top:6px}
+
+/* Mientras se arrastra */
+.at-arrastrando,.at-arrastrando *{cursor:grabbing!important}
+.at-arrastrando{-webkit-user-select:none;user-select:none}
+.at-origen{opacity:.38}
+.at-destino{background:color-mix(in srgb,var(--fg) 9%,transparent)!important;box-shadow:inset 0 0 0 2px var(--fg)!important}
+.at-destino.mal{background:var(--neg-bg)!important;box-shadow:inset 0 0 0 2px var(--neg)!important}
+.at-hueco{position:absolute;left:2px;right:3px;z-index:4;padding:4px 9px;border-radius:var(--r);border:2px solid var(--fg);background:color-mix(in srgb,var(--panel) 72%,transparent);font-size:var(--t-chico);font-weight:600;pointer-events:none}
+.at-hueco.mal{border-color:var(--neg);color:var(--neg);background:var(--neg-bg)}
+.at-fantasma{position:fixed;left:0;top:0;z-index:1200;max-width:260px;padding:9px 13px;border-radius:var(--r2);background:var(--ink);color:var(--on-ink);box-shadow:var(--sombra);pointer-events:none}
+.at-fantasma b,.at-fantasma span{display:block;font-size:13px}.at-fantasma span{margin-top:1px;font-size:var(--t-chico);opacity:.82}
+.at-fantasma:is(.mal,.no){background:#a5281a;color:#fff}
+
+/* Hoja de una cita y hoja de mover */
+.at-hoja .at-cuando{margin:0 0 4px;font-family:var(--f-serif);font-style:italic;font-size:25px;line-height:1.15}
+.at-hoja .at-que{margin:0 0 14px;color:var(--mut);font-size:13px}
+.at-caja{margin:0 0 14px;padding:13px 15px;border-radius:var(--r2);background:var(--hover)}
+.at-caja>b{font-size:13px}.at-caja p{margin:4px 0 0;font-size:13px;color:var(--mut)}
+.at-barra{height:7px;margin:9px 0 10px;border-radius:var(--r);background:var(--line2);overflow:hidden}.at-barra i{display:block;height:100%;border-radius:var(--r);background:var(--t-firme,#0a0a0a)}.at-barra.llena i{background:var(--pos)}
+.at-caja dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0}.at-caja dt{font-size:var(--t-chico);color:var(--mut)}.at-caja dd{margin:1px 0 0;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.at-caja .mal dd{color:var(--neg)}.at-caja .ok dd{color:var(--pos)}
+.at-acciones{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.at-acciones button{min-height:44px}
+.at-acciones .ancho{grid-column:1/-1}
+.at-otras{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:12px}
+.at-otras button{min-height:36px;padding:0 2px;border:0;background:transparent;color:var(--mut);font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.at-otras button:hover{color:var(--fg)}.at-otras .mal{color:var(--neg)}
+.at-cambio{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:0 0 14px}
+.at-cambio>span{padding:11px 13px;border-radius:var(--r2);background:var(--hover);font-size:13px;min-width:0}
+.at-cambio>span:last-child{background:var(--ink);color:var(--on-ink)}
+.at-cambio small{display:block;font-size:var(--t-chico);opacity:.72}.at-cambio b{display:block;margin-top:2px;font-weight:600}
+.at-cambio svg{width:20px;height:20px;fill:none;stroke:var(--mut);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.at-mover .agh-opciones{display:none!important}
+.at-mover .agh-rejilla{max-height:236px;overflow:auto}
+.at-sigue{margin:0 0 12px;font-size:13px;line-height:1.5;color:var(--mut)}
+.at-aviso{position:fixed;left:50%;bottom:26px;z-index:1100;display:flex;align-items:center;gap:18px;max-width:min(480px,calc(100vw - 24px));padding:12px 14px 12px 18px;border-radius:var(--r3);background:var(--ink);color:var(--on-ink);box-shadow:var(--sombra);transform:translateX(-50%)}
+.at-aviso b,.at-aviso small{display:block;font-size:13px}.at-aviso small{margin-top:2px;font-size:var(--t-chico);opacity:.8}
+.at-aviso button{flex:none;min-height:38px;padding:0 15px;border:0;border-radius:999px;background:var(--on-ink);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer}
+#agResumenCaja .ag-metricas{max-width:560px;margin-top:18px}
+#vista-agenda .agh{min-width:66px;white-space:nowrap}
+#vista-agenda .agdia{margin-top:16px}
+.at-vacio{margin:14px 0;color:var(--mut)}
+
+@media (max-width:1100px){.at-mes{grid-template-columns:minmax(0,1fr)}.at-panel{position:static}}
+@media (max-width:760px){
+  .at-cab{gap:8px}.at-titulo{order:-1;flex:1 1 100%;font-size:26px}
+  .at-cab .agtog{order:5;flex:1 1 100%;display:flex}.at-cab .agtog button{flex:1;padding-inline:8px}.at-nav{margin-right:auto}.at-nav button{min-width:44px;height:44px}
+  .at-cab .agtog [data-agv="sem"]{display:none}
+  .at-cab #agNueva{order:3;padding-inline:18px}.at-leyenda .at-ayuda{margin:0;flex:1 1 100%}
+  .at-tira{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-4px;padding:2px 4px 6px}.at-dato{flex:0 0 auto;max-width:240px}
+  .at-bandeja{flex-direction:column;align-items:stretch;gap:8px}.at-bandeja>span{display:flex;gap:8px;align-items:baseline}
+  .at-semana,.at-undia{--fila:62px}
+  .at-celda{min-height:58px;align-items:center;padding:4px 2px;gap:2px}
+  .at-celda .at-num{align-self:center}
+  .at-puntos{display:flex;gap:3px;height:7px}.at-puntos i{width:6px;height:6px;border-radius:50%;background:var(--t-firme)}
+  .at-puntos i.hecha{background:var(--t-hecha)}.at-puntos i:is(.espera,.fuera,.tarea){background:var(--t-espera)}.at-puntos i.gcal{background:var(--t-gcal)}
+  .at-semcab span{padding:8px 0;text-align:center}
+  .at-cambio{grid-template-columns:1fr 1fr}.at-cambio svg{display:none}
+  .at-aviso{bottom:calc(84px + env(safe-area-inset-bottom));width:calc(100vw - 24px)}
+}
+@media (prefers-reduced-motion:reduce){.at-dato,.at-cita{transition:none}}

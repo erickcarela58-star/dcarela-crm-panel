@@ -1,27 +1,50 @@
 // Piezas de pantalla sin estado: el menú por grupos, las citas dentro de cada día y el uso con teclado.
 // Cada entrada del menú reúne las pantallas del mismo trabajo: se despliegan en el menú y se cambian también con las pestañas de arriba.
 // [nombre de la entrada, [[pantalla, nombre de la pestaña], …]]
+/** Una fila enseña lo principal y un botón más; el resto queda en «Más». Lo que no es botón (una nota) sigue a la vista. */
+export function filaDeAcciones(piezas, aLaVista = 2) {
+  const todas = piezas.filter(Boolean), esBoton = p => p.startsWith('<button'), botones = todas.filter(esBoton), notas = todas.filter(p => !esBoton(p));
+  const orden = [...botones.filter(b => b.includes('btn-solido')), ...botones.filter(b => !b.includes('btn-solido'))];
+  if (orden.length <= aLaVista + 1) return orden.join('') + notas.join('');
+  return orden.slice(0, aLaVista).join('') + '<details class="mas-acc"><summary class="btn-linea">Más</summary><div>' + orden.slice(aLaVista).join('') + '</div></details>' + notas.join('');
+}
+/** Un solo «Más» abierto a la vez; se cierra al tocar fuera, al elegir y con Escape. */
+export function cierraMas(doc = document) {
+  const cierra = menos => doc.querySelectorAll('.mas-acc[open]').forEach(d => { if (d !== menos) d.open = false; });
+  doc.addEventListener('click', ev => cierra(ev.target.closest('.mas-acc>div') ? null : ev.target.closest('.mas-acc')));
+  // Se abre hacia donde quepa. «toggle» no burbujea: se escucha en captura.
+  doc.addEventListener('toggle', ev => {
+    const d = ev.target; if (!d.matches?.('.mas-acc') || !d.open) return;
+    d.classList.remove('izq', 'arriba');
+    const { left } = d.lastElementChild.getBoundingClientRect(); d.classList.toggle('izq', left < (d.closest('.hoja')?.getBoundingClientRect().left || 0) + 8);   // el menú lateral tapa lo que se salga de la hoja
+    const { bottom, height } = d.lastElementChild.getBoundingClientRect(); d.classList.toggle('arriba', bottom > doc.documentElement.clientHeight - 70 && d.getBoundingClientRect().top > height + 70);
+  }, true);
+  doc.addEventListener('keydown', ev => { const d = ev.key === 'Escape' && doc.querySelector('.mas-acc[open]'); if (d) { d.open = false; d.querySelector('summary').focus(); } });
+}
+
+// Lo que cada agente sabe hacer, también a mano. No sale en el menú: se abre desde su tarjeta en «Agentes», desde las pestañas y con Ctrl K.
+export const HERRAMIENTAS = Object.freeze({
+  atencion: [['bot', 'Bot y permisos'], ['avisos', 'Seguimientos']],
+  publicaciones: [['contenido', 'Planificador'], ['contenidoia', 'Crear con IA'], ['publicaciones', 'TikTok y Marketplace'], ['estados', 'Estados'], ['fototeca', 'Inyector de fotos'], ['galeria', 'Galería de flyers']],
+  campanas: [['funnel', 'Funnel'], ['combos', 'Combos'], ['cotizaciones', 'Todas las cotizaciones'], ['facturas', 'Facturas por enviar'], ['campanas', 'Campañas'], ['plantillas', 'Plantillas']],
+  mercado: [['equipoia', 'Equipo de marketing'], ['prospecting', 'Prospección'], ['anuncios', 'Anuncios']],
+});
+/** Las herramientas del mismo agente, para las pestañas de arriba. */
+export const hermanas = id => Object.values(HERRAMIENTAS).find(l => l.some(([x]) => x === id))?.map(([x]) => x) || [];
+
 export const GRUPOS_MENU = [
   ['Atender', [
+    ['Hoy', [['hoy', 'Hoy'], ['reminders', 'Tareas']]],
     ['Conversaciones', [['conversations']]],
-    ['Estados', [['estados']]],
-    ['Hoy', [['hoy', 'Pendientes'], ['reminders', 'Tareas']]],
-    ['Seguimientos', [['avisos']]],
     ['Agenda', [['agenda']]],
+    ['Agentes', [['agentes'], ...Object.values(HERRAMIENTAS).flat()]],
+    ['Clientes', [['poscustomers', 'Clientes de caja'], ['satisfaccion', 'Satisfacción']]],
+    ['Conectar redes', [['canales']]],
   ]],
-  ['Vender', [
-    ['Ventas', [['cotizaciones', 'Cotizaciones'], ['facturas', 'Facturas por enviar'], ['funnel', 'Funnel'], ['combos', 'Combos']]],
-    ['Clientes', [['poscustomers', 'Clientes de caja'], ['satisfaccion', 'Satisfacción'], ['prospecting', 'Prospección']]],
+  ['Números', [
     ['Dashboard', [['dashboard']]],
   ]],
-  ['Promocionar', [
-    ['Contenido', [['contenido', 'Planificador'], ['publicaciones', 'TikTok y Marketplace'], ['fototeca', 'Inyector de fotos'], ['galeria', 'Galería de flyers']]],
-    ['Campañas', [['campanas', 'Campañas'], ['plantillas', 'Plantillas']]],
-    ['Anuncios', [['anuncios']]],
-  ]],
   ['Ajustes', [
-    ['Empleado digital', [['bot']]],
-    ['Canales', [['canales']]],
     ['Configuración', [['config', 'Ajustes'], ['diagnostics', 'Registro de errores']]],
   ]],
 ];

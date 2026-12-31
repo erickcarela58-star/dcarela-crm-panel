@@ -38,7 +38,7 @@ export function createIaConectada({ esc, llama, avisa, confirma }) {
   async function carga() {
     const mio = ++pedido, r = await llama({ action:'crmAgentes', operation:'lee' }).catch(() => null);
     if (mio !== pedido || !nodo) return;
-    if (r?.ok) { datos = r; return pinta(); }
+    if (r?.ok && r.tareas) { datos = r; return pinta(); }
     nodo.innerHTML = '<p class="cf-aviso" role="alert">' + esc([400, 404, 503].includes(r?.status) ? 'El servidor todavía no tiene instalada esta parte.' : r?.status === 403 ? 'Solo un administrador puede verla.' : 'No se pudo leer. ' + (r?.error || 'Sin respuesta del servidor.')) + ' <button type="button" class="btn-linea" data-ia-otra>Reintentar</button></p>';
   }
   async function guarda(cuerpo) {

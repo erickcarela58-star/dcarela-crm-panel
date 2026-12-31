@@ -40,33 +40,52 @@ function mide(createAsistente) {
   const caja = c.getBoundingClientRect(), l = linea().getBoundingClientRect();
   medidas.plegada = { abierta:linea().getAttribute('aria-expanded'), seVe:l.top >= caja.top && l.bottom <= caja.bottom, conFoco:document.activeElement === linea() };
 
-  const alto = sel => getComputedStyle($(sel)).bottom, vista = $('#vista-conversations');
-  medidas.conFicha = [alto('#atnBoton'), alto('#atnLista')];
+  const sitio = () => [getComputedStyle($('#atnBoton')).position, getComputedStyle($('#atnLista')).top], vista = $('#vista-conversations');
+  medidas.conFicha = sitio();
   vista.classList.remove('on'); $('#vista-hoy').classList.add('on');
-  medidas.otraPantalla = [alto('#atnBoton'), alto('#atnLista')];
+  medidas.otraPantalla = sitio();
   $('#medidas').textContent = JSON.stringify(medidas);
 }
 
-let medidas;
+// Corre en ancho de teléfono: con la lista abierta, qué queda encima en el centro de cada diálogo y del aviso.
+function tapa() {
+  const $ = s => document.querySelector(s);
+  const encima = caja => { const r = caja.getBoundingClientRect(), n = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return caja.contains(n); };
+  const lista = encima($('#atnLista'));
+  $('#aviso').className = 'on'; $('#aviso').style.cssText = 'transition:none;pointer-events:auto'; $('#aviso').textContent = 'No se pudo confirmar';
+  const aviso = encima($('#aviso')); $('#aviso').className = '';
+  $('#dialogo').classList.add('on'); const ventana = encima($('#dialogo .caja'));
+  $('#dialogo').style.zIndex = '1000'; const confirmacion = encima($('#dialogo .caja'));
+  $('#medidas').textContent = JSON.stringify({ lista, aviso, ventana, confirmacion });
+}
+
+let medidas, telefono;
 before(async () => {
   if (!CHROME) return;
   const css = [...archivo('index.html').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n') + archivo('bot-view.css');
+  const movil = '<!doctype html><meta charset="utf-8"><style>' + css + archivo('crm-rediseno.css') + '</style><body><div class="atn-lista" id="atnLista"></div><div id="aviso"></div><div class="modal" id="dialogo"><div class="caja">¿Confirmar?</div></div><pre id="medidas" hidden></pre>'
+    + '<script type="module">try { (' + tapa + ')(); } catch (e) { document.querySelector("#medidas").textContent = JSON.stringify({ error:e.message }); }</script>';
   const pagina = '<!doctype html><meta charset="utf-8"><style>' + css + '</style><body class="con-buzon"><div id="app" class="on"><div class="vista on" id="vista-conversations"><aside class="ficha on" id="ficha"></aside></div><div class="vista" id="vista-hoy"></div></div>'
     + '<button class="atn-boton" id="atnBoton"></button><div class="atn-lista con-charla" id="atnLista"><div class="atn-cab"><b>Asistente</b></div><div id="atnCharla"></div></div><pre id="medidas" hidden></pre>'
     + '<script type="module">import { createAsistente } from "/asistente-view.mjs"; try { (' + mide + ')(createAsistente); } catch (e) { document.querySelector("#medidas").textContent = JSON.stringify({ error:e.message }); }</script>';
   const servidor = createServer((q, r) => {
     const ruta = q.url.split('?')[0], nombre = basename(ruta);
     if (ruta === '/') return r.setHeader('content-type', 'text/html').end(pagina);
+    if (ruta === '/movil') return r.setHeader('content-type', 'text/html').end(movil);
     if (!/^[\w-]+\.mjs$/.test(nombre) || !existsSync(new URL('../' + nombre, import.meta.url))) return r.writeHead(404).end();
     r.setHeader('content-type', 'text/javascript').end(archivo(nombre));
   });
   await new Promise(listo => servidor.listen(0, '127.0.0.1', listo));
   const perfil = mkdtempSync(join(tmpdir(), 'asistente-lectura-'));
   try {
-    const salida = await new Promise((si, no) => execFile(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--disable-background-networking', '--user-data-dir=' + perfil, '--window-size=1366,768', '--dump-dom', 'http://127.0.0.1:' + servidor.address().port + '/'],
+    const vuelca = async (ruta, ventana) => {
+      return new Promise((si, no) => execFile(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions', '--disable-background-networking', '--user-data-dir=' + perfil, '--window-size=' + ventana, '--dump-dom', 'http://127.0.0.1:' + servidor.address().port + ruta],
       { timeout:40000, maxBuffer:32 * 1024 * 1024 }, (error, texto) => error ? no(error) : si(texto)));
-    medidas = JSON.parse(salida.match(/<pre id="medidas"[^>]*>([^<]*)<\/pre>/)[1]);
-    assert.equal(medidas.error, undefined);
+    };
+    const lee = salida => JSON.parse(salida.match(/<pre id="medidas"[^>]*>([^<]*)<\/pre>/)[1]);
+    medidas = lee(await vuelca('/', '1366,768'));
+    telefono = lee(await vuelca('/movil', '500,800'));
+    assert.equal(medidas.error, undefined); assert.equal(telefono.error, undefined);
   } finally {
     servidor.closeAllConnections(); servidor.close();
     try { rmSync(perfil, { recursive:true, force:true, maxRetries:10, retryDelay:200 }); } catch { /* Chrome puede tardar en soltar su perfil temporal. */ }
@@ -85,6 +104,12 @@ test('mirando el trabajo desde su inicio, la línea se queda en su sitio', opcio
 test('plegar los pasos desde la línea pegada arriba la deja a la vista y con el foco', opciones, () => {
   assert.deepEqual(medidas.plegada, { abierta:'false', seVe:true, conFoco:true });
 });
-test('el icono baja a la esquina solo mientras la ficha está en pantalla', opciones, () => {
-  assert.deepEqual(medidas.conFicha, ['18px', '76px']); assert.deepEqual(medidas.otraPantalla, ['104px', '162px']);
+// 29/12: el botón dejó de flotar porque tapaba tarjetas y «Añadir etiqueta»; vive en la cabecera y la lista sale siempre debajo de ella.
+test('el botón no flota y la lista sale del mismo sitio, con ficha o sin ella', opciones, () => {
+  assert.equal(medidas.conFicha[0], 'relative'); assert.match(medidas.conFicha[1], /^\d+px$/);
+  assert.deepEqual(medidas.otraPantalla, medidas.conFicha);
+});
+// 29/12: la lista con z-index 9000 tapaba en el teléfono la confirmación, los avisos y las ventanas.
+test('en el teléfono la lista del asistente no tapa avisos, ventanas ni la confirmación', opciones, () => {
+  assert.deepEqual(telefono, { lista:true, aviso:true, ventana:true, confirmacion:true });
 });

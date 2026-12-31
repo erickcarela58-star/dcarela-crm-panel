@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { cuentas, diceAviso, momento, pideAtencion, pintaCitas, pintaSeguimiento, pintaSeguimientos, pintaSinRespuesta } from '../avisos-view.mjs';
+import { cuentas, diceAviso, momento, pideAtencion, pintaCitas, pintaPorRecoger, pintaSeguimiento, pintaSeguimientos, pintaSinRespuesta } from '../avisos-view.mjs';
 import { cadaTexto, pintaIa, tareaCon } from '../ia-conectada-view.mjs';
 
 const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
@@ -21,8 +21,8 @@ test('cada estado del recordatorio se dice con palabras y las fechas van en hora
 test('cuenta como pendiente solo lo que necesita a una persona', () => {
   assert.ok(pideAtencion({ estado:'no_llego' }) && pideAtencion({ estado:'toca', nunca_escribio:true }) && pideAtencion({ estado:'no_toca', motivo:'sin_numero' }));
   assert.ok(!pideAtencion({ estado:'llego' }) && !pideAtencion({ estado:'no_toca', motivo:'pidio_no' }));
-  assert.deepEqual(cuentas({ recordatorios:{ citas:[cita({ estado:'no_llego' }), cita({ estado:'llego' })] }, seguimientos:{ leidos:true, lista:[seg(), seg({ grupo:'despues' }), seg({ preparado:{ estado:'espera' } })], falta_contestarle:{ total:4 } } }), { citas:1, seguir:1, responder:4 });
-  assert.deepEqual(cuentas({ recordatorios:{ citas:[] }, seguimientos:{ leidos:false } }), { citas:0, seguir:0, responder:0 });
+  assert.deepEqual(cuentas({ recordatorios:{ citas:[cita({ estado:'no_llego' }), cita({ estado:'llego' })] }, seguimientos:{ leidos:true, lista:[seg(), seg({ grupo:'despues' }), seg({ preparado:{ estado:'espera' } })], falta_contestarle:{ total:4 } } }), { citas:1, seguir:1, responder:4, recoger:0 });
+  assert.deepEqual(cuentas({ recordatorios:{ citas:[] }, seguimientos:{ leidos:false } }), { citas:0, seguir:0, responder:0, recoger:0 });
 });
 test('las citas se agrupan por día y nada de lo que escribió otro entra como código', () => {
   const h = pintaCitas({ activos:false, dias:21, sin_mostrar:2, citas:[cita({ estado:'llego' }, { nombre:MALO }), cita({ estado:'no_toca', dice:MALO }, { cuando:'2026-12-25', sin_hora:true, confirmada:false })] }, esc, AHORA);
@@ -59,7 +59,7 @@ test('al guardar va solo esa tarea con sus cuatro datos', () => {
 });
 test('las dos pantallas están conectadas y las versiones cargadas coinciden', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), config = fs.readFileSync(new URL('../config-view.mjs', import.meta.url), 'utf8');
-  assert.match(html, /avisos-view\.mjs\?v=583/);assert.match(html, /avisos-view\.css\?v=583/);assert.match(html, /if \(id === 'avisos'\) return montaAvisos\(\);/);assert.match(config, /ia-conectada-view\.mjs\?v=579/);
+  assert.match(html, /avisos-view\.mjs\?v=588/);assert.match(html, /avisos-view\.css\?v=584/);assert.match(html, /if \(id === 'avisos'\) return montaAvisos\(\);/);assert.match(config, /ia-conectada-view\.mjs\?v=584/);
 });
 
 test('«Permisos de fotos» es un apartado que solo sale si el servidor lo conoce, y se pinta aunque lo demás falle', async () => {
@@ -84,4 +84,28 @@ test('«Permisos de fotos» es un apartado que solo sale si el servidor lo conoc
     assert.equal(cargas, 1, 'repintar no vuelve a leer');
     await new Promise(r => setTimeout(r));
   } finally { globalThis.document = antes; }
+});
+
+test('los trabajos por recoger llevan su texto para dejarlo por aprobar, y lo que ya espera no se ofrece otra vez', () => {
+  const x = (o = {}) => seg({ grupo:'recoger', dias:9, por_que:'Su trabajo está listo desde hace 9 días.', borrador:'Hola, Rosa. Su trabajo ya está listo.', ...o });
+  const h = pintaPorRecoger({ total:2, lista:[x({ nombre:MALO }), x({ conversation_id:'s2', preparado:{ estado:'espera' } })] }, estado(), esc);
+  assert.ok(!h.includes('<img'));assert.equal(h.match(/data-avi-propone/g).length, 1);assert.match(h, /Ya espera su aprobación/);assert.match(h, /desde hace 9 días/);
+  assert.match(pintaPorRecoger({ total:0, lista:[] }, estado(), esc), /No hay trabajos listos/);
+  assert.equal(cuentas({ recordatorios:{ citas:[] }, seguimientos:{ leidos:false }, entregas:{ total:2, lista:[x(), x({ preparado:{ estado:'espera' } })] } }).recoger, 1);
+});
+
+test('una respuesta sin datos o un 403 del servidor viejo se dicen, con Reintentar', async () => {
+  const { createRequire } = await import('node:module');
+  const { createAvisosView } = await import('../avisos-view.mjs');
+  for (const respuesta of [{ ok:true }, { ok:false, status:403, error:'No disponible.' }]) {
+    const { document } = createRequire(import.meta.url)('linkedom').parseHTML('<html><body></body></html>');
+    const antes = globalThis.document; globalThis.document = document;
+    try {
+      createAvisosView({ esc:String, llama:async () => respuesta, avisa() {}, abreChat() {}, ir() {},
+        hueco:(id, html) => { const d = document.createElement('div'); d.innerHTML = html; document.body.appendChild(d); return d; } })();
+      await new Promise(r => setTimeout(r));
+      assert.match(document.querySelector('.avi-cuerpo').textContent, /No se pudo leer/);
+      assert.ok(document.querySelector('.avi-cuerpo [data-avi-recarga]'));
+    } finally { globalThis.document = antes; }
+  }
 });

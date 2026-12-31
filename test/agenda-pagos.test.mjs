@@ -63,7 +63,7 @@ test('la lista dice el motivo en palabras sencillas, deja abrir el chat de la ci
 // La gráfica tal como está en la pantalla, con datos inventados.
 function grafica(archivo, { pagos, ilegible = false, categoria = '' }) {
   const t = readFileSync(new URL('../' + archivo, import.meta.url), 'utf8');
-  const trozo = t.slice(t.indexOf('function graficaAgendaHtml()'), t.indexOf('function pintaAgendaCalendario('));
+  const trozo = t.slice(t.indexOf('function graficaAgendaHtml()'), t.indexOf('function abreCitaAgenda('));
   const locales = () => [{ clave: '2026-12', nombre: 'dic', agendadas: 9, hechas: 9 }];
   return new Function('sumaSinReserva', 'notaSinReserva', 'conConteo', 'datosGraficaAgenda', 'esc', 'PAGOS_AG', 'CAJA_ILEGIBLE', 'agCategoria',
     'const CONVS=[],CONVS_OCULTAS=[],CONVS_REDES=[],CATEGORIAS=[],agPeriodo=6,agMes=new Date(2026,11,15),claveDiaAg=()=>"2026-12-15";' + trozo + 'return graficaAgendaHtml();')(

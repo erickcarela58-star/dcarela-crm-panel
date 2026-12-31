@@ -59,7 +59,7 @@ test('si no se sabe (servidor anterior o sin respuesta) o sale por el oficial ab
   assert.deepEqual(await avisaCon({})({ marcada:false, cerrada:false }), [], 'si usted desmarcó «avisar», nada');
 });
 test('las dos vías de agendar pasan por la comprobación y la agenda tiene la lista', () => {
-  assert.equal(pagina.match(/await avisaOSalidas\(/g)?.length, 2);
+  assert.equal(pagina.match(/await avisaOSalidas\(/g)?.length, 3, 'agendar, el recordatorio y mover en la Agenda');
   assert.equal(pagina.match(/informaAvisoDeReserva\(await enviaAvisoDeReserva/g)?.length, 1);
   assert.match(pagina, /id="agFalta"/); assert.match(pagina, /operation:'avisado'/);
 });

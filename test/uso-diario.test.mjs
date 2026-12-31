@@ -56,7 +56,7 @@ test('la cotización se copia para la Caja sin prometer el precio', () => {
 });
 
 test('Facturas por enviar está en el menú, junto a las cotizaciones', () => {
-  assert.ok(GRUPOS_MENU.flatMap(([, e]) => e).find(([n]) => n === 'Ventas')[1].some(([id]) => id === 'facturas'));
+  assert.ok(GRUPOS_MENU.flatMap(([, e]) => e).find(([n]) => n === 'Agentes')[1].some(([id]) => id === 'facturas'));
   assert.match(html, /if \(id === 'facturas'\) return montaFacturas\(\)/);
 });
 

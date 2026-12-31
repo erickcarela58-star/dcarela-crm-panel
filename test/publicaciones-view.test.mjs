@@ -62,5 +62,5 @@ test('las redes se vinculan desde el CRM: cada una dice qué falta y su botón a
 });
 test('la pantalla está conectada en el índice y en el menú', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /publicaciones-view\.mjs\?v=573/);assert.match(html, /publicaciones-view\.css\?v=573/);assert.match(html, /redes-app-puente\.mjs\?v=573/);assert.match(html, /if \(id === 'publicaciones'\) return montaPublicaciones\(\);/);assert.match(html, /puenteRedes\.saluda\(\)/);
+  assert.match(html, /publicaciones-view\.mjs\?v=584/);assert.match(html, /publicaciones-view\.css\?v=573/);assert.match(html, /redes-app-puente\.mjs\?v=588/);assert.match(html, /if \(id === 'publicaciones'\) return montaPublicaciones\(\);/);assert.match(html, /puenteRedes\.saluda\(\)/);
 });

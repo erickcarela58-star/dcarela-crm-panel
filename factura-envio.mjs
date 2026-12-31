@@ -1,8 +1,9 @@
-// Facturas que la Caja pidió mandar por WhatsApp y esperan a que una persona las confirme. Se ven en «Hoy» y en Ventas, «Facturas por enviar».
+// Facturas que la Caja pidió mandar por WhatsApp y esperan a que una persona las confirme. Se ven en «Hoy» y en Agentes, Ventas, «Facturas por enviar».
 // En «Hoy» el apartado solo aparece si el servidor contesta la lista (crmFacturaEnvio); la pantalla propia dice siempre cómo está.
 // Nada se confirma sin haber cargado antes el mensaje completo, y siempre con un segundo toque.
 // Interruptor en crm-config.js, facturaEnvio: 'apagado' (ni se pregunta), 'sombra' (se ve y se copia, sin botones que
 // envíen o cambien algo) o 'encendido'. Si el servidor dice que está en sombra, manda el servidor.
+import { filaDeAcciones } from './panel-vistas.mjs?v=588';
 export const MODOS_FACTURA = Object.freeze(['apagado', 'sombra', 'encendido']);
 export const modoFactura = v => MODOS_FACTURA.includes(v) ? v : 'sombra';
 export const REFRESCO_MS = 120_000, LEJOS_MS = 600_000, REINTENTO_MS = 6 * 3_600_000, TOPE_TEXTO = 4000;
@@ -93,13 +94,11 @@ export function createFacturaEnvio({ esc, llama, sondea = llama, avisa, confirma
       + mensajeHtml(e)
       + (pideTel && enciende ? '<div class="fx-tel"><input type="tel" inputmode="tel" autocomplete="off" maxlength="20" placeholder="Teléfono con WhatsApp" aria-label="Teléfono para la factura ' + esc(e.folio) + '" data-fx-tel="' + id + '" value="' + esc(telefonos.get(e.envioId) || '') + '">' + boton('telefono', 'Guardar teléfono', libre) + '</div>' : '')
       + (errores.get(e.envioId) ? '<p class="fx-error" role="alert">' + esc(errores.get(e.envioId)) + '</p>' : '')
-      + '<div class="fx-acc">'
-      +   (e.estado === 'fallido' ? sale('reintentar', 'Reintentar', a.reintentar) : a.confirmar || e.estado === 'pendiente' ? sale('confirmar', 'Confirmar y enviar', a.confirmar) : '')
-      +   (revisa ? '' : boton('ver', abiertos.has(e.envioId) ? 'Ocultar mensaje' : 'Ver mensaje')) + boton('copiar', 'Copiar')
-      +   (abreChat && e.conversacionId ? boton('chat', 'Abrir chat') : '')
-      +   (a.manual ? boton('manual', 'Ya la mandé yo', libre) : '') + (a.telefono && !pideTel && enciende ? boton('otro', 'Cambiar teléfono', libre) : '')
-      +   (a.cancelar ? boton('cancelar', 'Cancelar', libre) : '')
-      + '</div></li>';
+      + '<div class="fx-acc">' + filaDeAcciones([
+          (e.estado === 'fallido' ? sale('reintentar', 'Reintentar', a.reintentar) : a.confirmar || e.estado === 'pendiente' ? sale('confirmar', 'Confirmar y enviar', a.confirmar) : '')
+          , revisa ? '' : boton('ver', abiertos.has(e.envioId) ? 'Ocultar mensaje' : 'Ver mensaje'), abreChat && e.conversacionId ? boton('chat', 'Abrir chat') : '', boton('copiar', 'Copiar mensaje'),
+          a.manual ? boton('manual', 'Ya la mandé yo', libre) : '', a.telefono && !pideTel && enciende ? boton('otro', 'Cambiar teléfono', libre) : '', a.cancelar ? boton('cancelar', 'Cancelar', libre) : '',
+        ]) + '</div></li>';
   }
   function html(propia) {
     if (soporte !== 'si' && !propia) return '';
@@ -118,10 +117,13 @@ export function createFacturaEnvio({ esc, llama, sondea = llama, avisa, confirma
   // Lo escrito vive en los borradores; se devuelve el foco y el cursor para no cortar a quien está editando.
   function pinta() { for (const r of raices) pintaEn(r.el, r.propia); cambio?.(cuantas()); }
   function pintaEn(raiz, propia) {
+    // El refresco no le cierra a nadie el «Más» que tiene abierto.
+    const masAbierto = raiz.querySelector?.('.mas-acc[open]')?.closest('.fx-envio')?.querySelector('[data-fx-id]')?.dataset.fxId;
     const f = raiz.ownerDocument?.activeElement, dentro = f && raiz.contains?.(f) ? f : null;
     const clave = dentro && (dentro.dataset.fxTexto ? ['fx-texto', dentro.dataset.fxTexto] : dentro.dataset.fxTel ? ['fx-tel', dentro.dataset.fxTel] : null);
     const [de, a, corrido] = clave ? [dentro.selectionStart, dentro.selectionEnd, dentro.scrollTop] : [];
     raiz.innerHTML = html(propia);
+    if (masAbierto) { const d = [...raiz.querySelectorAll('[data-fx-id]')].find(b => b.dataset.fxId === masAbierto)?.closest('.fx-envio')?.querySelector('.mas-acc'); if (d) d.open = true; }
     raiz.hidden = !propia && soporte !== 'si';
     if (!clave) return;
     const nuevo = [...raiz.querySelectorAll('[data-' + clave[0] + ']')].find(x => (x.dataset.fxTexto || x.dataset.fxTel) === clave[1]);

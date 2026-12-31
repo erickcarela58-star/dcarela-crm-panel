@@ -378,7 +378,7 @@ test('el calendario de la página abre, vuelve, se cierra al cambiar de vista y 
 test('las dos pantallas son idénticas y cargan el módulo', () => {
   assert.equal(pagina, lee('v2.html'));
   assert.match(pagina, /from '\.\/estados-calendario\.mjs\?v=583'/);
-  assert.match(pagina, /href="\.\/estados-calendario\.css\?v=583"/);
+  assert.match(pagina, /href="\.\/estados-calendario\.css\?v=584"/);
   assert.match(pagina, /c\.action === 'estadosPlan' && c\.operation === 'lista'/);
   assert.doesNotMatch(lee('estados-calendario.mjs'), /^import /m);
   assert.match(pagina, /\.st-anillo img\.av\{[^}]*object-position:50% 20%/);

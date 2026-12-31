@@ -14,7 +14,7 @@ Tres ideas que explican casi todas las decisiones del panel:
 
 **El asistente propone; tú apruebas.** Un borrador se deja escrito en el compositor,
 nunca se envía por el mero hecho de generarlo. Los bots y automatizaciones que un
-administrador haya habilitado conservan sus propias reglas; revisar Canales y
+administrador haya habilitado conservan sus propias reglas; revisar Conectar redes y
 Configuración antes de programar campañas.
 
 **El canal decide por dónde sale cada mensaje.** Un chat que entró por WhatsApp Web no
@@ -198,7 +198,7 @@ El segundo número queda fuera. Los dormidos no cuentan en las métricas del Das
 | **Agenda** | Calendario mensual y `＋ Agendar`. Confirmada reserva el hueco; tentativa no. |
 | **Plantillas** | Sincroniza con Meta y crea las tuyas. **Meta las revisa antes de poder usarse** — no cuentes con una nueva para hoy. |
 | **Recordatorios** | Seguimientos con fecha. Los vencidos primero. |
-| **Canales** | Estado real de cada vía. Si uno no está en verde, lo que escribas por ahí **no llega**. Aquí se enciende y apaga el bot **por canal**. |
+| **Conectar redes** | Estado real de cada vía. Si uno no está en verde, lo que escribas por ahí **no llega**. Aquí se enciende y apaga el bot **por canal**. |
 | **Configuración** | Cuentas del equipo y los interruptores del negocio, en cinco categorías con secciones y explicación; los textos largos se pliegan en «Más detalles». El buscador mira todas. |
 | Prospección · Clientes de caja · Satisfacción | Listados. Cada uno explica qué lo llena si está vacío. |
 
@@ -230,10 +230,10 @@ El panel traduce los errores de Meta a lo que hay que hacer. Los que más verás
 | Pasaron más de 24 h | El panel te avisa en ámbar sobre el cuadro de escribir y te ofrece **Usar plantilla**. Si escribes igual, te pregunta antes: fuera de la ventana WhatsApp acepta el mensaje y lo marca ⚠ después, así que parece enviado y no lo es. |
 | Un chat de WhatsApp Web desapareció | Es de una línea que no está viva: otro número que ya no está vinculado, o la PC del puente sin responder. Por ahí no entra ni sale nada. No se borró — el filtro **WA Web 809-… · desvinculado** (o **· inactivo**) los trae de vuelta, y si ese número se vuelve a vincular vuelven solos a la lista. Al abrirlo, el compositor dice por qué no se puede escribir. |
 | No me deja escribir en un chat de WhatsApp Web | Arriba del cuadro de texto está la causa: línea desvinculada, puente sin vincular, PC sin responder o envíos en pausa (con su motivo). Si es pausa, **Reanudar envíos** (lo puede hacer un administrador). |
-| Este chat entró por otro canal | Se está enviando por la vía equivocada. Mira Canales. |
-| El segundo WhatsApp no está conectado | Conéctalo en Canales. |
+| Este chat entró por otro canal | Se está enviando por la vía equivocada. Mira Conectar redes. |
+| El segundo WhatsApp no está conectado | Conéctalo en Conectar redes. |
 | Lleva dos seguimientos sin responder | Quedó como desinteresado. No se le insiste más. |
-| Meta está limitando este número | Revisa Canales. **Para de enviar.** |
+| Meta está limitando este número | Revisa Conectar redes. **Para de enviar.** |
 
 **Si un mensaje sale con ⚠ en vez de ✓**, Meta lo rechazó. No es que tarde: no llegó.
 
@@ -253,7 +253,7 @@ El panel traduce los errores de Meta a lo que hay que hacer. Los que más verás
 
 - **Historial antiguo de WhatsApp Web**: la sesión actual es `legacy_web`. No se ha
   cerrado ni desvinculado para forzar una importación. Recuperar todo lo que el teléfono
-  no entrega puede requerir volver a vincularlo desde Canales con el teléfono presente.
+  no entrega puede requerir volver a vincularlo desde Conectar redes con el teléfono presente.
 - **Foto de perfil**: Cloud conserva las iniciales si no hay foto disponible. El puente
   de WhatsApp Web sí tiene recuperación de fotos, sujeta a disponibilidad y límites.
 - **Instagram, Facebook, archivos y métricas** tienen implementación en servidor y

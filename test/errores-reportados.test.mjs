@@ -41,7 +41,7 @@ test('marcar «Sesión realizada» del chat abierto avisa y repinta sin Referenc
   const sel = { id: 'chat-ficticio', session_status: 'confirmada', lifecycle_stage: 'reservado' };
   const ficha = { contains: () => false, querySelector: () => null };
   const ctx = contexto({
-    sel, SESION_PASOS: { hechos: new Map() }, vistaActual: 'agenda', confirmaAqui: async () => true, nombreDe: () => 'Cliente Ficticio', FICHA_PULSADA: false,
+    sel, SESION_PASOS: { hechos: new Map(), ocupados: new Set() }, vistaActual: 'agenda', confirmaAqui: async () => true, nombreDe: () => 'Cliente Ficticio', FICHA_PULSADA: false,
     llama: async () => ({ ok: true, session_status: 'asistio', lifecycle_stage: 'cliente', attended_at: '2026-12-16T12:00:00Z' }),
     pintaFlujoChat: () => hechos.push('flujo'), pintaChats: () => hechos.push('lista'), pintaCuentas: () => hechos.push('cuentas'),
     pintaAgenda: () => hechos.push('agenda'), pintaFichaActual: () => hechos.push('ficha'), avisa: t => hechos.push('aviso:' + t),
@@ -103,10 +103,11 @@ test('lo escrito sin guardar vuelve al repintar la ficha del mismo chat, no en o
 /* ---- Chats que WhatsApp Web no puede contestar --------------------------- */
 function compositor(chat) {
   const els = {};
+  els.conversacion = nodo({ classList: { toggle() {} } });
   const ctx = contexto({ $: caja$(els), sel: chat, CRM_WEB_RECUPERADO: true, NEGOCIO: 'dcarela', MEDIOS_WEB: { ok: true }, BOTONES_MEDIOS_WEB: [],
     LINEA_QR: { numero: '18097575644', vinculado: true, hostVivo: true }, sucursalEnConsulta: () => false,
     avisoRedOculta: () => ({ bloquea: false }), webCaido: () => false, canalDe: () => 'whatsapp_qr',
-    soloDigitos: v => String(v || '').replace(/\D/g, ''), esc: s => s, telefonoLegible: s => s, MOTIVO_PAUSA: {}, enlaceMeta: () => '' },
+    soloDigitos: v => String(v || '').replace(/\D/g, ''), esc: s => s, telefonoLegible: s => s, MOTIVO_PAUSA: {}, enlaceMeta: () => '', document: { querySelector: () => null } },
     ['lineaDe', 'estadoQr', 'avisoLineaQr', 'motivoSinEnvioWeb', 'pintaAvisoLinea'].map(n => fn(n)).join('\n'));
   ctx.pintaAvisoLinea();
   return { bloqueado: els.texto.disabled && els.btnEnviar.disabled, aviso: els.avisoLinea.hidden ? '' : els.avisoLinea.innerHTML };
@@ -310,7 +311,7 @@ test('en el teléfono hay botón para volver y el Atrás del navegador cierra el
   const pila = [null];
   const history = { get state() { return pila.at(-1); }, pushState: s => pila.push(s), back: () => pila.pop() };
   let grabaciones = 0, estrecha = true;
-  const ctx = contexto({ history, window: { matchMedia: () => ({ matches: estrecha }) }, abortaGrabacion: () => grabaciones++,
+  const ctx = contexto({ history, window: { matchMedia: () => ({ matches: estrecha }) }, abortaGrabacion: () => grabaciones++, CHAT_TAREAS: { cierra() {}, oculta() {} },
     document: { body: { classList: { remove: c => clases.delete(c), add: c => clases.add(c), contains: c => clases.has(c) } } }, $: () => null },
     ['pantallaEstrecha', 'chatTapado', 'apuntaChatEnHistorial', 'cierraChatEnTelefono', 'vuelveALaLista'].map(n => fn(n)).join('\n'));
   ctx.apuntaChatEnHistorial();

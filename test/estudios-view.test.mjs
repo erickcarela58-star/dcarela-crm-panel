@@ -309,10 +309,10 @@ test('el campo admite 300 letras y la ayuda dice que va la página propia', () =
 test('está montada en Configuración, debajo de IA conectada y con las versiones nuevas', () => {
   const lee = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   const html = lee('index.html'), config = lee('config-view.mjs');
-  assert.match(config, /estudios-view\.mjs\?v=583/);
+  assert.match(config, /estudios-view\.mjs\?v=584/);
   assert.match(config, /<div data-cf-ia><\/div><div data-cf-estudios><\/div>/);
-  assert.match(html, /config-view\.mjs\?v=583/);
-  assert.match(html, /config-view\.css\?v=582/);
+  assert.match(html, /config-view\.mjs\?v=588/);
+  assert.match(html, /config-view\.css\?v=588/);
   assert.match(html, /copia: texto => navigator\.clipboard\.writeText\(texto\), visible: \(\) => vistaActual === 'config' && !document\.hidden/);
 });
 

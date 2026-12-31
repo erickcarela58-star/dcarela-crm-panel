@@ -33,19 +33,21 @@ const dice = s => sinSalida(s) && s.dice === 'Aprobada' ? 'Aprobada, falta publi
 export const cuando = (v, ahora = Date.now()) => !Number.isFinite(Date.parse(v || '')) ? '' : diaRD(v) === diaRD(ahora) ? enRD(v, { hour:'numeric', minute:'2-digit' }) : enRD(v, { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' });
 
 // Lo que ya pasó solo sale con su filtro: «Todas» es el trabajo vigente.
+// Un agente puede llevar varios apartados: entonces se pide una lista.
+const deFuente = (pedida, clave) => !pedida || (Array.isArray(pedida) ? pedida.includes(clave) : pedida === clave);
 const entra = (suyo, pedido) => pedido ? suyo === pedido : suyo !== 'pasada';
-export const filtra = (datos, { estado = '', fuente = '' }) => datos.sesiones.filter(s => entra(s.estado, estado) && (!fuente || s.fuente === fuente));
+export const filtra = (datos, { estado = '', fuente = '' }) => datos.sesiones.filter(s => entra(s.estado, estado) && deFuente(fuente, s.fuente));
 // Se cuenta con lo que dice el servidor, no con las filas que caben en la lista.
-const cuenta = (datos, estado, fuente) => datos.fuentes.filter(f => f.leida && (!fuente || f.clave === fuente)).reduce((n, f) => n + Object.entries(f.cuentas).reduce((s, [k, v]) => s + (entra(k, estado) ? v : 0), 0), 0);
+const cuenta = (datos, estado, fuente) => datos.fuentes.filter(f => f.leida && deFuente(fuente, f.clave)).reduce((n, f) => n + Object.entries(f.cuentas).reduce((s, [k, v]) => s + (entra(k, estado) ? v : 0), 0), 0);
 
-export function pintaFiltros(datos, filtro, esc) {
+export function pintaFiltros(datos, filtro, esc, cortos = false) {
   // Un servidor anterior no aparta lo que ya pasó: entonces no hay filtro que enseñar.
   const aparta = datos.fuentes.some(f => f.cuentas?.pasada !== undefined);
-  return [['', 'Todas'], ...Object.entries(ESTADOS).filter(([k]) => k !== 'pasada' || aparta).map(([k, [, nombre]]) => [k, nombre])].map(([k, nombre]) => '<button type="button" data-trb-estado="' + k + '" aria-pressed="' + (filtro.estado === k) + '"' + (filtro.estado === k ? ' class="on"' : '') + '>' + esc(nombre) + ' <b>' + cuenta(datos, k, filtro.fuente) + '</b></button>').join('');
+  return [['', 'Todas'], ...Object.entries(ESTADOS).filter(([k]) => k !== 'pasada' || aparta).map(([k, [, nombre]]) => [k, nombre])].filter(([k]) => !cortos || filtro.estado === k || cuenta(datos, k, filtro.fuente) > 0).map(([k, nombre]) => '<button type="button" data-trb-estado="' + k + '" aria-pressed="' + (filtro.estado === k) + '"' + (filtro.estado === k ? ' class="on"' : '') + '>' + esc(nombre) + ' <b>' + cuenta(datos, k, filtro.fuente) + '</b></button>').join('');
 }
 export function pintaFilas(datos, filtro, elegida, esc, ahora, fotos = new Map()) {
   const nombre = new Map(datos.fuentes.map(f => [f.clave, f.nombre])), filas = filtra(datos, filtro), faltan = cuenta(datos, filtro.estado, filtro.fuente) - filas.length;
-  if (!filas.length) return '<p class="bot-vacio">' + (datos.fuentes.some(f => !f.leida && (!filtro.fuente || f.clave === filtro.fuente)) ? 'No hay nada que enseñar de lo que se pudo leer.' : 'No hay sesiones aquí.') + '</p>';
+  if (!filas.length) return '<p class="bot-vacio">' + (datos.fuentes.some(f => !f.leida && deFuente(filtro.fuente, f.clave)) ? 'No hay nada que enseñar de lo que se pudo leer.' : 'No hay sesiones aquí.') + '</p>';
   return '<ul>' + filas.map(s => '<li><button type="button" data-trb-abre="' + esc(s.id) + '"' + (s.id === elegida ? ' aria-current="true"' : '') + '><i class="trb-foto ' + esc(s.estado) + '">' + (fotos.get(s.id) ? '<img src="' + esc(fotos.get(s.id)) + '" alt="">' : ICONO[s.fuente] || '') + '</i><b>' + esc(s.titulo) + '</b><time>' + (!s.cuando || s.estado === 'pasada' ? '' : s.estado === 'programada' && !sinSalida(s) ? 'sale ' : 'para ') + esc(cuando(s.cuando || s.at, ahora)) + '</time>'
     + '<span class="trb-dice ' + esc(s.estado) + '">' + esc(dice(s)) + '</span><span class="trb-de">' + esc(nombre.get(s.fuente) || s.fuente) + (s.usd ? ' · ' + dolares(s.usd) : '') + '</span></button></li>').join('') + '</ul>'
     + (faltan > 0 ? '<p class="emp-dato">Hay ' + faltan + ' más que no caben en esta lista.</p>' : '');
@@ -109,7 +111,7 @@ export function pintaFicha(s, fuente, esc, v = null, conEditor = true) {
 }
 const BIENVENIDA = '<div class="trb-ficha"><h2>Sesión nueva</h2><p>Diga qué necesita y verá aquí cada paso. Lo que prepare para clientes o redes espera su aprobación, salvo lo que usted le dejó decidir solo.</p></div>';
 
-export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, visible, sinServidor, alCambiar = () => {}, abreEditor = null }) {
+export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, visible, sinServidor, alCambiar = () => {}, abreEditor = null, alDatos = () => {}, alFallar = () => {}, sencillo = false }) {
   let raiz = null, datos = null, hilo = null, vista = null, carrusel = null, trayendo = false, elegida = '', filtro = { estado:'', fuente:'' }, pedido = 0, turnoHilo = 0, vuelos = 0, errorHilo = null, preguntando = false, ocupado = false, editando = false, guardando = '', reloj = 0, segundero = 0;
   const fotos = new Map(), abiertos = new Map(), pintado = new Map(), borradores = new Map(), $ = sel => raiz.querySelector(sel);
   const vistaDe = f => es(f.id, 'carruseles') && carrusel?.ficha() ? { ...carrusel.ficha(), id:vista?.id } : vista;
@@ -139,24 +141,24 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
   function pinta() {
     if (!datos) return;
     const f = fila(), charla = esCharla(), vivo = !!datos.trabajando, suyo = vivo && hilo?.turnos.some(t => t.id === datos.trabajando);
-    pon('.trb-filtros', pintaFiltros(datos, filtro, esc)); pon('.trb-filas', pintaFilas(datos, filtro, elegida, esc, undefined, new Map([...fotos].map(([k, x]) => [k, x.foto])))); pon('.trb-equipo', pintaEquipo(datos, filtro, esc));
+    pon('.trb-filtros', pintaFiltros(datos, filtro, esc, sencillo)); pon('.trb-filas', pintaFilas(datos, filtro, elegida, esc, undefined, new Map([...fotos].map(([k, x]) => [k, x.foto])))); pon('.trb-equipo', pintaEquipo(datos, filtro, esc));
     pon('.trb-titular', pintaTitular(datos, esc));
-    const esperan = datos.sesiones.filter(s => s.estado === 'espera'), va = esperan.findIndex(s => s.id === elegida);
+    const esperan = filtra(datos, { estado:'espera', fuente:filtro.fuente }), va = esperan.findIndex(s => s.id === elegida);
     $('[data-trb-revisa]').hidden = !esperan.length || va >= 0;
     pon('.trb-turno', va >= 0 && esperan.length > 1 ? '<span>' + (va + 1) + ' de ' + esperan.length + ' por decidir</span><button type="button" class="btn-linea" data-trb-abre="' + esc(esperan[(va + 1) % esperan.length].id) + '">Siguiente</button>' : '');
     pon('.trb-titulo', esc(elegida ? f?.titulo || hilo?.turnos[0]?.encargo || 'Sesión' : 'Sesión nueva'));
     const abriendo = '<p class="bot-vacio"><span class="cargando"></span> Abriendo…</p>';
     pon('.trb-charla', !elegida ? BIENVENIDA : !charla ? f ? editando ? pintaEdicion(f, vistaDe(f), esc) : pintaFicha(f, datos.fuentes.find(x => x.clave === f.fuente), esc, vistaDe(f), !!abreEditor) : vuelos ? abriendo : '<p class="bot-vacio">Esto ya no está en la lista.</p>'
       : hilo ? pintaCharla(hilo, esc, abiertos) : errorHilo ? '<p class="bot-vacio" role="alert">No se pudo abrir. ' + esc(errorHilo) + ' <button type="button" class="emp-enlace" data-trb-reabre>Reintentar</button></p>' : abriendo);
-    // A lo que dejó una IA conectada por MCP no se le habla desde aquí: solo se lee y se decide.
-    $('.trb-caja').hidden = !charla || elegida.startsWith('asistente:mcp-');
+    // A lo que dejó una IA conectada por MCP o el equipo de marketing no se le habla desde aquí: solo se lee y se decide.
+    $('.trb-caja').hidden = !charla || /^asistente:(mcp|equipo)-/.test(elegida);
     caja().placeholder = elegida ? SEGUIR : NUEVA;
     $('[data-trb-manda]').hidden = !!suyo; $('[data-trb-para]').hidden = !suyo;
     $('[data-trb-manda]').disabled = ocupado || vivo; $('[data-trb-para]').disabled = ocupado || datos.deteniendo;
     $('[data-trb-para]').textContent = datos.deteniendo ? 'Deteniéndose…' : 'Detener';
     pon('.trb-ocupada', vivo && !suyo ? 'Está con otra sesión. <button type="button" class="emp-enlace" data-trb-viva>Verla</button>' : '');
     $('.trb').classList.toggle('trb-dentro', !!elegida || $('.trb').dataset.nueva === 'si');
-    hora();
+    hora(); alDatos(datos);
   }
   function hora() {
     const pone = () => raiz.querySelectorAll('[data-asi-desde]').forEach(t => { t.textContent = textoReloj(Number(t.dataset.asiDesde), Date.now()); });
@@ -188,13 +190,15 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     vuelos--;
     // Otra consulta la reemplazó. Si no queda ninguna en camino, el reloj no puede morir aquí.
     if (mio !== pedido) { if (!vuelos) programa(); return; }
-    if (r?.ok) {
+    if (r?.ok && r.sesiones) {
       const primera = !datos; datos = r;
+      // En «Agentes» se empieza por lo que hay que decidir; el resto está a un filtro.
+      if (primera && sencillo && cuenta(r, 'espera', '')) filtro = { ...filtro, estado:'espera' };
       // Al entrar se abre lo que está en marcha; si no, en pantalla ancha, lo primero que espera.
       const abrir = primera && (r.sesiones.find(s => r.trabajando && s.turno === r.trabajando) || matchMedia('(min-width:901px)').matches && r.sesiones.find(s => s.estado === 'espera'));
       if (abrir) return void abreFila(abrir.id, false);
     }
-    else if (!datos) { if ([400, 403, 404].includes(r?.status)) return sinServidor(r); falla(r); return programa(); }
+    else if (!datos) { if ([400, 403, 404].includes(r?.status)) return sinServidor(r); falla(r); alFallar(r); return programa(); }
     if (guardando) await sigueGuardado();
     void traeFotos(); void traeVista();
     pinta(); await charla; programa();
@@ -285,7 +289,7 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
   async function sigueCon(id) {
     await carga();
     if (elegida !== id || fila()?.estado === 'espera' && !fila().a_mano) return;
-    const otra = datos.sesiones.find(s => s.estado === 'espera' && !s.a_mano);
+    const otra = filtra(datos, { estado:'espera', fuente:filtro.fuente }).find(s => !s.a_mano);
     if (otra) abreFila(otra.id, false);
   }
   const espere = () => avisa('Espere un momento', 'Todavía se está guardando lo anterior.');
@@ -327,6 +331,8 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     await c.carrusel(b, { id:id.slice(11), titulo:fila()?.titulo }, b.dataset.sr);
     if (carrusel === c && c.ficha()?.carrusel?.estado !== antes) await sigueCon(id);
   }
+  // Lo que se está corrigiendo no se cierra por pulsar algo fuera de la bandeja.
+  const conEdicion = () => { if (editando) avisa('Hay una corrección abierta', 'Guárdela o cancélela primero.'); return editando; };
   function abreFila(id, enfoca = true) {
     borradores.set(elegida, caja().value);
     // Lo anterior desaparece al instante y lo nuevo se pide ya, sin esperar por la lista.
@@ -353,8 +359,8 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
     const sigue = elegida ? hilo?.turnos.at(-1)?.id : '';
     if (elegida && !sigue) return;
     const r = await haz({ operation:'trabaja', encargo, vista:'sesiones', ...(sigue ? { sigue } : {}) });
-    if (r?.ok) { const suya = r.sesiones?.find(s => s.turno === r.trabajando); caja().value = ''; borradores.delete(elegida); if (suya && suya.id !== elegida) { elegida = suya.id; hilo = null; } }
-    await carga(); const c = $('.trb-charla'); c.scrollTop = c.scrollHeight;
+    if (r?.ok) { const suya = r.sesiones?.find(s => s.turno === r.trabajando); caja().value = ''; borradores.delete(elegida); if (suya && suya.id !== elegida) { elegida = suya.id; hilo = null; $('.trb').dataset.nueva = ''; } }
+    await carga(); const c = $('.trb-charla'); c.scrollTop = c.scrollHeight; return r;
   }
   async function decide(b) {
     const antes = elegida, t = b.closest('[data-emp-id]'), suelta = es(antes, 'propuesta'), v = suelta ? mira(b) : null;
@@ -398,6 +404,9 @@ export function createSesiones({ esc, llama, avisa, confirma, abreChat, irA, vis
   }
   return {
     carga,
+    /** Pedido nuevo desde fuera de la bandeja: abre su propia sesión. */
+    async pide(texto) { if (!datos || datos.trabajando || conEdicion()) return null; if (ocupado) { espere(); return null; } abreFila('', false); return manda(texto); },
+    filtra(cual) { if (!datos || conEdicion()) return; filtro = { ...filtro, ...cual }; const primera = filtra(datos, filtro)[0]; if (primera && matchMedia('(min-width:901px)').matches) return abreFila(primera.id, false); pinta(); void traeFotos(); },
     monta(nodo) {
       raiz = nodo;
       raiz.innerHTML = '<div class="trb"><div class="trb-cab"><div class="trb-titular"></div><button type="button" class="btn-solido" data-trb-revisa hidden>Revisar ahora</button><button type="button" class="btn-linea" data-trb-nueva>Sesión nueva</button></div><div class="trb-equipo" role="group" aria-label="Quién trabaja"></div><div class="trb-filtros" role="group" aria-label="Estado"></div>'

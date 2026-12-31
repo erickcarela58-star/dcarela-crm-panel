@@ -1,0 +1,77 @@
+/* Buscador de todo, menú sencillo y recorridos (guia-crm.mjs). Solo variables del tema: sirve en claro y en oscuro. */
+.gc-boton{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--mut);font:inherit;font-size:13px;cursor:pointer}
+.gc-boton:hover{color:var(--fg)}
+.gc-boton kbd{font:inherit;font-size:var(--t-chico);border:1px solid var(--line);border-radius:var(--r);padding:1px 5px}
+.gc-velo{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.38);display:flex;justify-content:center;align-items:flex-start;padding:12vh 16px 16px}
+.gc-caja{width:min(600px,100%);max-height:min(560px,76vh);display:flex;flex-direction:column;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:var(--r3);box-shadow:var(--sombra);overflow:hidden}
+.gc-campo{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 16px;border-bottom:1px solid var(--line)}
+.gc-campo input{flex:1;min-width:0;height:44px;border:0!important;outline:0!important;box-shadow:none!important;background:none!important;color:inherit;font:inherit;font-size:16px}
+.gc-campo input::-webkit-search-cancel-button{display:none}
+.gc-cerrar{width:40px;height:40px;border:0;background:none;color:var(--mut);font-size:22px;line-height:1;cursor:pointer;border-radius:var(--r)}
+.gc-lista{overflow:auto;padding:8px}
+.gc-rotulo{padding:6px 10px;font-size:var(--t-chico);font-weight:600;color:var(--mut)}
+.gc-op{display:flex;flex-direction:column;gap:2px;width:100%;min-height:48px;padding:8px 12px;border:0;border-radius:var(--r2);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.gc-op b{font-weight:600;font-size:14.5px}
+.gc-op small{color:var(--mut);font-size:var(--t-chico)}
+.gc-op[aria-selected="true"],.gc-op:hover{background:var(--hover)}
+.gc-nada{padding:18px 12px;margin:0;color:var(--mut)}
+
+.nav .nav-mas{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;margin-top:8px;padding:5px 8px;border:0;border-radius:var(--r);background:none;color:var(--mut);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
+.nav .nav-mas:hover{color:var(--fg)}
+.nav .nav-mas svg{width:18px;height:18px;flex:0 0 auto;transition:transform .16s}
+.nav .nav-mas[aria-expanded="true"] svg{transform:rotate(180deg)}
+/* Lo escondido avisa: un punto si alguna pantalla de adentro tiene algo pendiente. */
+.nav .nav-mas[aria-expanded="false"]:has(+ .nav-resto .cuenta:not([hidden]))::after{content:'';margin-left:auto;margin-right:8px;width:8px;height:8px;border-radius:50%;background:var(--ink)}
+#app.lateral-min .nav .nav-mas{justify-content:center;padding:5px 0}
+#app.lateral-min .nav .nav-mas span{display:none}
+
+.gc-invita{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);color:var(--fg);font-size:13.5px}
+.gc-invita span{flex:1 1 220px}
+.gc-invita .gc-mas{font-style:normal}
+/* La invitación ocupa su sitio: la pantalla de abajo cede ese alto y no se le corta el pie. */
+.lienzo:has(> .gc-invita){display:flex;flex-direction:column}
+.lienzo:has(> .gc-invita) > .gc-invita{flex:0 0 auto}
+.lienzo:has(> .gc-invita) > .vista.on{flex:1 1 0;min-height:0;height:auto}
+.gc-recorrido{position:fixed;inset:0;z-index:9100}
+.gc-foco{position:fixed;border-radius:var(--r2);box-shadow:0 0 0 9999px rgba(0,0,0,.5);outline:2px solid #fff;pointer-events:none}
+.gc-paso{position:fixed;width:min(340px,calc(100vw - 24px));box-sizing:border-box;padding:16px;border-radius:var(--r3);background:var(--panel);color:var(--fg);box-shadow:var(--sombra)}
+.gc-paso small{color:var(--mut);font-size:var(--t-chico)}
+.gc-paso b{display:block;margin-top:2px;font-size:16px}
+.gc-paso p{margin:6px 0 14px;font-size:14px;line-height:1.45}
+.gc-pie{display:flex;justify-content:flex-end;gap:10px}
+@media(max-width:1000px){.gc-boton kbd{display:none}}
+/* Con pestañas en la barra, a 1366 el buscador queda en su lupa y el correo se guarda para que quepan. */
+@media(min-width:761px) and (max-width:1440px){header.barra:has(.pestanas) .gc-boton :is(span,kbd){display:none}header.barra .pestanas a{padding-inline:10px}header.barra:has(.pestanas) .quien{display:none}}
+@media(max-width:760px){
+  .gc-boton{width:44px;height:44px;padding:0;justify-content:center;border-radius:50%}
+  .gc-boton span{display:none}
+  /* Con tres botones a la derecha, un título largo se encoge y se corta; no se mete debajo de ellos. */
+  header.barra .titulo{min-width:0;flex:1 1 auto}
+  header.barra .titulo>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:min(1em,5.600vw);padding-right:3px}
+  .gc-velo{padding:0}
+  .gc-caja{width:100%;max-height:none;height:100dvh;border:0;border-radius:0}
+  .gc-pie button{min-height:44px}
+  .gc-invita{flex-wrap:nowrap;gap:8px;padding:3px 10px;font-size:var(--t-chico)}
+  .gc-invita .gc-mas{display:none}
+  .gc-invita span{flex:1 1 0;min-width:0;line-height:1.3}
+  .gc-invita button{flex:none;min-height:40px;padding:0 12px}
+}
+@media(prefers-reduced-motion:reduce){.nav .nav-mas svg{transition:none}}
+
+/* El manual hablado (manual-hablado.mjs) */
+.con-manual .gc-invita{display:none}
+.mh .gc-paso{width:min(400px,calc(100vw - 24px))}
+.mh .gc-foco{transition:top .28s var(--ease),left .28s var(--ease),width .28s var(--ease),height .28s var(--ease)}
+.mh.mh-toca .gc-foco{outline:3px solid #fff;animation:mh-llama 1.1s ease-in-out infinite alternate}
+@keyframes mh-llama{to{outline-offset:5px}}
+.mh .gc-paso>b{margin-top:10px;font-size:17px}
+.mh .gc-paso p{font-size:15px;line-height:1.5}
+.mh .gc-paso .mh-voz{color:var(--warn);font-size:13px}
+.mh .gc-pie{align-items:center}
+.mh .gc-pie>span{flex:1}
+.mh .mh-ico{width:40px;min-width:40px;height:40px;padding:0;display:inline-grid;place-items:center}
+.mh-barra{display:flex;gap:4px}
+.mh-barra i{flex:1;height:4px;border-radius:2px;overflow:hidden;background:var(--accent-suave)}
+.mh-barra i b{display:block;height:100%;margin:0;background:var(--ink);transform:scaleX(0);transform-origin:0 50%}
+.mh-barra i.ya b{transform:none}
+@media(prefers-reduced-motion:reduce){.mh .gc-foco{transition:none}.mh.mh-toca .gc-foco{animation:none}}

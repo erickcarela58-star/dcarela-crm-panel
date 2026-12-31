@@ -3,10 +3,12 @@
 // Contrato: escritorio/CrmEscritorio/Redes/CONTRATO-APP.md.
 export const DE_LA_APP = Object.freeze(['redesAppReclamar', 'redesAppLatido', 'redesAppResultado', 'redesAppLista']);
 const REDES = new Set(['instagram', 'facebook', 'tiktok']), SITUACIONES = new Set(['sin_abrir', 'cargando', 'fuera', 'caducada', 'sin_confirmar', 'otra_cuenta', 'verificacion', 'dentro']);
+// WhatsApp Web se usa a mano: se abre desde aquí, pero la app no cuenta su estado.
+const ABRIBLES = new Set([...REDES, 'whatsapp']);
 const llano = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
 export function creaPuenteRedes({ llama, web = globalThis.chrome?.webview, puede, alCambiar = () => {} }) {
-  if (!web?.postMessage || !web.addEventListener) return { enApp:false, saluda:async () => false, abre:() => false, redes:() => null };
+  if (!web?.postMessage || !web.addEventListener) return { enApp:false, saluda:async () => false, abre:() => false, puede:() => false, redes:() => null };
   // Cómo está cada red en esta PC. null = la app todavía no lo ha dicho (o es anterior a la 1.0.16).
   let abierto = false, redes = null;
   const lee = l => Array.isArray(l) ? l.filter(c => llano(c) && REDES.has(c.red) && SITUACIONES.has(c.situacion) && c.sucursal === 'dcarela').slice(0, 12).map(c => ({ red:c.red, situacion:c.situacion, usuario:String(c.usuario || '').slice(0, 60) })) : null;
@@ -32,7 +34,9 @@ export function creaPuenteRedes({ llama, web = globalThis.chrome?.webview, puede
       if (abierto) web.postMessage({ tipo:'dcarela.redes.hola' });
       return abierto;
     },
-    abre(red) { web.postMessage({ tipo:'dcarela.redes.abrir', ...(REDES.has(red) ? { red } : {}) }); return true; },
+    /** Son las cuentas del negocio: solo quien administra Central las abre desde aquí. */
+    puede:() => !!puede(),
+    abre(red) { if (!puede()) return false; web.postMessage({ tipo:'dcarela.redes.abrir', ...(ABRIBLES.has(red) ? { red } : {}) }); return true; },
     redes:() => abierto && puede() ? redes : null,
   };
 }

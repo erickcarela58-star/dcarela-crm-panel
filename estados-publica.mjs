@@ -193,7 +193,7 @@ export function creaPublicador({ esc, avisa, abreModal, cierraModal, llama, prob
   async function cuenta(s) {
     const r = await llama({ action: 'statusAudience', dias: 180 });
     if (S !== s) return;
-    if (r.ok) { s.conteo = r.data || {}; s.redes = s.conteo.redes || {}; s.error = s.conteo.linea ? '' : 'Vincule WhatsApp en Canales'; }
+    if (r.ok) { s.conteo = r.data || {}; s.redes = s.conteo.redes || {}; s.error = s.conteo.linea ? '' : 'Vincule WhatsApp en Conectar redes'; }
     else s.error = r.error || 'No se pudo contar';
     pintaRedes();
   }

@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { leeEntrega, pasoDelChat, preguntaDe, sesionesPorCerrar, entregaVencida, desconocePasos, esPasoConfirmado, textoSaldo, nombrePaso } from '../sesion-pasos-view.mjs';
 import { chipPago } from '../agenda-pagos.mjs';
 import { estadoCita } from '../panel-vistas.mjs';
+import { pendientesDelBuzon } from '../buzon-view.mjs';
 
 const lee = nombre => readFileSync(new URL('../' + nombre, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const html = lee('index.html');
@@ -183,6 +184,39 @@ test('«Sesión realizada» sigue por su acción de siempre', async () => {
   const p = pagina([]);
   await p.ctx.daPasoSesion(p.c, 'realizada');
   assert.deepEqual(p.pedidos, ['confirmSessionCompleted']);
+});
+
+test('«Sesión realizada» desde la lista, sin chat abierto (teléfono): confirma, envía una sola vez y quita el renglón', async () => {
+  const p = pagina([], { scheduled_at: hace(2) });
+  const filas = () => pendientesDelBuzon([p.c], { ahora: AHORA, porConfirmar: c => c.session_status !== 'asistio', vencida: () => false, ignorada: () => false });
+  let lista = filas(), preguntas = 0, contesta;
+  assert.equal(lista.length, 1);
+  p.ctx.sel = null;
+  p.ctx.confirmaAqui = async () => { preguntas++; return true; };
+  p.ctx.llama = x => { p.pedidos.push(x.action); return new Promise(r => { contesta = r; }); };
+  p.ctx.pintaAtencion = () => { lista = filas(); };
+  vm.runInContext(fn('marcaSesionRealizada'), p.ctx);
+  const boton = {}, primero = p.ctx.marcaSesionRealizada(p.c, boton);
+  await p.ctx.marcaSesionRealizada(p.c, {});   // la lista se redibuja mientras contesta: botón nuevo y activo
+  await new Promise(r => setImmediate(r));
+  contesta({ ok: true, session_status: 'asistio', lifecycle_stage: 'cliente', attended_at: hace(0) });
+  await primero;
+  assert.equal(preguntas, 1);
+  assert.deepEqual(p.pedidos, ['confirmSessionCompleted']);
+  assert.deepEqual(lista, []);
+});
+
+test('si «Sesión realizada» falla o se cancela, el chat queda libre para reintentar', async () => {
+  const p = pagina([]);
+  p.ctx.llama = async x => { p.pedidos.push(x.action); throw new Error('sin red'); };
+  vm.runInContext(fn('marcaSesionRealizada'), p.ctx);
+  await p.ctx.marcaSesionRealizada(p.c, {});
+  p.ctx.confirma = false;
+  await p.ctx.marcaSesionRealizada(p.c, {});
+  p.ctx.confirma = true;
+  await p.ctx.marcaSesionRealizada(p.c, {});
+  assert.deepEqual(p.pedidos, ['confirmSessionCompleted', 'confirmSessionCompleted']);
+  assert.equal(p.ctx.SESION_PASOS.ocupados.size, 0);
 });
 
 test('entregar mira el saldo una vez y, si debe, pregunta antes de marcar', async () => {

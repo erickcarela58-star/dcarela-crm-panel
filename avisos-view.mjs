@@ -45,7 +45,7 @@ export function pintaSeguimiento(x, { puede, texto, ocupado, ahora }, esc) {
   const id = esc(x.conversation_id), hecho = x.preparado && ESPERA[x.preparado.estado];
   const cab = '<div class="avi-quien"><b>' + esc(x.nombre || 'Sin nombre') + '</b><span>' + esc(x.dice || x.por_que || '') + '</span>'
     + (x.grupo === 'despues' && x.cuando ? '<span>Toca ' + esc(momento(x.cuando, ahora)) + '</span>' : Number(x.intento) > 1 ? '<span>Intento ' + Number(x.intento) + '</span>' : '') + '</div>';
-  if (hecho) return '<li class="avi-seg">' + cab + '<div class="avi-acc"><i class="chip">' + hecho + '</i>' + (x.preparado.estado === 'espera' ? '<button type="button" class="btn-linea" data-avi-ir="bot">Decidirlo</button>' : '') + abre(x.conversation_id, esc) + '</div></li>';
+  if (hecho) return '<li class="avi-seg">' + cab + '<div class="avi-acc"><i class="chip">' + hecho + '</i>' + (x.preparado.estado === 'espera' ? '<button type="button" class="btn-linea" data-avi-ir="agentes">Decidirlo</button>' : '') + abre(x.conversation_id, esc) + '</div></li>';
   const escribe = puede && x.grupo !== 'persona';
   return '<li class="avi-seg">' + cab
     + (escribe ? '<textarea rows="3" maxlength="' + LARGO + '" data-avi-texto="' + id + '" aria-label="Mensaje para ' + esc(x.nombre || 'este contacto') + '" placeholder="Escriba el mensaje">' + esc(texto ?? x.borrador ?? '') + '</textarea>' : x.borrador ? '<p class="avi-borrador">' + esc(x.borrador) + '</p>' : '')
@@ -68,7 +68,14 @@ export function pintaSinRespuesta(f, esc, ahora) {
     + (x.escribio ? '<span>Escribió ' + esc(momento(x.escribio, ahora)) + '</span>' : '') + '</div><div class="avi-acc">' + (x.preparado?.estado === 'espera' ? '<i class="chip">Hay una respuesta por aprobar</i>' : '') + abre(x.conversation_id, esc) + '</div></li>').join('') + '</ul>'
     + (f.total > f.lista.length ? '<p class="avi-vacio">Se enseñan ' + f.lista.length + ' de ' + Number(f.total) + '.</p>' : '');
 }
-export const cuentas = d => ({ citas:d.recordatorios.citas.filter(c => pideAtencion(c.aviso)).length, seguir:d.seguimientos.leidos ? d.seguimientos.lista.filter(x => x.grupo !== 'despues' && !x.preparado).length : 0, responder:d.seguimientos.falta_contestarle?.total || 0 });
+/** Trabajos listos sin recoger, con su texto. Con un servidor anterior no viene `entregas` y el apartado no sale. */
+export function pintaPorRecoger(e, estado, esc) {
+  if (!e?.total) return '<p class="avi-vacio">No hay trabajos listos esperando desde hace más de un día.</p>';
+  return '<section class="avi-grupo"><h3>Trabajos por recoger <em>' + Number(e.total) + '</em></h3><p>Están listos y nadie ha pasado por ellos. Revise el texto y déjelo por aprobar.</p><ul>'
+    + e.lista.map(x => pintaSeguimiento(x, { ...estado, texto:estado.textos.get(x.conversation_id), ocupado:estado.ocupado === x.conversation_id }, esc)).join('') + '</ul></section>'
+    + (e.total > e.lista.length ? '<p class="avi-vacio">Se enseñan ' + e.lista.length + ' de ' + Number(e.total) + '.</p>' : '');
+}
+export const cuentas = d => ({ citas:d.recordatorios.citas.filter(c => pideAtencion(c.aviso)).length, seguir:d.seguimientos.leidos ? d.seguimientos.lista.filter(x => x.grupo !== 'despues' && !x.preparado).length : 0, responder:d.seguimientos.falta_contestarle?.total || 0, recoger:(d.entregas?.lista || []).filter(x => !x.preparado).length });
 
 const PARTES = Object.freeze([['citas', 'Recordatorios de citas'], ['seguir', 'Seguimientos'], ['responder', 'Falta contestarles']]);
 export function createAvisosView({ esc, llama, avisa, hueco, abreChat, ir, permisos }) {
@@ -77,30 +84,30 @@ export function createAvisosView({ esc, llama, avisa, hueco, abreChat, ir, permi
   function pinta() {
     const n = datos ? cuentas(datos) : null, ahora = Date.parse(datos?.ahora || '') || Date.now();
     // «Permisos de fotos» solo sale si el servidor los conoce; lo pinta su módulo y no depende de lo demás.
-    const partes = permisos?.hay() ? [...PARTES, ['permisos', 'Permisos de fotos']] : PARTES;
+    const partes = [...PARTES, ...(datos?.entregas ? [['recoger', 'Por recoger']] : []), ...(permisos?.hay() ? [['permisos', 'Permisos de fotos']] : [])];
     if (parte === 'permisos' && !permisos.hay()) parte = 'citas';
     raiz.querySelector('.avi-partes').innerHTML = partes.map(([k, t]) => [k, t, k === 'permisos' ? permisos.cuenta() : n?.[k]]).map(([k, t, van]) => '<button type="button" data-avi-parte="' + k + '" aria-pressed="' + (k === parte) + '"' + (k === parte ? ' class="on"' : '') + '>' + t + (van ? ' <b>' + van + '</b>' : '') + '</button>').join('');
     const cuerpo = raiz.querySelector('.avi-cuerpo'), alto = document.activeElement?.dataset?.aviTexto;
     if (parte === 'permisos') { if (!cuerpo.querySelector('#pfLista')) { cuerpo.innerHTML = '<div id="pfLista"></div>'; permisos.pinta(); } return; }
     if (!datos) { cuerpo.innerHTML = fallo ? '<div class="avi-vacio" role="alert"><p>' + esc(fallo) + '</p><button type="button" class="btn-linea" data-avi-recarga>Reintentar</button></div>' : '<p class="avi-vacio"><span class="cargando"></span> Consultando…</p>'; return; }
-    cuerpo.innerHTML = parte === 'citas' ? pintaCitas(datos.recordatorios, esc, ahora) : parte === 'seguir' ? pintaSeguimientos(datos.seguimientos, { puede:datos.puede_proponer, textos, ocupado, ahora }, esc) : pintaSinRespuesta(datos.seguimientos.falta_contestarle, esc, ahora);
+    cuerpo.innerHTML = parte === 'citas' ? pintaCitas(datos.recordatorios, esc, ahora) : parte === 'seguir' ? pintaSeguimientos(datos.seguimientos, { puede:datos.puede_proponer, textos, ocupado, ahora }, esc) : parte === 'recoger' ? pintaPorRecoger(datos.entregas, { puede:datos.puede_proponer, textos, ocupado, ahora }, esc) : pintaSinRespuesta(datos.seguimientos.falta_contestarle, esc, ahora);
     if (alto) cuerpo.querySelector('[data-avi-texto="' + CSS.escape(alto) + '"]')?.focus({ preventScroll:true });
   }
   async function carga() {
     const mio = ++pedido, r = await llama({ action:'crmAvisos', operation:'vista' }).catch(() => null);
     if (mio !== pedido) return;
-    if (r?.ok) { datos = r; fallo = ''; }
+    if (r?.ok && r.recordatorios && r.seguimientos) { datos = r; fallo = ''; }
     else if (!datos) fallo = [400, 404, 503].includes(r?.status) ? 'El servidor todavía no tiene instalada esta pantalla.' : 'No se pudo leer. ' + (r?.error || 'Sin respuesta del servidor.');
     pinta();
   }
   async function propone(id) {
-    const x = datos.seguimientos.lista.find(y => y.conversation_id === id), texto = (textos.get(id) ?? x?.borrador ?? '').trim();
+    const donde = parte === 'recoger' ? 'entregas' : 'seguimientos', x = datos[donde].lista.find(y => y.conversation_id === id), texto = (textos.get(id) ?? x?.borrador ?? '').trim();
     if (ocupado || !x) return;
     if (!texto) { avisa('Falta el mensaje', 'Escriba qué le diría.'); return raiz.querySelector('[data-avi-texto="' + CSS.escape(id) + '"]')?.focus(); }
     ocupado = id; pinta();
     const r = await llama({ action:'crmAvisos', operation:'propone', conversation_id:id, texto }).catch(() => null);
     ocupado = '';
-    if (r?.ok) { textos.delete(id); datos = { ...datos, seguimientos:{ ...datos.seguimientos, lista:datos.seguimientos.lista.map(y => y === x ? { ...y, preparado:{ turno:r.turno, estado:'espera' } } : y) } }; avisa('Quedó por aprobar', 'No se ha enviado. Decídalo en Sesiones de trabajo.'); }
+    if (r?.ok) { textos.delete(id); datos = { ...datos, [donde]:{ ...datos[donde], lista:datos[donde].lista.map(y => y === x ? { ...y, preparado:{ turno:r.turno, estado:'espera' } } : y) } }; avisa('Quedó por aprobar', 'No se ha enviado. Decídalo en Agentes.'); }
     else avisa('No se dejó por aprobar', r?.error || 'Sin respuesta del servidor.');
     pinta();
     if (r?.code === 'seguimiento_cambio') void carga();

@@ -56,12 +56,14 @@ test('la lista de chats dice cómo quedó: cerrado con la venta hecha, en espera
   assert.equal(dice({ lifecycle_stage: 'interesado' }), '');
 });
 
-test('el buzón no añade relojes, pregunta solo lo suyo y va suelto, no en la barra', () => {
+// 29/12: suelto encima de la pantalla tapaba contenido; ahora tiene sitio fijo en la cabecera.
+test('el buzón no añade relojes, pregunta solo lo suyo y tiene sitio en la cabecera', () => {
   const bloque = html.slice(html.indexOf('// ===== Asistente y buzón (v556'), html.indexOf('function avisaMensajesNuevos(){'));
   assert.ok(bloque.length > 1000);
   assert.doesNotMatch(bloque, /setInterval|setTimeout|onSnapshot|getDocs|fetch\(/);
   assert.deepEqual([...new Set(bloque.match(/action:'\w+'/g))], ["action:'crmEmpleado'"]);
   assert.equal((html.match(/id="atnBoton"/g) || []).length, 1);
-  assert.ok(html.indexOf('id="atnBoton"') > html.indexOf('</main>'));
+  const cabecera = html.slice(html.indexOf('<header class="barra">'), html.indexOf('</header>', html.indexOf('<header class="barra">')));
+  assert.ok(cabecera.includes('id="atnBoton"'));
   assert.match(html, /function pintaCuentas\(\)\{[\s\S]{0,400}pintaAtencion\(\)/);
 });

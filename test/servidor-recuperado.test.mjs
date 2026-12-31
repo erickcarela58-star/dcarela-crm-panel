@@ -1,6 +1,7 @@
 // Lo que el servidor recuperado todavía rechaza no se ofrece en el panel.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { filaDeAcciones } from '../panel-vistas.mjs';
 import test from 'node:test';
 import { createContext, runInContext } from 'node:vm';
 
@@ -65,7 +66,7 @@ test('una cotización aprobada no ofrece «Enviar a la Caja» en el servidor rec
     const codigo = trozo(lee(file), 'function pintaCotizaciones(){', '// ---- Catálogo de la Caja');
     const pinta = (recuperado, estado, negocio = 'dcarela') => {
       const cuerpo = { innerHTML:'' };
-      const context = createContext({ PRECIO_VIGENTE:'', CRM_WEB_RECUPERADO:recuperado, NEGOCIO:negocio, ROL_ACTUAL:'agent', esc, $:() => cuerpo,
+      const context = createContext({ PRECIO_VIGENTE:'', filaDeAcciones, CRM_WEB_RECUPERADO:recuperado, NEGOCIO:negocio, ROL_ACTUAL:'agent', esc, $:() => cuerpo,
         COTZ:{ filtro:'activas', q:'', sel:new Set(), lista:[{ id:'q1', estado, etiqueta:estado, total:100 }] },
         pintaFiltrosCotz(){}, cotzDinero:v => String(v), cotzCuando:() => '' });
       runInContext(codigo, context);
@@ -127,7 +128,7 @@ test('en lote y en Ajustes no se ofrecen desinterés, análisis con IA ni apagar
     exige([['[data-lote="desinteres"]', 'data-lote="desinteres"'], ['[data-lote="analizar"]', 'data-lote="analizar"'],
       ['[data-lote="apagar"]', 'data-lote="apagar"'], ['#anPrevia', 'id="anPrevia"'], ['#anLoteCfg', 'id="anLoteCfg"']], html);
     conserva(['[data-lote="atendido"]', '[data-lote="etq"]', '[data-lote="ignorar"]', '[data-lote="nada"]']);
-    assert.match(html, /crm-rediseno\.css\?v=572/);
+    assert.match(html, /crm-rediseno\.css\?v=585/);
     assert.match(trozo(html, 'function analisisCfg(){', 'async function pintaUsoAnalisis(){'), /CRM_WEB_RECUPERADO/);
   }
 });
@@ -200,7 +201,7 @@ test('el editor de flyers solo se abre con una publicación de Sesiones de traba
     };
     const cerrado = await monta(true);
     assert.deepEqual(cerrado.abiertos, [], file);
-    assert.match(cerrado.host.innerHTML, /Sesiones de trabajo/);
+    assert.match(cerrado.host.innerHTML, /ábralo desde Agentes/);
     assert.equal((await monta(false)).abiertos.length, 1);
     assert.deepEqual((await monta(true, { pieza:{ id:'ce-1', estilo_id:'v9-pauta-a1' } })).abiertos, [['v9-pauta-a1', 'ce-1']]);
   }
@@ -240,7 +241,7 @@ test('las cotizaciones anuladas no ofrecen eliminarse definitivamente, ni por fi
     const codigo = trozo(lee(file), 'function pintaCotizaciones(){', '// ---- Catálogo de la Caja');
     const pinta = (recuperado, filtro, estado) => {
       const cuerpo = { innerHTML:'' };
-      const context = createContext({ PRECIO_VIGENTE:'', CRM_WEB_RECUPERADO:recuperado, NEGOCIO:'dcarela', ROL_ACTUAL:'admin', esc, $:() => cuerpo,
+      const context = createContext({ PRECIO_VIGENTE:'', filaDeAcciones, CRM_WEB_RECUPERADO:recuperado, NEGOCIO:'dcarela', ROL_ACTUAL:'admin', esc, $:() => cuerpo,
         COTZ:{ filtro, q:'', sel:new Set(['q1']), lista:[{ id:'q1', estado, etiqueta:estado, total:100 }] },
         pintaFiltrosCotz(){}, cotzDinero:v => String(v), cotzCuando:() => '' });
       runInContext(codigo, context);
@@ -354,7 +355,7 @@ test('no se ofrecen botones de Plantillas, iPhone, Planificador, Combos de la Pl
     // Quitar un grupo sí lo admite el servidor; las campañas se quedan como estaban.
     conserva(['[data-cgquita]', '[data-mkacc="preparar"]', '[data-mkacc="meta"]', '[data-mkacc="ver"]', '[data-mkacc="linea"]',
       '[data-bpanel="colab"]', '[data-bpanel="flyer"]', '[data-hcrear]', '[data-cmuestra]', '[data-cmbsuc="central"]', '#btnRecargaTpl', '[data-tpl-propia]']);
-    assert.match(html, /crm-rediseno\.css\?v=572/);
+    assert.match(html, /crm-rediseno\.css\?v=585/);
   }
 });
 

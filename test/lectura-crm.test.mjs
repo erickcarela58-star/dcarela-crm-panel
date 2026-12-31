@@ -7,6 +7,7 @@ import { puntosDelDia, estadoCita } from '../panel-vistas.mjs';
 import { avisoDeCitaHtml } from '../no-entregado.mjs';
 import { chipChoque, choquesPorFicha } from '../agenda-horas-view.mjs';
 import { chipPago } from '../agenda-pagos.mjs';
+import * as TAB from '../agenda-tablero.mjs';
 
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const original = page.slice(page.indexOf('function instante(v)'), page.indexOf('// Un mensaje sin fecha legible'));
@@ -583,20 +584,19 @@ test('una cita de la Caja se ve en la Agenda con nombre y combo: semana, día y 
       assert.ok(desde>=0,nombre);
       return html.slice(desde,html.indexOf('\n}\n',desde)+3);
     };
-    const cuerpo={innerHTML:''};
-    const context=createContext({CONVS_OCULTAS:[],CONVS_REDES:[],agMes:new Date(2026,11,1),agDia:new Date(2026,11,20,12),
-      CONVS:[{_id:'agenda-caja-1',source:'agenda_caja',customer_name:'Cliente Ficticio',wa_phone:'',lifecycle_stage:'reservado',
+    const context=createContext({CONVS_OCULTAS:[],CONVS_REDES:[],TAB,Intl,
+      CONVS:[{_id:'agenda-caja-1',source:'agenda_caja',customer_name:'Cliente Ficticio',wa_phone:'',lifecycle_stage:'reservado',interested_category:'',
         selected_combo_name:'Combo Uno + Combo Dos',scheduled_at:'2026-12-20T19:00:00.000Z',session_status:'confirmada',reservation_status:'confirmado'}],
-      $:()=>cuerpo,esc:v=>String(v??''),nombreDe:c=>c.customer_name,citasGoogle:()=>[],graficaAgendaHtml:()=>'',
-      LEYENDA_AGENDA:[],estadoCita,puntosDelDia,avisoDeCitaHtml,PLAZA_AG:new Set(),CHOQUES_FICHA:new Map(),chipChoque,chipPago,PAGOS_AG:null});
-    runInContext([html.match(/\nconst soloDiaAg = .*\n/)[0].replace('const ','var '),...['instanteRD','instanteAg','diaAg','claveDiaAg','mismoDia','horaAg','citasDe','filasAgenda','nombreCita','posibleDuplicada','diaYaPasado','filaCita',
-      'navAgenda','pintaAgendaSemana','pintaAgendaDia','pintaAgendaCalendario'].map(funcion),
-      html.match(/\nconst porHoraAg = .*\n/)[0].replace('const ','var ')].join('\n'),context);
-    for (const vista of ['pintaAgendaSemana','pintaAgendaDia','pintaAgendaCalendario']) {
-      cuerpo.innerHTML='';
-      context[vista](context.filasAgenda());
-      assert.match(cuerpo.innerHTML,/<b>Cliente Ficticio<\/b><small>[^<]*Combo Uno \+ Combo Dos<\/small>/,file+' '+vista);
-      assert.match(cuerpo.innerHTML,/Confirmada|¿Se hizo\?/,file+' '+vista);
+      esc:v=>String(v??''),nombreDe:c=>c.customer_name,citasGoogle:()=>[],PLAZA_AG:new Set(),CHOQUES_FICHA:new Map(),PAGOS_AG:null,REJILLA_AG:null,CAJA_ILEGIBLE:false});
+    runInContext([html.match(/\nconst soloDiaAg = .*\n/)[0].replace('const ','var '),"var ZONA_AG='America/Santo_Domingo';",
+      ...['instanteAg','diaAg','citasDe','filasAgenda','nombreCita','datosTablero'].map(funcion)].join('\n'),context);
+    const d=context.datosTablero(), dia='2026-12-20';
+    assert.equal(d.filas[0].p.min,15*60,'las 3:00 p. m. de La Romana, no la hora UTC');
+    for (const [vista,combo] of [['semanaHtml'],['diaHtml'],['delDiaHtml',true]]) {
+      const h=TAB[vista](dia,d);
+      assert.match(h,/Cliente Ficticio/,file+' '+vista);
+      assert.match(h,/3:00 p\. m\., (Confirmada|Ya pasó, sin marcar)/,file+' '+vista);
+      if (combo) assert.match(h,/<b>Cliente Ficticio<\/b><small>Combo Uno \+ Combo Dos<\/small>/,file+' '+vista);
     }
   }
 });

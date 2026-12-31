@@ -131,7 +131,7 @@ export function createEstudios({ esc, llama, avisa, confirma, copia, visible = (
     const r = await manda('lee');
     if (mio !== pedido) return;
     leyendo = false; leido = ahora();
-    if (r?.ok) { datos = r; pinta(); } else if (!datos) sinLectura(r);
+    if (r?.ok && r.estudios) { datos = r; pinta(); } else if (!datos) sinLectura(r);
     revisa();
   }
   async function cambia(operation, extra) {

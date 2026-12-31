@@ -660,7 +660,7 @@ test('las dos pantallas son idénticas, cargan el módulo y frenan los dos camin
   const t = lee('index.html').replace(/\r\n/g, '\n');
   assert.equal(lee('index.html'), lee('v2.html'));
   assert.match(t, /from '\.\/permiso-fotos-view\.mjs\?v=583'/);
-  assert.match(t, /href="\.\/permiso-fotos\.css\?v=583"/);
+  assert.match(t, /href="\.\/permiso-fotos\.css\?v=584"/);
   assert.match(t, /c\.action === 'permisoFotos' && \['lee', 'lista', 'volantes'\]\.includes\(c\.operation\)/);
   assert.match(t, /data-mas="permiso"/);
   assert.match(t, /PERMISO_FOTOS\.olvida\(\)/);

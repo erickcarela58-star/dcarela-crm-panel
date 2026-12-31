@@ -555,12 +555,14 @@ test('Hoy monta la cola, ya no marca los viejos en bloque y solo suma «entrega�
   assert.equal(campos.length, 100);
 });
 
-test('la versión v583 es la misma en el archivo y en la página', () => {
+test('la versión v588 es la misma en el archivo y en la página', () => {
   const { version } = JSON.parse(readFileSync(new URL('../app-version.json', import.meta.url), 'utf8'));
-  assert.match(version, /-v583-/);
+  assert.match(version, /-v588-/);
   assert.ok(html.includes("const VERSION_CARGADA = '" + version + "'"));
-  assert.match(html, /bot-view\.mjs\?v=579/);
-  assert.match(html, /cola-view\.css\?v=572/);
+  assert.match(html, /bot-view\.mjs\?v=588/);
+  // En una sucursal de consulta no se marca atendido desde el chat.
+  assert.match(html, /'btnModo','btnAtendido','btnTransferir'/);
+  assert.match(html, /cola-view\.css\?v=584/);
 });
 
 test('el parte del día sale en su orden, lleva a su sitio y no llama cero a lo que no se leyó', async () => {
